@@ -31,7 +31,29 @@ def set_delim_and_imap_labels(tree, delim, idxs, join, imap):
 
 
 def subsample_by_imap(tree, imap, minmap, subsample):
-    # subsample to keep only tips in imap
+    """Prune unlisted tips when requested and evaluate population coverage.
+
+    Args
+    ----
+    tree : toytree.ToyTree
+        Input with the parsed accession and population attached to each tip.
+    imap : dict
+        Population associated with each mapped accession.
+    minmap : dict
+        Minimum retained tip count for each named population.
+    subsample : bool
+        Keep only tips whose accessions have population assignments.
+
+    Returns
+    -------
+    tuple
+        The retained tree and a flag indicating whether to exclude the family.
+
+    Raises
+    ------
+    KeyError
+        If observed populations lack entries in an explicit minimum map.
+    """
     if subsample:
         keep = []
         for node in tree[: tree.ntips]:
@@ -41,7 +63,7 @@ def subsample_by_imap(tree, imap, minmap, subsample):
             return tree, True
         tree = tree.mod.prune(*keep)
 
-    # filter by mincov
+    # A required population may be entirely absent from the tree.
     if minmap:
         counts = {}
         for node in tree[: tree.ntips]:
@@ -55,7 +77,7 @@ def subsample_by_imap(tree, imap, minmap, subsample):
             raise KeyError(f"{diff} in imap but not in minmap")
         for key, minimum in minmap.items():
             if counts.get(key, 0) < minimum:
-                return tree, True        
+                return tree, True
     return tree, False
 
 
@@ -125,6 +147,26 @@ def filter_by_max_copies(tree, max_copies):
 
 
 def run_tree_filter(args):
+    """Filter Newick trees in input order and report counts for each criterion.
+
+    Args
+    ----
+    args : argparse.Namespace
+        The parsed tree-filter options, including input, output, population
+        assignments and optional coverage thresholds.
+
+    Returns
+    -------
+    None
+        Writes accepted trees to the output or stdout and statistics to stderr.
+
+    Raises
+    ------
+    TwigError
+        If a population minimum is invalid or its assignment map is missing.
+    OSError
+        If a requested file cannot be read or written.
+    """
     set_log_level(args.log_level)
 
     # parse the imap

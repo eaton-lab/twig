@@ -124,7 +124,7 @@ def run_csubst(args):
     args.alignment = dst
     tree = toytree.tree(args.tree)
     dst = args.workdir / "csubst_input_tree.nwk"
-    tree.write(dst, None, None)
+    tree.write(dst, dist_formatter=None, internal_labels=None)
     args.tree = dst
 
     # run it

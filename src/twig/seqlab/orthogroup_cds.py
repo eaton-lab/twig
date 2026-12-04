@@ -56,7 +56,7 @@ def _roster(handoff):
     return taxa, pins
 
 
-def _membership(table, assignments, groups, unassigned=False):
+def _membership(table, assignments, groups, unassigned=False, aliases=None):
     """Bind the taxon and exact protein token to one OrthoFinder membership row."""
     hasher = hashlib.sha256()
     with table.open("rb") as raw:
@@ -92,6 +92,8 @@ def _membership(table, assignments, groups, unassigned=False):
                 occupancy += 1
                 members += len(ids)
                 for protein in ids:
+                    if aliases is not None:
+                        protein = aliases[taxon].get(protein, "")
                     _require(
                         protein.startswith(taxon + "__")
                         and not any(char.isspace() for char in protein)
@@ -150,7 +152,7 @@ def _join_map(path, taxa, pin, memberships, infer_unassigned=False):
     return mapped, sum(rows.values()), unassigned
 
 
-def _read_parents(path, wanted, taxon):
+def _read_parents(path, wanted, taxon, parent_type="gff"):
     """Join a taxon's audited parent assignments to its grouped protein IDs."""
     selected = {}
     with gzip.open(path, "rt", newline="") as stream:
@@ -161,7 +163,11 @@ def _read_parents(path, wanted, taxon):
                 _require(
                     protein not in selected
                     and protein.startswith(f"{taxon}__")
-                    and bool(contig) == bool(gene),
+                    and (
+                        not contig
+                        if parent_type == "assembler"
+                        else bool(contig) == bool(gene)
+                    ),
                     f"Invalid or repeated parent entry in {path}: {protein}",
                 )
                 selected[protein] = (contig.encode(), gene.encode(), source.encode())
@@ -213,7 +219,7 @@ def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
     _require(not wanted, f"Missing source CDS for {taxon}: {list(wanted)[:5]}")
 
 
-def _write_bucket(index, bucket, groups, *, root, with_parents):
+def _write_bucket(index, bucket, groups, *, root, with_parents, parent_types=None):
     """Write the disjoint set of groups owned by one export batch."""
     manifest = []
     with bucket.with_suffix(".members").open(
@@ -261,10 +267,19 @@ def _write_bucket(index, bucket, groups, *, root, with_parents):
                 parent_path = directory / "isoform-parents.tsv"
                 with parent_path.open("x", newline="") as stream:
                     writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-                    writer.writerow(PARENT_MAP_COLUMNS)
+                    typed = any(kind != "gff" for kind in (parent_types or {}).values())
+                    writer.writerow(
+                        [*PARENT_MAP_COLUMNS, *(["parent_type"] if typed else [])]
+                    )
                     for taxon, protein, _, contig, gene, _, _ in rows:
                         writer.writerow(
-                            value.decode() for value in (protein, taxon, contig, gene)
+                            [
+                                protein.decode(),
+                                taxon.decode(),
+                                contig.decode(),
+                                gene.decode(),
+                                *([parent_types[taxon.decode()]] if typed else []),
+                            ]
                         )
                 parent_columns = [
                     str(parent_path.relative_to(root)),
@@ -289,14 +304,23 @@ def _write_bucket(index, bucket, groups, *, root, with_parents):
 
 
 def _write_groups(
-    root, buckets, groups, assignments, with_parents=False, *, execute=map
+    root,
+    buckets,
+    groups,
+    assignments,
+    with_parents=False,
+    *,
+    execute=map,
+    parent_types=None,
 ):
     """Write the verified FASTAs and reversible member and work manifests."""
     grouped_batches = [{} for _ in buckets]
     for group, batch in assignments.items():
         grouped_batches[batch][group] = groups[group]
 
-    write_bucket = partial(_write_bucket, root=root, with_parents=with_parents)
+    write_bucket = partial(
+        _write_bucket, root=root, with_parents=with_parents, parent_types=parent_types
+    )
     batches = execute(write_bucket, range(len(buckets)), buckets, grouped_batches)
     manifest = []
     with (root / "members.tsv").open("x", encoding="utf-8", newline="") as membership:
@@ -464,7 +488,12 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None):
             (keep if passes else hold).writerow(
                 {**row, "occupancy_status": state, coverage_field: detail}
             )
-    receipt = {**policy, "manifest_sha256": _sha256(source), **counts}
+    receipt = {
+        **policy,
+        "manifest_sha256": _sha256(source),
+        "eligible_sha256": _sha256(target / "eligible.tsv"),
+        **counts,
+    }
     (target / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return receipt
 
@@ -488,7 +517,7 @@ def _build(handoff, results, output, num_buckets, parent_dir=None, min_taxa=None
     )
 
 
-def _native_membership(path, assignments):
+def _native_membership(path, assignments, aliases=None):
     """Read source-neutral memberships, including rows with blank group IDs."""
     by_group = defaultdict(Counter)
     with path.open(newline="") as stream:
@@ -499,6 +528,8 @@ def _native_membership(path, assignments):
         )
         for row in rows:
             group, taxon, protein = (row.get(field) for field in rows.fieldnames)
+            if aliases is not None:
+                protein = aliases.get(taxon, {}).get(protein, "")
             _require(
                 None not in row
                 and group is not None
@@ -527,7 +558,7 @@ def _native_membership(path, assignments):
     }
 
 
-def _read_groups(results, members, unassigned_path, infer_unassigned):
+def _read_groups(results, members, unassigned_path, infer_unassigned, aliases=None):
     """Read an explicit table or an existing results layout through the same join."""
     if results.is_dir():
         _require(
@@ -548,7 +579,7 @@ def _read_groups(results, members, unassigned_path, infer_unassigned):
                 "Provide a grouped MCL TSV to use --unassigned or --infer-unassigned",
             )
             pin = _sha256(results)
-            groups = _native_membership(results, members)
+            groups = _native_membership(results, members, aliases)
             _require(_sha256(results) == pin, f"Membership table changed: {results}")
             return groups, {"group_source": "membership_tsv", "orthogroups_sha256": pin}
         table, unassigned_table = results, unassigned_path
@@ -559,12 +590,12 @@ def _read_groups(results, members, unassigned_path, infer_unassigned):
     provenance.update(
         {
             "group_source": "orthofinder_mcl",
-            "orthogroups_sha256": _membership(table, members, groups),
+            "orthogroups_sha256": _membership(table, members, groups, aliases=aliases),
         }
     )
     if unassigned_table is not None:
         provenance["unassigned_sha256"] = _membership(
-            unassigned_table, members, groups, unassigned=True
+            unassigned_table, members, groups, unassigned=True, aliases=aliases
         )
     return groups, provenance
 
@@ -583,6 +614,8 @@ def _export(
     infer_unassigned=False,
     min_taxa_map=None,
     execute=map,
+    source_links=None,
+    parent_types=None,
 ):
     """Build stable alignment inputs from explicit source paths."""
     _require(
@@ -593,7 +626,17 @@ def _export(
         "Choose a minimum between 1 and the number of taxa in the run",
     )
     members = {taxon: {} for taxon in taxa}
-    groups, receipt = _read_groups(results, members, unassigned_path, infer_unassigned)
+    aliases = None
+    if source_links is not None:
+        aliases = {taxon: {} for taxon in taxa}
+        for taxon, links in source_links.items():
+            for scoped, (source, _) in links.items():
+                for token in (scoped, source):
+                    if aliases[taxon].setdefault(token, scoped) != scoped:
+                        raise ValueError(f"Ambiguous submitted protein {taxon}/{token}")
+    groups, receipt = _read_groups(
+        results, members, unassigned_path, infer_unassigned, aliases
+    )
     _require(groups, f"No assigned groups in {results}")
     wanted, mapped, unassigned = _join_map(
         mapping, taxa, mapping_pin, members, infer_unassigned
@@ -632,12 +675,13 @@ def _export(
                         parent_path,
                         {protein for _, protein in wanted[taxon].values()},
                         taxon,
+                        (parent_types or {}).get(taxon, "gff"),
                     )
                     _require(
                         parent_pins[taxon] == _sha256(parent_path),
                         f"Parent map changed: {parent_path}",
                     )
-                elif parent_paths:
+                elif parent_paths or source_links is not None:
                     parents = {
                         protein: (b"", b"", b"")
                         for _, protein in wanted[taxon].values()
@@ -652,7 +696,13 @@ def _export(
                     parents,
                 )
         _write_groups(
-            root, paths, groups, assignments, bool(parent_paths), execute=execute
+            root,
+            paths,
+            groups,
+            assignments,
+            bool(parent_paths) or source_links is not None,
+            execute=execute,
+            parent_types=parent_types,
         )
         if results.is_dir():
             (root / "orthofinder_results").symlink_to(results, target_is_directory=True)

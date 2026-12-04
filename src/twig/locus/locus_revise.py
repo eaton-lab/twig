@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -14,14 +13,15 @@ from twig.locus.alignment_evidence import (
     _fasta_records,
     _sequence_attempt,
 )
-from twig.locus.bundles import _completed_bundle
 from twig.locus.annotation import _strip_stop, _translate
+from twig.locus.bundles import _completed_bundle
 from twig.locus.cache import _cached_stage
 from twig.locus.context import _features
 from twig.locus.locus_export import _export_reasons
 from twig.locus.locus_summary import _bundle, _rows, _write_table
 from twig.utils import TwigError
 from twig.utils.provenance_schema import EvidenceRun, digest_file
+from twig.utils.stages import _bounded_command
 
 RULE_VERSION = "locus-revise-1"
 
@@ -219,23 +219,9 @@ def _execute(directory, records, coverage, tools, timeout, *, mem_length=None):
         env[name] = "1"
     (directory / "command.json").write_text(json.dumps(argv))
     with (directory / "execution.log").open("w") as stream:
-        process = subprocess.Popen(
-            argv,
-            cwd=directory,
-            env=env,
-            stdout=stream,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
         try:
-            code = process.wait(timeout=timeout)
+            code = _bounded_command(argv, directory, env, stream, timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGTERM)
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
             raise TwigError(
                 f"Revision trial timed out; evidence retained at {directory}"
             )

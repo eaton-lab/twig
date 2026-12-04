@@ -34,6 +34,7 @@ DISPATCH = {
     "locus-summary": "..locus",
     "locus-revise": "..locus",
     "homolog-recover": "..locus",
+    "align": "..seqlab",
     "align-pre": "..seqlab",
     "isoform-map": "..seqlab",
     "prepare": "..seqlab",
@@ -89,7 +90,7 @@ def setup_parsers() -> ArgumentParser:
             https://eaton-lab.org/twig/evolution
         """)
     )
-    parser.add_argument("-v", "--version    ", action='version', version=f"twig {VERSION}")
+    parser.add_argument("-v", "--version", action='version', version=f"twig {VERSION}")
     return parser
 
 

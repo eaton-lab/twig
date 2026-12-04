@@ -118,20 +118,23 @@ def groups_from_parent_map(
     parents = {}
     with path.open(newline="") as stream:
         records = csv.reader(stream, delimiter="\t")
-        if tuple(next(records, ())) != PARENT_MAP_COLUMNS:
+        columns = tuple(next(records, ()))
+        if columns not in (PARENT_MAP_COLUMNS, (*PARENT_MAP_COLUMNS, "parent_type")):
             raise TwigError(
                 "Isoform parent map requires TSV columns "
                 + ", ".join(PARENT_MAP_COLUMNS)
             )
         for index, row in enumerate(records, 2):
-            if len(row) != 4:
-                raise TwigError(f"{path}:{index}: expected four parent-map fields")
-            token, taxon, contig, gene = row
+            if len(row) != len(columns):
+                raise TwigError(f"{path}:{index}: invalid parent-map field count")
+            token, taxon, contig, gene = row[:4]
+            kind = row[4] if len(row) == 5 else "gff"
             if (
                 not token
                 or any(char.isspace() for char in token)
                 or not taxon.strip()
-                or bool(contig) != bool(gene)
+                or kind not in {"gff", "transcript_gff", "assembler"}
+                or (bool(contig) if kind == "assembler" else bool(contig) != bool(gene))
                 or any(value != value.strip() for value in row)
                 or token in parents
             ):
@@ -143,7 +146,7 @@ def groups_from_parent_map(
                 raise TwigError(
                     f"{path}:{index}: sample {taxon!r} disagrees with {token!r}"
                 )
-            parents[token] = (taxon, contig, gene)
+            parents[token] = (taxon, contig, gene, kind)
 
     groups = defaultdict(list)
     evidence = {}
@@ -161,8 +164,14 @@ def groups_from_parent_map(
             reason = "unresolved_parent"
             if parent[2]:
                 # Encode tuple boundaries unambiguously for the JSON provenance.
-                group = "parent:" + json.dumps(parent, separators=(",", ":"))
-                reason = "explicit_gff_parent"
+                group = "parent:" + json.dumps(
+                    parent[:3] if parent[3] == "gff" else parent, separators=(",", ":")
+                )
+                reason = {
+                    "gff": "explicit_gff_parent",
+                    "transcript_gff": "explicit_transcript_parent",
+                    "assembler": "explicit_assembler_parent",
+                }[parent[3]]
         groups[group].append(header)
         evidence[header] = reason
     return dict(groups), evidence

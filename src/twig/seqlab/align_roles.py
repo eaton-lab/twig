@@ -258,7 +258,12 @@ def run_align_roles(args: Namespace) -> None:
             else:
                 role, reason = _alignment_role(
                     row,
-                    status == "explicit_gff_parent",
+                    status
+                    in {
+                        "explicit_gff_parent",
+                        "explicit_transcript_parent",
+                        "explicit_assembler_parent",
+                    },
                     name in pre,
                     bool(
                         score

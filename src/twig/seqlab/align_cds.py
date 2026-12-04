@@ -14,6 +14,7 @@ from typing import Sequence
 
 from loguru import logger
 
+from twig.locus.annotation import _unique_fasta
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
 from twig.utils.provenance import (
@@ -30,31 +31,7 @@ BIN_MACSE = str(BIN / "macse")
 
 def _parse_fasta_records(inpath: Path) -> list[tuple[str, str]]:
     """Return FASTA records in input order."""
-    records: list[tuple[str, str]] = []
-    name: str | None = None
-    seq_chunks: list[str] = []
-
-    with inpath.open("r") as datain:
-        for raw_line in datain:
-            line = raw_line.strip()
-            if not line:
-                continue
-            if line.startswith(">"):
-                if name is not None:
-                    records.append((name, "".join(seq_chunks)))
-                name = line[1:]
-                seq_chunks = []
-                continue
-            if name is None:
-                raise TwigError(
-                    "malformed FASTA file: "
-                    f"sequence data appears before a header in {inpath}"
-                )
-            seq_chunks.append(line)
-
-    if name is not None:
-        records.append((name, "".join(seq_chunks)))
-    return records
+    return list(_unique_fasta(inpath))
 
 
 def _load_seq_lr_selectors(seq_lr_args: Sequence[str]) -> list[str]:
@@ -480,8 +457,8 @@ def run_align_cds(args) -> int:
     if allow_insertions or project:
         raise TwigError("Backbone placement options require --backbone")
 
+    records = _parse_fasta_records(args.input)
     if args.seq_lr:
-        records = _parse_fasta_records(args.input)
         selectors = _load_seq_lr_selectors(args.seq_lr)
         reliable_records, less_reliable_records = _split_records_by_selectors(
             records,

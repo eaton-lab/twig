@@ -103,3 +103,28 @@ through the existing alignment pipeline, retaining original evidence and actual
 inclusion/exclusion results. Optional coverage sensitivity trials are separate
 from unchanged filtering defaults; candidates are never automatically promoted.
 See the [revision workflow](docs/locus-revise.md).
+
+### Preparing and aligning families
+
+`twig prepare --samples samples.tsv` reads the sample FASTAs and GFFs directly.
+Add `--groups grouped.tsv --unassigned unassigned.tsv` to make per-family
+CDS FASTAs with reversible identifiers. The taxon column also resolves
+unprefixed source IDs shared across samples. Inspect `translation-qc.tsv`
+for CDS–protein agreement, terminal partial codons and internal stops.
+The genetic code defaults to 1. Other codes are recorded as unassessed.
+
+For de novo data, set `source_kind` to `transcriptome`. An optional
+`transcripts` FASTA enables CDS extraction checks against transcript
+coordinates. For explicitly curated assembler groups, `assembler_parent_map`
+accepts a TSV with `protein_id` (the source FASTA token) and `parent_id`.
+This supplies the effective parent assignments for that sample. Each
+omitted protein remains a singleton. The original GFF map is retained.
+
+`twig align --prepared prepared --workers 2 --timeout 300 -o alignments`
+runs the default pretrim, CDS alignment and post-filter stages on eligible
+families. Use `--groups OG0000001 OG0000002` for a subset. Inspect
+`families.tsv`, `copies.tsv` and `gene-trees/input-manifest.tsv` in the
+output directory. The tree manifest uses paths relative to the alignment
+project root and includes each selected alignment's SHA-256.
+`--resume` verifies the inputs, code, tools and family evidence before reuse.
+Earlier attempts remain available when an incomplete family is retried.

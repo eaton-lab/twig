@@ -21,6 +21,7 @@ from uuid import uuid4
 from twig import __version__
 
 _ACTIVE = ContextVar("twig_provenance", default=None)
+_STAGE_MANIFEST = ContextVar("twig_stage_manifest", default=None)
 _INPUT_FLAGS = {"-seq", "-seq_lr", "-align", "-in", "-backtrans"}
 _OUTPUT_FLAGS = {"-out", "-out_NT", "-out_AA", "-out_trim_info", "-out_mask_detail"}
 
@@ -313,6 +314,9 @@ def provenance_workflow(function):
     @wraps(function)
     def wrapped(args):
         run = _Run(args, function.__name__.removeprefix("run_"))
+        capture = _STAGE_MANIFEST.get()
+        if capture is not None:
+            capture.append(run.root / "manifest.json")
         token = _ACTIVE.set(run)
         try:
             record_stage(args.input, "input")

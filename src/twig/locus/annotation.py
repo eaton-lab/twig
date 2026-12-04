@@ -6,6 +6,7 @@ import gzip
 import re
 from collections import defaultdict
 from itertools import product
+from pathlib import Path
 from urllib.parse import unquote
 
 from twig.utils import TwigError
@@ -65,6 +66,17 @@ def _fasta(path, preserve_case=False):
                 parts.append("".join(line.split()))
     if header is not None:
         yield header, "".join(parts) if preserve_case else "".join(parts).upper()
+
+
+def _unique_fasta(path):
+    """Stream full headers and case-preserved sequences with distinct first tokens."""
+    seen = set()
+    for header, sequence in _fasta(Path(path), preserve_case=True):
+        token = header.split()[0]
+        if token in seen:
+            raise TwigError(f"{path}: repeated FASTA identifier {token!r}")
+        seen.add(token)
+        yield header, sequence
 
 
 def _records(path):
@@ -220,6 +232,9 @@ def _translate(sequence):
     result = []
     for start in range(0, len(sequence) - 2, 3):
         codon = sequence[start : start + 3]
+        if codon in _TABLE:
+            result.append(_TABLE[codon])
+            continue
         if any(base not in _IUPAC for base in codon):
             result.append("X")
             continue
@@ -230,6 +245,23 @@ def _translate(sequence):
 
 def _strip_stop(sequence):
     return sequence[:-1] if sequence.endswith("*") else sequence
+
+
+def _pair_agreement(cds, peptide, translated):
+    """Compare one frame, allowing only the terminal and initiation conventions."""
+    observed, expected = _strip_stop(peptide), _strip_stop(translated)
+    if expected == observed:
+        return "consistent", ""
+    if len(cds) % 3 and observed == translated + "X":
+        return "consistent_under_convention", "terminal_partial_X_convention"
+    if (
+        cds[:3] in {"TTG", "CTG"}
+        and translated
+        and expected[1:] == observed[1:]
+        and observed[:1] == "M"
+    ):
+        return "consistent_under_convention", "alternative_start_M_convention"
+    return "mismatch", "CDS_protein_mismatch"
 
 
 def _segments(features, offset, length=3):

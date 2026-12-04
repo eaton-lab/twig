@@ -582,6 +582,46 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
     return parser
 
 
+def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure the family alignment workflow.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Optional registry for the main command.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser accepting prepared groups, a new output directory and execution limits.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If already registered.
+    """
+    description = "Align eligible prepared families and export tree and copy decisions."
+    if parser is None:
+        parser = ArgumentParser(prog="twig align", description=description)
+    else:
+        parser = parser.add_parser(
+            "align", prog="twig align", description=description, help=description
+        )
+    parser.add_argument("--prepared", type=Path, required=True)
+    parser.add_argument("-o", "--output", type=Path, required=True)
+    parser.add_argument(
+        "--groups", nargs="+", help="Eligible group IDs (default: all eligible)"
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Verify completed family evidence and retry incomplete families in a new attempt directory",
+    )
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--timeout", type=int, help="Wall-clock seconds per family")
+    return parser
+
+
 def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return the parser for pilot comparisons of pretrim settings.
 
@@ -1540,7 +1580,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=Path,
         required=True,
         metavar="TSV",
-        help="sample manifest with taxon and any of gff, cds, pep, genome",
+        help="TSV with taxon and gff, cds, pep or genome paths. For transcriptomes set source_kind=transcriptome; optionally supply transcripts and assembler_parent_map.",
     )
     parser.add_argument(
         "--groups",

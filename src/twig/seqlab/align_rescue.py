@@ -16,7 +16,6 @@ from twig.cli.subcommands import (
     get_parser_align_roles,
 )
 from twig.locus.annotation import _translate
-from twig.seqlab.align_calibrate import _run_stage
 from twig.seqlab.align_cds import (
     _profile_records,
     _verify_profile,
@@ -29,6 +28,7 @@ from twig.seqlab.orthogroup_cds import _coverage_counts, _sha256
 from twig.seqlab.profile_agreement import _concordant_profiles
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, provenance_workflow, record_event
+from twig.utils.stages import _run_stage
 
 _POST_FILTERS = (
     "exclude",
@@ -226,7 +226,7 @@ def _project_trial(args, out, backbone, expanded, additions, decision):
         name: {"added": "yes" if name in expanded else "no"} for name in additions
     }
     positions, _ = _verify_profile(backbone, additions, expanded, inserted, True)
-    retained = expanded.keys() & additions.keys()
+    retained = [name for name in additions if name in expanded]
     projected = {
         name: "".join(expanded[name][p : p + 3] for p in positions) for name in retained
     }

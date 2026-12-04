@@ -10,6 +10,7 @@ from pathlib import Path
 from twig.locus.annotation import (
     _annotation,
     _extract,
+    _pair_agreement,
     _records,
     _segments,
     _strip_stop,
@@ -155,31 +156,17 @@ def _assess_literal(mid, cid, pid, model, cds, pep, code):
             ],
         )
         if ps is not None:
-            pair = (
-                "consistent"
-                if _strip_stop(translated) == _strip_stop(ps)
-                else "mismatch"
-            )
+            pair, convention = _pair_agreement(cs, ps, translated)
             if pair == "mismatch":
-                # Recognize only the stated convention; never pick a stop-free frame as a repair.
-                normalized = _strip_stop(ps)
-                if len(cs) % 3 and normalized == translated + "X":
-                    note("terminal_partial_X_convention")
-                    pair = "consistent_under_convention"
-                elif (
-                    cs[:3] in {"TTG", "CTG"}
-                    and translated
-                    and _strip_stop(translated)[1:] == normalized[1:]
-                    and normalized[:1] == "M"
-                ):
-                    note("alternative_start_M_convention", codon=cs[:3])
-                    pair = "consistent_under_convention"
-                else:
-                    note(
-                        "CDS_protein_mismatch",
-                        translated_length=len(_strip_stop(translated)),
-                        protein_length=len(normalized),
-                    )
+                note(
+                    convention,
+                    translated_length=len(_strip_stop(translated)),
+                    protein_length=len(_strip_stop(ps)),
+                )
+            elif convention == "alternative_start_M_convention":
+                note(convention, codon=cs[:3])
+            elif convention:
+                note(convention)
     extraction, integrity = "unassessed", "unassessed"
     raw, coding, features = None, None, []
     if model is not None:

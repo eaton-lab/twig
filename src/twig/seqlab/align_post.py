@@ -24,6 +24,7 @@ import numpy as np
 import toytree
 from loguru import logger
 
+from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_map import _SAMPLE, _open_text, _reader
 from twig.seqlab.orthogroup_cds import _coverage_counts, _coverage_rules, _sha256
 from twig.utils import TwigError, set_log_level
@@ -42,21 +43,8 @@ MISSING = set(["-", "N", "n", "?", "."])
 
 
 def parse_fasta_to_dict(path: str) -> Dict[str, str]:
-    seqs: Dict[str, List[str]] = {}
-    name = None
-    with open(path) as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith(">"):
-                name = line[1:].strip()
-                seqs[name] = []
-            else:
-                if name is None:
-                    raise ValueError("FASTA starts with sequence before any header.")
-                seqs[name].append(line)
-    return {k: "".join(v) for k, v in seqs.items()}
+    """Read full headers and reject ambiguous first-token identifiers."""
+    return dict(_unique_fasta(path))
 
 
 def write_fasta_from_dict(path: Path, seqs: Dict[str, str]) -> None:
@@ -394,7 +382,8 @@ def present_matrix(
 
 
 def overlap_matrix(present: np.ndarray) -> np.ndarray:
-    x = present.astype(np.uint16, copy=False)
+    # The maximum shared-site count is the alignment width.
+    x = present.astype(np.min_scalar_type(present.shape[1]), copy=False)
     return x @ x.T  # (n,n), diagonal = present counts
 
 

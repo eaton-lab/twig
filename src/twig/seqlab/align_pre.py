@@ -22,6 +22,7 @@ from typing import List
 import numpy as np
 from loguru import logger
 
+from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_naming import groups_from_naming_rules, groups_from_parent_map
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
@@ -232,7 +233,7 @@ def parse_fasta(inpath: Path, *, require_unique_ids: bool = False) -> dict[str, 
     inpath : Path
         Input FASTA path.
     require_unique_ids : bool
-        Require a unique first token in every header.
+        Retained for compatibility. All inputs require unique first tokens.
 
     Returns
     -------
@@ -246,24 +247,7 @@ def parse_fasta(inpath: Path, *, require_unique_ids: bool = False) -> dict[str, 
     OSError
         If the input cannot be read.
     """
-    seqs = {}
-    seen = set()
-    with open(inpath, "r") as datain:
-        for line in datain.readlines():
-            if line:
-                if line.startswith(">"):
-                    uname = line.strip()[1:]
-                    if require_unique_ids:
-                        tokens = uname.split(maxsplit=1)
-                        if not tokens or tokens[0] in seen:
-                            raise TwigError(
-                                f"{inpath}: missing or repeated FASTA identifier in {uname!r}"
-                            )
-                        seen.add(tokens[0])
-                    seqs[uname] = ""
-                else:
-                    seqs[uname] += line.strip()
-    return seqs
+    return dict(_unique_fasta(inpath))
 
 
 def filter_by_selection(
@@ -403,13 +387,15 @@ def call_macse_trim_non_homologous_fragments(
     logger.info(f"trimming {cds_fasta}")
     logger.debug(" ".join(cmd))
     if verbose:
-        proc = run_command(cmd, stderr=sys.stderr, check=True)
+        proc = run_command(cmd, stderr=sys.stderr)
     else:
         proc = run_command(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
     if proc.returncode:
-        raise subprocess.CalledProcessError(proc.stderr)
+        raise TwigError(
+            f"MACSE trim exited with code {proc.returncode}: {proc.stderr or 'see command diagnostics'}"
+        )
     return outpath.with_suffix(outpath.suffix + ".tmp.trimmed.nt.fa")
 
 

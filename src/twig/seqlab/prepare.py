@@ -1,7 +1,10 @@
 """Prepare an auditable set of inputs for Twig's downstream commands."""
 
 import csv
+import gzip
+import io
 import json
+import shutil
 from argparse import Namespace
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, wait
@@ -12,13 +15,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from twig.seqlab.isoform_map import _SAMPLE, _build_maps, _open_text, _reader
-from twig.seqlab.orthogroup_cds import MAP, _export, _sha256
+from twig.seqlab.orthogroup_cds import AUDIT_PARENT_COLUMNS, MAP, _export, _sha256
 from twig.seqlab.prepare_ids import _build_id_tables, _fasta_ids
 from twig.utils.exceptions import TwigError
 
 _INPUTS = ("gff", "cds", "pep", "genome")
 _LOCUS_FIELDS = ("specimen_id", "assembly_release", "annotation_release", "compartment")
-_PATH_FIELDS = (*_INPUTS, "id_map", "phase_review")
+_PATH_FIELDS = (
+    *_INPUTS,
+    "id_map",
+    "phase_review",
+    "assembler_parent_map",
+    "transcripts",
+)
 
 
 def _read_samples(path):
@@ -59,9 +68,18 @@ def _read_samples(path):
                     raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
             metadata = {
                 key: row[key]
-                for key in (*_LOCUS_FIELDS, "genetic_code", "proteins")
+                for key in (*_LOCUS_FIELDS, "genetic_code", "proteins", "source_kind")
                 if row.get(key)
             }
+            if metadata.get("source_kind", "genome") not in {"genome", "transcriptome"}:
+                raise TwigError(f"{taxon}: source_kind must be genome or transcriptome")
+            if "transcripts" in files and (
+                metadata.get("source_kind") != "transcriptome"
+                or not {"cds", "gff"} <= files.keys()
+            ):
+                raise TwigError(
+                    f"{taxon}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
+                )
             samples[taxon] = (files, metadata)
     if not samples:
         raise TwigError(f"{path}: the sample manifest is empty")
@@ -114,6 +132,38 @@ def _check_proteins(path, expected, links, require_complete=False):
         raise TwigError(
             f"{path}: --infer-unassigned requires a mapping for every submitted PEP record"
         )
+
+
+def _assembler_parents(root, taxon, path, links):
+    """Resolve explicitly supplied source protein IDs to within-sample assembler groups."""
+    assignments = {}
+    sources = {value[0] for value in links.values()}
+    with _open_text(path) as stream:
+        reader = _reader(stream, path, {"protein_id", "parent_id"})
+        for row in reader:
+            protein, parent = row["protein_id"], row["parent_id"]
+            if (
+                None in row
+                or protein not in sources
+                or protein in assignments
+                or not parent
+                or parent != parent.strip()
+            ):
+                raise TwigError(
+                    f"{path}:{reader.line_num}: invalid or duplicate assembler parent"
+                )
+            assignments[protein] = parent
+    target = root / "assembler-parents"
+    target.mkdir(exist_ok=True)
+    destination = target / f"{taxon}.tsv.gz"
+    with destination.open("xb") as raw, gzip.GzipFile(
+        filename="", fileobj=raw, mode="wb", mtime=0
+    ) as compressed, io.TextIOWrapper(compressed, newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(AUDIT_PARENT_COLUMNS)
+        for protein, (source, _) in links.items():
+            writer.writerow((protein, source, "", assignments.get(source, "")))
+    return destination
 
 
 def _group_inputs(args, samples, links, root, pins, parent_paths, generated, execute):
@@ -176,6 +226,17 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         if args.min_taxa_map
         else None,
         execute=execute,
+        source_links=links,
+        parent_types={
+            t: (
+                "assembler"
+                if "assembler_parent_map" in f
+                else "transcript_gff"
+                if m.get("source_kind") == "transcriptome"
+                else "gff"
+            )
+            for t, (f, m) in samples.items()
+        },
     )
 
 
@@ -205,13 +266,16 @@ def _locus_references(root, samples):
         genome, gff = (
             str(files[role]) if role in files else "" for role in ("genome", "gff")
         )
+        transcriptome = metadata.get("source_kind") == "transcriptome"
         references[taxon] = (
             genome,
             gff,
-            "available" if genome and gff else "incomplete",
+            "transcript_coordinates"
+            if transcriptome
+            else ("available" if genome and gff else "incomplete"),
             ",".join(missing),
         )
-        if not missing:
+        if not missing and not transcriptome:
             entry = {
                 "taxon_id": taxon,
                 **{key: str(path) for key, path in files.items()},
@@ -328,7 +392,7 @@ def _prepare(args):
             "pep" in files or (args.groups is not None and "cds" in files)
             for files, _ in samples.values()
         ):
-            crosswalk, generated, inferred = _build_id_tables(
+            crosswalk, generated, inferred, translation = _build_id_tables(
                 root, samples, include_cds_only=args.groups is not None, execute=execute
             )
             if args.groups is not None:
@@ -381,11 +445,28 @@ def _prepare(args):
             for taxon, entry in parent_info.items()
         }
 
+        for taxon, (files, metadata) in samples.items():
+            if "assembler_parent_map" in files:
+                if metadata.get("source_kind") != "transcriptome" or not links.get(
+                    taxon
+                ):
+                    raise TwigError(
+                        f"{taxon}: assembler parents require transcriptome protein identities"
+                    )
+                parent_paths[taxon] = _assembler_parents(
+                    root, taxon, files["assembler_parent_map"], links[taxon]
+                )
         receipt = {
+            "effective_parent_maps": {
+                t: str(path.relative_to(root)) for t, path in parent_paths.items()
+            },
             "schema_version": 1,
             "sample_manifest": str(sample_path),
             "sample_manifest_sha256": sample_pin,
             "samples": pins,
+            "source_kind": {
+                t: m.get("source_kind", "unspecified") for t, (_, m) in samples.items()
+            },
             "workers": args.workers,
             "protein_crosswalk": (
                 crosswalk.name
@@ -400,6 +481,12 @@ def _prepare(args):
             "locus_validation_samples": _locus_references(root, samples),
         }
         if generated:
+            receipt["translation_qc"] = {
+                "path": "translation-qc.tsv",
+                "sha256": _sha256(root / "translation-qc.tsv"),
+                "by_sample": translation,
+                "default_genetic_code": 1,
+            }
             receipt["generated_identity_links"] = {
                 "pep": "pep",
                 "protein_to_cds": generated.name,
@@ -411,6 +498,27 @@ def _prepare(args):
             receipt["orthogroups"] = _group_inputs(
                 args, samples, links, root, pins, parent_paths, generated, execute
             )
+        if args.groups is not None and args.min_taxa_map:
+            # Coverage needs only these two small tables after a handoff to a cluster.
+            policy_dir = root / "coverage"
+            policy_dir.mkdir()
+            for name, source, pin in (
+                ("samples", sample_path, sample_pin),
+                (
+                    "rule",
+                    args.min_taxa_map,
+                    receipt["orthogroups"]["selection"]["min_taxa_map_sha256"],
+                ),
+            ):
+                target = policy_dir / (
+                    name + (".tsv.gz" if source.suffix == ".gz" else ".tsv")
+                )
+                shutil.copyfile(source, target)
+                if _sha256(target) != pin:
+                    raise TwigError(f"Coverage input changed: {source}")
+                receipt.setdefault("coverage_files", {})[name] = str(
+                    target.relative_to(root)
+                )
         if _sha256(sample_path) != sample_pin:
             raise TwigError("Sample manifest changed during preparation")
         for path, state in source_states.items():

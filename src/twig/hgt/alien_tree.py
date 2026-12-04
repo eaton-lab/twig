@@ -6,65 +6,74 @@
 """
 
 from toytree.core import ToyTree, Node
-from toytree.infer.src.mul_trees import get_duplication_loss_coalescence
-
 
 
 def ntaxa_in_hgt_containing_clade(species_tree: ToyTree, gene_tree: ToyTree, node: Node) -> int:
-    """Return num taxa in subtree containing HGT clade.
-    
-    This is done by (1) pruning the HGT node out of the gene tree; 
-    (2) identifying the subtree it is part of by assiging gene tree
-    nodes as duplicated or coalesced in the absence of the HGT node,
-    and then (3) putting the HGT back in, and tracing back to the last
-    duplication event, or root species tree node. Finally, the number
-    of descending species from that node is counted.
+    """Count host-clade taxa after pruning a candidate transfer from a gene tree.
 
-    Parameters
-    ----------
-    species_tree: ToyTree
-        A rooted species tree...
-    gene_tree: ToyTree
-        A rooted gene tree...
-    node: Node
-        A Node of the gene tree putatively introduced by HGT.
+    Args
+    ----
+    species_tree : ToyTree
+        Rooted species tree with unique species names.
+    gene_tree : ToyTree
+        Rooted binary gene tree whose tip names identify species, including paralogs.
+    node : Node
+        Non-root candidate transfer subtree in the input gene tree.
 
-    Examples
-    --------
-    ...
+    Returns
+    -------
+    int
+        Distinct surrounding species absent from the transfer subtree.
+
+    Raises
+    ------
+    ValueError
+        If the attachment is ambiguous or species labels cannot be reconciled.
     """
-    # label the sister of the input gtree
+    sisters = node.get_sisters()
+    if node not in gene_tree or len(sisters) != 1:
+        raise ValueError(
+            "Select a non-root node with one sister in the input gene tree"
+        )
     tree = gene_tree.copy()
-    tree[node.idx].get_sisters()[0].xxx = True
+    tree[sisters[0].idx].twig_sister = True
+    # Reconciliation needs unique gene tips even when several belong to one species.
+    imap = {}
+    for tip in tree[: tree.ntips]:
+        identifier = f"copy_{tip.idx}"
+        imap[identifier] = tip.name
+        tip.name = identifier
+    _, remainder = tree.mod.bisect(node.idx)
+    if remainder.ntips == 1:
+        return len({imap[remainder[0].name]} - set(node.get_leaf_names()))
+    try:
+        from toytree.infer.src.dlc_reconcile import reconcile_gene_tree_dlc
+    except ImportError:
+        from toytree.infer.src.mul_trees import get_duplication_loss_coalescence
 
-    # drop the HGT clade
-    clade, clean_tree = tree.mod.bisect(node.idx)
-
-    # label gene tree nodes with boolean feature 'duplication'
-    clean_dup_tree = get_duplication_loss_coalescence(clean_tree, species_tree)['tree']
-
-    # get sister node on the clean tree and add data back in
-    sister = [i for i in clean_dup_tree if hasattr(i, 'xxx')][0]
-    
-    # add the HGT clade back to the tree
-    ftree = clean_dup_tree.mod.add_internal_node_and_subtree(sister, subtree=clade)
-
-    # trace back to last duplication or species tree node.
-    xnode = [i for i in ftree if hasattr(i, 'xxx')][0].up
-    for anode in xnode.iter_ancestors():
-        if anode.duplication:
+        for tip in remainder[: remainder.ntips]:
+            tip.name = imap[tip.name]
+        mapped = get_duplication_loss_coalescence(remainder, species_tree)["tree"]
+        duplication, species = "duplication", "ns"
+        translate_labels = False
+    else:
+        mapped = reconcile_gene_tree_dlc(
+            remainder, species_tree, imap, return_data=False
+        )["tree"]
+        duplication, species = "dlc_dups", "dlc_ns"
+        translate_labels = True
+    host = next(n for n in mapped if getattr(n, "twig_sister", False))
+    for ancestor in host.iter_ancestors():
+        if (
+            getattr(ancestor, duplication)
+            or getattr(ancestor, species) == species_tree.treenode.idx
+        ):
             break
-        if hasattr(node, 'ns'):
-            if anode.ns == species_tree.treenode.idx:
-                break
-        top_node = anode
-
-    # count ntaxa
-    a = set(top_node.get_leaf_names())
-    b = set(node.get_leaf_names())
-    c = set(species_tree.get_tip_labels())
-    clade_size = len(c.intersection(a - b))
-    return clade_size
+        host = ancestor
+    labels = set(host.get_leaf_names())
+    if translate_labels:
+        labels = {imap[name] for name in labels}
+    return len(labels - set(node.get_leaf_names()))
 
 
 def alien_tree_metric(species_tree: ToyTree, gene_tree: ToyTree, topology_only: bool) -> float:

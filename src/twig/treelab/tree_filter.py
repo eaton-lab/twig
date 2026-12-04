@@ -16,6 +16,7 @@ import sys
 from loguru import logger
 import numpy as np
 import toytree
+from twig.utils import TwigError
 from twig.utils.logger_setup import set_log_level
 
 
@@ -33,15 +34,17 @@ def subsample_by_imap(tree, imap, minmap, subsample):
     # subsample to keep only tips in imap
     if subsample:
         keep = []
-        for node in tree[:tree.ntips]:
+        for node in tree[: tree.ntips]:
             if node.imap:
                 keep.append(node.name)
+        if not keep:
+            return tree, True
         tree = tree.mod.prune(*keep)
 
     # filter by mincov
     if minmap:
         counts = {}
-        for node in tree[:tree.ntips]:
+        for node in tree[: tree.ntips]:
             pop = imap.get(node.delim)
             if pop in counts:
                 counts[pop] += 1
@@ -50,8 +53,8 @@ def subsample_by_imap(tree, imap, minmap, subsample):
         diff = set(counts) - set(minmap)
         if diff:
             raise KeyError(f"{diff} in imap but not in minmap")
-        for key in counts:
-            if counts[key] < minmap[key]:
+        for key, minimum in minmap.items():
+            if counts.get(key, 0) < minimum:
                 return tree, True        
     return tree, False
 
@@ -144,7 +147,17 @@ def run_tree_filter(args):
         with args.minmap.open() as hin:
             for line in hin.readlines():
                 pop, mincov, *other = line.strip().split()
-                minmap[pop] = mincov
+                try:
+                    minimum = int(mincov)
+                except ValueError as error:
+                    raise TwigError(f"Invalid minimum for {pop}: {mincov}") from error
+                if minimum < 0 or pop in minmap:
+                    raise TwigError(
+                        f"Negative or repeated population minimum for {pop}"
+                    )
+                minmap[pop] = minimum
+        if not imap:
+            raise TwigError("--minmap requires a populated --imap")
 
     # get list of outgroups from 'outgroups' or imap
     if args.outgroups:
@@ -192,7 +205,9 @@ def run_tree_filter(args):
         # imap methods
         if imap:
             tree, filt = subsample_by_imap(tree, imap, minmap, args.subsample)
-            filters['minmap'] += int(filt)
+            if filt:
+                filters['minmap'] += 1
+                continue
         if args.exclude_outliers:
             npre = tree.ntips
             tree = exclude_long_tips(tree, args.edge_outlier_ingroup, args.edge_outlier_outgroup)

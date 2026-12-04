@@ -154,3 +154,16 @@ def test_resume_verified_artifacts_and_timeout_retry(tmp_path, monkeypatch):
     prior.write_text(">A__x\nATG\n")
     assert run()[0][-2] != family[-2] and len(calls) == 3
     assert len(dict(align._unique_fasta(prior))) == 1
+
+
+def test_tree_filter_population_minimum_on_actual_tree_tips(tmp_path):
+    trees = tmp_path / "trees"
+    trees.write_text("((A__1,B__1),(C__1,D__1));\n((A__1,B__1),(B__2,D__1));\n")
+    imap = tmp_path / "imap"
+    imap.write_text("A focal\nB other\nC required\nD other\n")
+    minima = tmp_path / "minima"
+    minima.write_text("focal 1\nrequired 1\nother 2\n")
+    out = tmp_path / "filtered"
+    assert main(f"tree-filter -i {trees} -I {imap} -M {minima} -d __ -o {out}") == 0
+    assert len(out.read_text().splitlines()) == 1
+    assert "C__1" in out.read_text()

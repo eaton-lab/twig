@@ -12,15 +12,28 @@ X. optionally refine alignment
 """
 
 from __future__ import annotations
-from typing import Dict, List, Tuple
-import sys
+
+import json
 import re
 import subprocess
+import sys
 from pathlib import Path
-from loguru import logger
-import toytree
+from typing import Dict, List, Tuple
+
 import numpy as np
-from twig.utils import set_log_level, TwigError
+import toytree
+from loguru import logger
+
+from twig.seqlab.isoform_map import _SAMPLE, _open_text, _reader
+from twig.seqlab.orthogroup_cds import _coverage_counts, _coverage_rules, _sha256
+from twig.utils import TwigError, set_log_level
+from twig.utils.provenance import (
+    capture_artifact,
+    provenance_workflow,
+    record_event,
+    record_stage,
+    run_command,
+)
 
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
@@ -75,7 +88,9 @@ def write_renamed_fasta(src: Path, dst: Path, name_map: Dict[str, str]) -> None:
     write_fasta_from_dict(dst, out)
 
 
-def restore_trimal_headers(seqs: Dict[str, str], tmp_to_orig: Dict[str, str]) -> Dict[str, str]:
+def restore_trimal_headers(
+    seqs: Dict[str, str], tmp_to_orig: Dict[str, str]
+) -> Dict[str, str]:
     """Return sequence dict with temporary trimal IDs replaced by original headers."""
     restored: Dict[str, str] = {}
     for tname, seq in seqs.items():
@@ -98,7 +113,9 @@ def get_alignment_stats(seqs: Dict[str, str], stage: str) -> Tuple[int, int]:
     return len(seqs), lengths.pop()
 
 
-def get_stage_removed(prev_names: List[str], next_names: List[str], stage: str) -> List[str]:
+def get_stage_removed(
+    prev_names: List[str], next_names: List[str], stage: str
+) -> List[str]:
     """
     Return names removed between adjacent pipeline stages, preserving prev_names order.
 
@@ -115,7 +132,7 @@ def get_stage_removed(prev_names: List[str], next_names: List[str], stage: str) 
 
 def run_checked(cmd: List[str], step: str):
     """Run subprocess command and raise TwigError with stderr/stdout on failure."""
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = run_command(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if proc.returncode:
         msg = (proc.stderr or proc.stdout or "unknown error").strip()
         raise TwigError(f"{step} failed: {msg}")
@@ -134,15 +151,21 @@ def run_checked(cmd: List[str], step: str):
 #     logger.info("refining alignment")
 #     logger.debug(f"[{data.name}] " + " ".join(cmd))
 #     if verbose:
-#         proc = subprocess.run(cmd, stderr=sys.stderr, check=True)
+#         proc = run_command(cmd, stderr=sys.stderr, check=True)
 #     else:
-#         proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+#         proc = run_command(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 #     if proc.returncode:
 #         raise Exception(proc.stderr)
 #     return outprefix.with_suffix(outprefix.suffix + ".tmp.rmsa.nt.fa")
 
 
-def filter_by_selection(fasta: Path, outprefix: Path, exclude: List[str], subsample: List[str], subsample_tree: Path) -> Tuple[Path, List[str]]:
+def filter_by_selection(
+    fasta: Path,
+    outprefix: Path,
+    exclude: List[str],
+    subsample: List[str],
+    subsample_tree: Path,
+) -> Tuple[Path, List[str]]:
     """Optionally filter aligned sequences by regex include/exclude or tree tips."""
     seqs = parse_fasta_to_dict(fasta)
 
@@ -182,27 +205,38 @@ def filter_by_selection(fasta: Path, outprefix: Path, exclude: List[str], subsam
 
     # write output
     out = outprefix.with_suffix(outprefix.suffix + ".post")
-    with open(out, 'w') as hout:
+    with open(out, "w") as hout:
         for uname in keep:
             hout.write(f">{uname}\n{keep[uname]}\n")
+    record_stage(out, "user_selection")
     return out, filtered
 
 
-def call_macse_trim_alignment(msa_nt: Path, edge_trim_window_size: int, edge_trim_min_coverage: float):
+def call_macse_trim_alignment(
+    msa_nt: Path, edge_trim_window_size: int, edge_trim_min_coverage: float
+):
     """..."""
     out_nt = msa_nt.with_suffix(msa_nt.suffix + ".edge_trimmed")
     out_info = msa_nt.with_suffix(msa_nt.suffix + ".edge_trimmed.info")
     cmd = [
-        BIN_MACSE, "-prog", "trimAlignment",
-        "-align", str(msa_nt),
+        BIN_MACSE,
+        "-prog",
+        "trimAlignment",
+        "-align",
+        str(msa_nt),
         "-respect_first_RF_ON",
-        "-half_window_size", str(edge_trim_window_size),
-        "-min_percent_NT_at_ends", str(edge_trim_min_coverage),
-        "-out_trim_info", str(out_info),
-        "-out_NT", str(out_nt),
+        "-half_window_size",
+        str(edge_trim_window_size),
+        "-min_percent_NT_at_ends",
+        str(edge_trim_min_coverage),
+        "-out_trim_info",
+        str(out_info),
+        "-out_NT",
+        str(out_nt),
     ]
     logger.debug(" ".join(cmd))
     run_checked(cmd, "MACSE trimAlignment")
+    record_stage(out_nt, "edge_trim")
     return out_nt
 
 
@@ -211,10 +245,15 @@ def call_macse_export_pre(msa_nt: Path):
     out_nt = msa_nt.with_suffix(msa_nt.suffix + ".null")
     out_aa = msa_nt.with_suffix(msa_nt.suffix + ".translated")
     cmd = [
-        BIN_MACSE, "-prog", "exportAlignment",
-        "-align", str(msa_nt),
-        "-out_NT", str(out_nt),
-        "-out_AA", str(out_aa),
+        BIN_MACSE,
+        "-prog",
+        "exportAlignment",
+        "-align",
+        str(msa_nt),
+        "-out_NT",
+        str(out_nt),
+        "-out_AA",
+        str(out_aa),
     ]
 
     # write the NT and AA files
@@ -222,7 +261,7 @@ def call_macse_export_pre(msa_nt: Path):
 
     # remove gaps from NT file to emulate non-aligned
     seqs = parse_fasta_to_dict(out_nt)
-    with open(out_nt, 'w') as hout:
+    with open(out_nt, "w") as hout:
         for uname in seqs:
             hout.write(f">{uname}\n{seqs[uname].replace('-', '')}\n")
 
@@ -230,7 +269,13 @@ def call_macse_export_pre(msa_nt: Path):
     return out_aa, out_nt
 
 
-def call_trimal(msa_aa: Path, iso_nt: Path, trimal_resoverlap: float, trimal_seqoverlap: float, trimal_algorithm: str):
+def call_trimal(
+    msa_aa: Path,
+    iso_nt: Path,
+    trimal_resoverlap: float,
+    trimal_seqoverlap: float,
+    trimal_algorithm: str,
+):
     """..."""
     # trimal can truncate headers at ':' / ',' / whitespace; remap to temporary IDs first.
     aa_seqs = parse_fasta_to_dict(msa_aa)
@@ -248,22 +293,32 @@ def call_trimal(msa_aa: Path, iso_nt: Path, trimal_resoverlap: float, trimal_seq
         )
 
     orig_to_tmp, tmp_to_orig = build_trimal_id_maps(aa_names)
+    record_event("trimal", "id_mapping", original_to_temporary=orig_to_tmp)
     safe_aa = msa_aa.with_suffix(msa_aa.suffix + ".safe")
     safe_nt = iso_nt.with_suffix(iso_nt.suffix + ".safe")
     write_renamed_fasta(msa_aa, safe_aa, orig_to_tmp)
     write_renamed_fasta(iso_nt, safe_nt, orig_to_tmp)
-    logger.debug(f"remapped {len(orig_to_tmp)} sequence headers to temporary trimal-safe IDs")
+    logger.debug(
+        f"remapped {len(orig_to_tmp)} sequence headers to temporary trimal-safe IDs"
+    )
 
     out_nt = msa_aa.with_suffix(msa_aa.suffix + ".in_trimmed.backtranslated")
     cmd = [
         BIN_TRIMAL,
-        "-in", str(safe_aa),
-        "-out", str(out_nt),
-        "-backtrans", str(safe_nt),
+        "-in",
+        str(safe_aa),
+        "-out",
+        str(out_nt),
+        "-backtrans",
+        str(safe_nt),
         "-fasta",
         "-ignorestopcodon",
-        "-resoverlap", str(trimal_resoverlap),
-        "-seqoverlap", str(int(100 * trimal_seqoverlap)),     # trimal wants this as an int for some reason
+        "-resoverlap",
+        str(trimal_resoverlap),
+        "-seqoverlap",
+        str(
+            int(100 * trimal_seqoverlap)
+        ),  # trimal wants this as an int for some reason
     ]
     if trimal_algorithm:
         cmd += [f"-{trimal_algorithm}"]
@@ -273,44 +328,59 @@ def call_trimal(msa_aa: Path, iso_nt: Path, trimal_resoverlap: float, trimal_seq
     # restore original headers and report filtered names using original IDs.
     post_tmp = parse_fasta_to_dict(out_nt)
     if not post_tmp:
+        record_stage(out_nt, "trimal")
+        record_event("trimal", "reject_locus", reason="no_sequences_remain")
         raise TwigError("no sequences remain after trimal trimming")
-    pre_tmp_ids = set(orig_to_tmp.values())
     post_tmp_ids = set(post_tmp.keys())
     filtered_tmp = [tid for tid in orig_to_tmp.values() if tid not in post_tmp_ids]
     filtered = [tmp_to_orig[tid] for tid in filtered_tmp]
 
     restored = restore_trimal_headers(post_tmp, tmp_to_orig)
     write_fasta_from_dict(out_nt, restored)
+    record_stage(out_nt, "trimal")
     trim_len = len(list(restored.values())[0])
     return out_nt, filtered, trim_len
 
 
-def call_macse_export_alignment_final(msa_nt: Path, outprefix: str):  #, codon_efs, codon_ifs, codon_fst, codon_ist):
+def call_macse_export_alignment_final(
+    msa_nt: Path, outprefix: str
+):  # , codon_efs, codon_ifs, codon_fst, codon_ist):
     """..."""
     out_nt = outprefix.with_suffix(outprefix.suffix + ".nt.fa")
     out_aa = outprefix.with_suffix(outprefix.suffix + ".aa.fa")
     cmd = [
-        BIN_MACSE, "-prog", "exportAlignment",
-        "-align", str(msa_nt),
-        "-codonForExternalFS",   "NNN", #str(codon_efs),
-        "-codonForInternalFS",   "NNN", #str(codon_ifs),
-        "-codonForFinalStop",    "NNN", #str(codon_fst),
-        "-codonForInternalStop", "NNN", #str(codon_ist),
-        "-out_NT", str(out_nt),
-        "-out_AA", str(out_aa),
+        BIN_MACSE,
+        "-prog",
+        "exportAlignment",
+        "-align",
+        str(msa_nt),
+        "-codonForExternalFS",
+        "NNN",  # str(codon_efs),
+        "-codonForInternalFS",
+        "NNN",  # str(codon_ifs),
+        "-codonForFinalStop",
+        "NNN",  # str(codon_fst),
+        "-codonForInternalStop",
+        "NNN",  # str(codon_ist),
+        "-out_NT",
+        str(out_nt),
+        "-out_AA",
+        str(out_aa),
     ]
     logger.debug(" ".join(cmd))
     run_checked(cmd, "MACSE exportAlignment (final)")
+    record_stage(out_nt, "final_export")
     return out_nt, out_aa
 
 
-
 ###############################################################################
 ###############################################################################
 ###############################################################################
 
 
-def present_matrix(seqs: Dict[str, str], missing=MISSING) -> Tuple[List[str], np.ndarray]:
+def present_matrix(
+    seqs: Dict[str, str], missing=MISSING
+) -> Tuple[List[str], np.ndarray]:
     names = list(seqs.keys())
     L = len(seqs[names[0]])
     for n in names[1:]:
@@ -328,7 +398,13 @@ def overlap_matrix(present: np.ndarray) -> np.ndarray:
     return x @ x.T  # (n,n), diagonal = present counts
 
 
-def prune_to_pairwise_min_overlap(names: List[str], overlap: np.ndarray, min_ov: int, present_counts: np.ndarray | None = None, min_keep: int = 4) -> Tuple[List[str], List[Tuple[str, int, str]], bool]:
+def prune_to_pairwise_min_overlap(
+    names: List[str],
+    overlap: np.ndarray,
+    min_ov: int,
+    present_counts: np.ndarray | None = None,
+    min_keep: int = 4,
+) -> Tuple[List[str], List[Tuple[str, int, str]], bool]:
     """
     Keep a set S such that overlap(i,j) >= min_ov for EVERY i!=j in S.
     Drop one sample at a time until satisfied, or fail (kept < min_keep).
@@ -366,7 +442,7 @@ def prune_to_pairwise_min_overlap(names: List[str], overlap: np.ndarray, min_ov:
 
         # decide which endpoint to drop:
         # drop the one with smaller mean overlap to others (tie-break: fewer present sites)
-        row_sums = sub.sum(axis=1) - np.diag(sub)         # exclude self
+        row_sums = sub.sum(axis=1) - np.diag(sub)  # exclude self
         means = row_sums / (k - 1)
 
         drop_local = wi if means[wi] < means[wj] else wj
@@ -391,15 +467,28 @@ def filter_by_min_overlap(fasta: Path, min_ov: int, min_samples: int):
         raise TwigError("no sequences remain before min-overlap filtering")
     names, arr = present_matrix(seqs)
     ovarr = overlap_matrix(arr)
-    kept, filtered, _ = prune_to_pairwise_min_overlap(names, ovarr, min_ov, arr.sum(axis=1), min_samples)
+    kept, filtered, _ = prune_to_pairwise_min_overlap(
+        names, ovarr, min_ov, arr.sum(axis=1), min_samples
+    )
+
+    for name, overlap, partner in filtered:
+        record_event(
+            "min_overlap",
+            "exclude",
+            sequence_id=name,
+            observed=overlap,
+            partner=partner,
+            threshold=min_ov,
+        )
 
     # write to tmp file
     if filtered:
         out_nt = fasta.with_suffix(fasta.suffix + ".terrace.trimmed")
-        with open(out_nt, 'w') as hout:
+        with open(out_nt, "w") as hout:
             for uname in seqs:
                 if uname in kept:
                     hout.write(f">{uname}\n{seqs[uname]}\n")
+        record_stage(out_nt, "min_overlap")
         return out_nt, filtered, kept
     return fasta, filtered, kept
 
@@ -409,9 +498,110 @@ def filter_by_min_overlap(fasta: Path, min_ov: int, min_samples: int):
 ###############################################################################
 
 
+def _retained_taxa(names, roster):
+    """Recover taxon labels from the sample-scoped IDs written by twig prepare."""
+    present = set()
+    for name in names:
+        fields = name.split(maxsplit=1)
+        taxon, _, sequence = fields[0].partition("__") if fields else ("", "", "")
+        if not sequence or taxon not in roster:
+            raise TwigError(f"Coverage requires a sample-scoped Twig ID: {name!r}")
+        present.add(taxon)
+    return present
+
+
+def _load_coverage(map_path, samples_path):
+    """Read coverage with the full prepare roster so @others keeps its meaning."""
+    roster = set()
+    pin = _sha256(samples_path)
+    with _open_text(samples_path) as stream:
+        rows = _reader(stream, samples_path, {"taxon"})
+        for row in rows:
+            sample = row["taxon"]
+            if (
+                None in row
+                or None in row.values()
+                or not _SAMPLE.fullmatch(sample)
+                or "__" in sample
+                or sample in roster
+            ):
+                raise TwigError(
+                    f"{samples_path}:{rows.line_num}: invalid or repeated taxon"
+                )
+            roster.add(sample)
+    if not roster or _sha256(samples_path) != pin:
+        raise TwigError(f"Sample manifest is empty or changed: {samples_path}")
+    try:
+        rules, map_pin = _coverage_rules(map_path, roster)
+    except ValueError as error:
+        raise TwigError(str(error)) from error
+    return (
+        roster,
+        rules,
+        {
+            "samples": str(samples_path.resolve()),
+            "samples_sha256": pin,
+            "min_taxa_map": str(map_path.resolve()),
+            "min_taxa_map_sha256": map_pin,
+        },
+    )
+
+
+def _report_coverage(prefix, alignment, names, roster, rules, inputs):
+    """Publish coverage separately from the alignment and retain it in provenance."""
+    taxa = _retained_taxa(names, roster)
+    counts, failed = _coverage_counts(taxa, rules)
+    report = {
+        **inputs,
+        "alignment": str(alignment.resolve()),
+        "alignment_sha256": _sha256(alignment),
+        "retained_sequences": len(names),
+        "retained_taxa": sorted(taxa),
+        "coverage_status": "below_min_taxa" if failed else "eligible",
+        "failed_coverage_groups": failed,
+        "coverage_groups": {
+            name: {
+                "min_taxa": minimum,
+                "taxa": sorted(samples),
+                "retained_taxa": sorted(taxa & samples),
+                "observed": counts[name],
+            }
+            for name, (minimum, samples) in rules.items()
+        },
+    }
+    output = prefix.with_suffix(prefix.suffix + ".coverage.json")
+    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    capture_artifact(output, "final_taxon_coverage")
+    record_event("final_taxon_coverage", "metrics", **report)
+    if failed:
+        logger.warning(f"Final taxon coverage below minimum for {', '.join(failed)}")
+    logger.info(f"Final taxon coverage report written to {output}")
+
+
+@provenance_workflow
 def run_align_post(args):
-    """..."""
-    set_log_level(args.log_level)#, args.log_file)
+    """Run align-post while retaining per-run sequence evidence.
+
+    Args
+    ----
+    args : argparse.Namespace
+        Parsed CLI arguments defining inputs, outputs, filtering thresholds and
+        optional final taxon coverage rules.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    OSError
+        If input files cannot be read or results/evidence cannot be written.
+    TwigError
+        If validation, alignment processing, or locus filtering fails.
+    ValueError
+        If mutually exclusive options or malformed data are supplied.
+    """
+    set_log_level(args.log_level)  # , args.log_file)
 
     # check tools
     if not Path(BIN_MACSE).exists():
@@ -422,8 +612,14 @@ def run_align_post(args):
     # check infiles
     if not (args.input.exists() and args.input.is_file()):
         raise TwigError(f"{args.input} not found")
-    if args.subsample_tree and not (args.subsample_tree.exists() and args.subsample_tree.is_file()):
+    if args.subsample_tree and not (
+        args.subsample_tree.exists() and args.subsample_tree.is_file()
+    ):
         raise TwigError(f"{args.subsample_tree} not found")
+    coverage_map = getattr(args, "min_taxa_map", None)
+    samples_path = getattr(args, "samples", None)
+    if bool(coverage_map) != bool(samples_path):
+        raise TwigError("Supply --min-taxa-map and --samples together")
 
     # only one or the other allowed
     nargs = len([i for i in [args.exclude, args.subsample, args.subsample_tree] if i])
@@ -438,7 +634,10 @@ def run_align_post(args):
     # bail out if final file exists
     result = args.out_prefix.with_suffix(args.out_prefix.suffix + ".nt.fa")
     if result.exists() and not args.force:
-        logger.warning(f"[skipping] result {result} already exists. Use --force to overwrite")
+        record_event("workflow", "skip", reason="existing_output_unvalidated")
+        logger.warning(
+            f"[skipping] result {result} already exists. Use --force to overwrite"
+        )
         return
     ####################################################################
 
@@ -447,9 +646,25 @@ def run_align_post(args):
         seqs0 = parse_fasta_to_dict(args.input)
         n0, s0 = get_alignment_stats(seqs0, "input parsing")
         logger.debug((n0, s0))
+        if coverage_map:
+            try:
+                roster, coverage_rules, coverage_inputs = _load_coverage(
+                    coverage_map, samples_path
+                )
+            except OSError as error:
+                raise TwigError(str(error)) from error
+            _retained_taxa(seqs0, roster)
+            capture_artifact(coverage_map, "min_taxa_map")
+            capture_artifact(samples_path, "coverage_samples")
 
         # FILTER TO OPTIONALLY SUBSAMPLE -> tmp.msa.nt.fa
-        msa_nt, f_user = filter_by_selection(args.input, args.out_prefix, args.exclude, args.subsample, args.subsample_tree)
+        msa_nt, f_user = filter_by_selection(
+            args.input,
+            args.out_prefix,
+            args.exclude,
+            args.subsample,
+            args.subsample_tree,
+        )
         for sample in f_user:
             logger.info(f"{sample} filtered by user include/exclude args")
         seqs_sel = parse_fasta_to_dict(msa_nt)
@@ -459,7 +674,9 @@ def run_align_post(args):
         f_user = get_stage_removed(names0, names_sel, "selection filtering")
 
         # TRIM TO MIN-GAP EDGES -> tmp.msa.nt.fa
-        msa_nt = call_macse_trim_alignment(msa_nt, args.edge_window_size, args.edge_min_coverage)
+        msa_nt = call_macse_trim_alignment(
+            msa_nt, args.edge_window_size, args.edge_min_coverage
+        )
         seqs_edge = parse_fasta_to_dict(msa_nt)
         n_edge, _ = get_alignment_stats(seqs_edge, "edge trimming")
         names_edge = list(seqs_edge)
@@ -476,7 +693,13 @@ def run_align_post(args):
         else:
             # export as AA for trimming and run trimal to get NT result
             msa_aa, iso_nt = call_macse_export_pre(msa_nt)
-            msa_nt, _, trim_len = call_trimal(msa_aa, iso_nt, args.trimal_res_overlap, args.trimal_seq_overlap, args.trimal_algorithm)
+            msa_nt, _, trim_len = call_trimal(
+                msa_aa,
+                iso_nt,
+                args.trimal_res_overlap,
+                args.trimal_seq_overlap,
+                args.trimal_algorithm,
+            )
             seqsx = parse_fasta_to_dict(msa_nt)
             nx, sx = get_alignment_stats(seqsx, "AA/trimal filtering")
             names_trim = list(seqsx)
@@ -484,20 +707,40 @@ def run_align_post(args):
             for sample in f_trim:
                 logger.info(f"{sample} filtered by trimal seqoverlap")
             if trim_len < args.min_retained_nt_length:
+                record_event(
+                    "min_length",
+                    "reject_locus",
+                    observed=trim_len,
+                    threshold=args.min_retained_nt_length,
+                )
                 raise TwigError("trimmed length < min_retained_nt_length")
         if args.skip_trimal:
             names_trim = names_edge
 
         if sx < args.min_retained_nt_length:
+            record_event(
+                "min_length",
+                "reject_locus",
+                observed=sx,
+                threshold=args.min_retained_nt_length,
+            )
             raise TwigError("trimmed length < min_retained_nt_length")
 
         # APPLY MIN TERRACE OVERLAP
-        msa_nt, f_terrace, kept = filter_by_min_overlap(msa_nt, args.min_pair_overlap, args.min_retained_seqs)
+        msa_nt, f_terrace, kept = filter_by_min_overlap(
+            msa_nt, args.min_pair_overlap, args.min_retained_seqs
+        )
         if len(kept) < args.min_retained_seqs:
+            record_event(
+                "min_count",
+                "reject_locus",
+                observed=len(kept),
+                threshold=args.min_retained_seqs,
+                remaining_ids=kept,
+            )
             raise TwigError(f"N passed samples ({len(kept)}) < min_retained_seqs")
         for sample in f_terrace:
             logger.info(f"{sample[0]} filtered by min overlap")
-        n_terrace = len(kept)
         names_terrace = kept
         f_terrace_names = [sample[0] for sample in f_terrace]
 
@@ -506,11 +749,17 @@ def run_align_post(args):
         #     data = call_macse_refine_alignment(data, args.out_prefix, args.max_iter_refine_alignment, args.verbose)
 
         # MASK FS,STOP and translate
-        out_nt, out_aa = call_macse_export_alignment_final(msa_nt, args.out_prefix)  # args.codon_int_fs, args.codon_ext_fs, args.codon_final_stop, args.codon_int_stop)
+        out_nt, out_aa = call_macse_export_alignment_final(
+            msa_nt, args.out_prefix
+        )  # args.codon_int_fs, args.codon_ext_fs, args.codon_final_stop, args.codon_int_stop)
         seqs1 = parse_fasta_to_dict(out_nt)
         n1, s1 = get_alignment_stats(seqs1, "final export")
         names1 = list(seqs1)
         _ = get_stage_removed(names_terrace, names1, "final export")
+        if coverage_map:
+            _report_coverage(
+                args.out_prefix, out_nt, names1, roster, coverage_rules, coverage_inputs
+            )
 
         removed_user = len(f_user)
         removed_edge_trim = len(f_edge)
@@ -521,7 +770,9 @@ def run_align_post(args):
             "sequence removals by stage: "
             f"user={removed_user}, edge_trim={removed_edge_trim}, trimal={removed_trimal}, min_overlap={removed_min_overlap}, total={removed_total}"
         )
-        logger.info(f"sequence alignment trimmed from ({n0}, {s0} nt) to ({n1}, {s1} nt)")
+        logger.info(
+            f"sequence alignment trimmed from ({n0}, {s0} nt) to ({n1}, {s1} nt)"
+        )
         logger.info(f"post-trimmed NT alignment written to {out_nt}")
         logger.info(f"post-trimmed AA alignment written to {out_aa}")
 
@@ -548,6 +799,7 @@ def run_align_post(args):
 
 def main():
     from ..cli.subcommands import get_parser_align_post
+
     parser = get_parser_align_post()
     args = parser.parse_args()
     run_align_post(args)

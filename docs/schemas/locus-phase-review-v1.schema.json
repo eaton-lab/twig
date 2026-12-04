@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Twig reviewed mixed phase policy v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "policy",
+    "taxon_id",
+    "assembly_release",
+    "annotation_release",
+    "source_sha256",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "policy": {
+      "const": "mixed_standard_and_codon_offset"
+    },
+    "taxon_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assembly_release": {
+      "type": "string",
+      "minLength": 1
+    },
+    "annotation_release": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sha256": {
+      "type": "object",
+      "required": [
+        "genome",
+        "gff",
+        "cds",
+        "pep"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "minProperties": 1
+    }
+  }
+}

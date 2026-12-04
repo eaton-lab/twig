@@ -1,0 +1,306 @@
+#!/usr/bin/env python
+
+"""Unit tests for `align-cds --seq-lr` support."""
+
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+from subprocess import CompletedProcess
+from unittest import mock
+
+from twig.cli.subcommands import get_parser_align_cds
+from twig.seqlab import align_cds
+from twig.utils.exceptions import TwigError
+
+
+class TestAlignCdsSeqLr(unittest.TestCase):
+    def test_load_seq_lr_selectors_from_file_ignores_comments_and_blank_lines(self):
+        with tempfile.TemporaryDirectory() as td:
+            selector_file = Path(td) / "seq_lr_patterns.txt"
+            selector_file.write_text("# comment\n" "\n" "^pseudo_\n" "partial$\n")
+
+            selectors = align_cds._load_seq_lr_selectors([str(selector_file)])
+
+        self.assertEqual(selectors, ["^pseudo_", "partial$"])
+
+    def test_split_records_by_selectors_preserves_input_order(self):
+        records = [
+            ("good_1", "AAAA"),
+            ("pseudo_1", "CCCC"),
+            ("good_2", "GGGG"),
+            ("partial", "TTTT"),
+        ]
+
+        reliable_records, less_reliable_records = align_cds._split_records_by_selectors(
+            records,
+            ["^pseudo_", "partial$"],
+        )
+
+        self.assertEqual(
+            [name for name, _ in reliable_records],
+            ["good_1", "good_2"],
+        )
+        self.assertEqual(
+            [name for name, _ in less_reliable_records],
+            ["pseudo_1", "partial"],
+        )
+
+    def test_parser_accepts_seq_lr(self):
+        parser = get_parser_align_cds()
+
+        args = parser.parse_args(
+            [
+                "-i",
+                "input.fa",
+                "-o",
+                "out.fa",
+                "--seq-lr",
+                "^pseudo_",
+                "^partial_",
+            ]
+        )
+
+        self.assertEqual(args.seq_lr, ["^pseudo_", "^partial_"])
+
+    def test_run_align_cds_zero_matches_warns_and_omits_seq_lr(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            input_fasta = td_path / "input.fa"
+            fake_macse = td_path / "macse"
+            outpath = td_path / "out.msa.nt.fa"
+            input_fasta.write_text(">good_1\nAAAA\n>good_2\nCCCC\n")
+            fake_macse.write_text("")
+
+            args = Namespace(
+                input=input_fasta,
+                outpath=outpath,
+                max_refine_iter=-1,
+                seq_lr=["^pseudo_"],
+                verbose=False,
+                force=True,
+                log_level="INFO",
+            )
+
+            captured: dict[str, list[str]] = {}
+
+            def fake_run(cmd, **kwargs):
+                captured["cmd"] = cmd
+                return CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            with mock.patch.object(align_cds, "BIN_MACSE", str(fake_macse)):
+                with mock.patch.object(align_cds, "set_log_level"):
+                    with mock.patch.object(
+                        align_cds.logger,
+                        "warning",
+                    ) as mock_warning:
+                        with mock.patch(
+                            "twig.seqlab.align_cds.subprocess.run",
+                            side_effect=fake_run,
+                        ):
+                            result = align_cds.run_align_cds(args)
+
+            self.assertEqual(result, 0)
+            self.assertIn("-seq", captured["cmd"])
+            self.assertNotIn("-seq_lr", captured["cmd"])
+            self.assertTrue(
+                any(
+                    "--seq-lr did not match any input records" in str(call.args[0])
+                    for call in mock_warning.call_args_list
+                )
+            )
+
+    def test_run_align_cds_partial_match_writes_split_fastas_and_uses_seq_lr(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            input_fasta = td_path / "input.fa"
+            fake_macse = td_path / "macse"
+            outpath = td_path / "out.msa.nt.fa"
+            input_fasta.write_text(
+                ">good_1\nAAAA\n" ">pseudo_1\nCCCC\n" ">good_2\nGGGG\n"
+            )
+            fake_macse.write_text("")
+
+            args = Namespace(
+                input=input_fasta,
+                outpath=outpath,
+                max_refine_iter=25,
+                seq_lr=["^pseudo_"],
+                verbose=False,
+                force=True,
+                log_level="INFO",
+            )
+
+            captured: dict[str, str] = {}
+
+            def fake_run(cmd, **kwargs):
+                reliable_path = Path(cmd[cmd.index("-seq") + 1])
+                less_reliable_path = Path(cmd[cmd.index("-seq_lr") + 1])
+                captured["cmd"] = " ".join(cmd)
+                captured["reliable_text"] = reliable_path.read_text()
+                captured["less_reliable_text"] = less_reliable_path.read_text()
+                captured["reliable_path"] = str(reliable_path)
+                captured["less_reliable_path"] = str(less_reliable_path)
+                return CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            with mock.patch.object(align_cds, "BIN_MACSE", str(fake_macse)):
+                with mock.patch.object(align_cds, "set_log_level"):
+                    with mock.patch(
+                        "twig.seqlab.align_cds.subprocess.run",
+                        side_effect=fake_run,
+                    ):
+                        result = align_cds.run_align_cds(args)
+
+            self.assertEqual(result, 0)
+            self.assertIn("-seq_lr", captured["cmd"])
+            self.assertEqual(
+                captured["reliable_text"],
+                ">good_1\nAAAA\n>good_2\nGGGG\n",
+            )
+            self.assertEqual(
+                captured["less_reliable_text"],
+                ">pseudo_1\nCCCC\n",
+            )
+            self.assertFalse(Path(captured["reliable_path"]).exists())
+            self.assertFalse(Path(captured["less_reliable_path"]).exists())
+
+    def test_run_align_cds_all_matches_raise_twigerror(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            input_fasta = td_path / "input.fa"
+            fake_macse = td_path / "macse"
+            outpath = td_path / "out.msa.nt.fa"
+            input_fasta.write_text(">pseudo_1\nAAAA\n>pseudo_2\nCCCC\n")
+            fake_macse.write_text("")
+
+            args = Namespace(
+                input=input_fasta,
+                outpath=outpath,
+                max_refine_iter=-1,
+                seq_lr=["^pseudo_"],
+                verbose=False,
+                force=True,
+                log_level="INFO",
+            )
+
+            with mock.patch.object(align_cds, "BIN_MACSE", str(fake_macse)):
+                with mock.patch.object(align_cds, "set_log_level"):
+                    with self.assertRaises(TwigError):
+                        align_cds.run_align_cds(args)
+
+    def test_profile_addition_checks_columns_and_retains_decisions(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            backbone = root / "backbone.fa"
+            additions = root / "add.fa"
+            output = root / "result.fa"
+            tool = root / "macse"
+            original = ">a\nATGTAA\n>b\nATGT!G\n"
+            backbone.write_text(original)
+            additions.write_text(">partial\nATGTAATAA\n>discarded\nATGCCC\n")
+            tool.touch()
+            args = get_parser_align_cds().parse_args(
+                [
+                    "-i",
+                    str(additions),
+                    "-o",
+                    str(output),
+                    "--backbone",
+                    str(backbone),
+                    "--allow-backbone-insertions",
+                    "--seq-lr",
+                    ".*",
+                ]
+            )
+
+            def fake(command, **_):
+                self.assertEqual(command[1:3], ["-prog", "enrichAlignment"])
+                self.assertEqual(command[command.index("-fs") + 1], "10")
+                self.assertNotIn("-seq_lr", command)
+                self.assertNotIn("-fixed_alignment_ON", command)
+                Path(command[command.index("-out_NT") + 1]).write_text(
+                    ">a\nATG---TAA\n>b\nATG---!TG\n>partial\nATGTAATAA\n"
+                )
+                Path(command[command.index("-out_tested_seq_info") + 1]).write_text(
+                    "name;added;FS_inSeq\npartial;yes;0\ndiscarded;no;0\n"
+                )
+                return CompletedProcess(command, 0, "", "")
+
+            with mock.patch.object(align_cds, "BIN_MACSE", str(tool)), mock.patch(
+                "twig.utils.provenance.subprocess.run", side_effect=fake
+            ):
+                self.assertEqual(align_cds.run_align_cds(args), 0)
+            self.assertEqual(backbone.read_text(), original)
+            self.assertIn(">b\nATG---T!G", output.read_text())
+            self.assertIn(">partial\nATGTAATAA", output.read_text())
+            self.assertIn(
+                "discarded\tno", (root / "result.fa.additions.tsv").read_text()
+            )
+
+    def test_profile_projection_preserves_backbone_and_archives_full_alignment(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            initial = root / "initial.fa"
+            additions = root / "add.fa"
+            output = root / "result.fa"
+            tool = root / "macse"
+            initial.write_text(">a\nATGCCC\n>b\nATGC!G\n")
+            additions.write_text(">d\nATGAAAACG\n>gap\nTGG\n")
+            tool.touch()
+            args = get_parser_align_cds().parse_args(
+                [
+                    "-i",
+                    str(additions),
+                    "-o",
+                    str(output),
+                    "--backbone",
+                    str(initial),
+                    "--project-backbone",
+                ]
+            )
+            raw = ">a\nATG---CCC\n>b\nATG---!CG\n>d\nATGAAAACG\n>gap\n---TGG---\n"
+
+            def fake(command, **_):
+                self.assertNotIn("-fixed_alignment_ON", command)
+                Path(command[command.index("-out_NT") + 1]).write_text(raw)
+                Path(command[command.index("-out_tested_seq_info") + 1]).write_text(
+                    "name;added\nd;yes\ngap;yes\n"
+                )
+                return CompletedProcess(command, 0, "", "")
+
+            with mock.patch.object(align_cds, "BIN_MACSE", str(tool)), mock.patch(
+                "twig.utils.provenance.subprocess.run", side_effect=fake
+            ):
+                align_cds.run_align_cds(args)
+            self.assertEqual(output.read_text(), initial.read_text() + ">d\nATGACG\n")
+            self.assertIn(
+                "gap\tyes\tFalse\t0", (root / "result.fa.additions.tsv").read_text()
+            )
+            artifacts = list(root.glob("result.fa.provenance/*/*-aligned.nt.fa"))
+            self.assertEqual([path.read_text() for path in artifacts], [raw])
+            events = next(root.glob("result.fa.provenance/*/events.jsonl"))
+            self.assertIn('"restored_backbone_markers"', events.read_text())
+
+    def test_profile_verification_rejects_changes_to_backbone_or_candidate(self):
+        backbone = {"a": "ATGCAT", "b": "ATGC!C"}
+        additions = {"test": "ATGCAC"}
+        decisions = {"test": {"added": "yes"}}
+        altered = {"a": "ATGAAA", "b": "ATGC!C", "test": "ATGCAC"}
+        changed_bases = {"a": "ATGCAT", "b": "ATGC!C", "test": "ATGCAA"}
+        changed_backbone_marker = altered | {"a": "ATGCAT", "b": "ATGC!!"}
+        across_codons = altered | {"a": "ATGCAT", "b": "AT!GCC"}
+        for result, error in (
+            (altered, "backbone columns"),
+            (changed_bases, "changed input bases"),
+            (changed_backbone_marker, "backbone columns"),
+            (across_codons, "backbone columns"),
+        ):
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(TwigError, error):
+                    align_cds._verify_profile(
+                        backbone, additions, result, decisions, True
+                    )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

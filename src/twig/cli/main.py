@@ -29,7 +29,17 @@ THREAD_ENV_VARS = (
 )
 
 DISPATCH = {
+    "locus-validate": "..locus",
+    "locus-export": "..locus",
+    "locus-summary": "..locus",
+    "locus-revise": "..locus",
+    "homolog-recover": "..locus",
     "align-pre": "..seqlab",
+    "isoform-map": "..seqlab",
+    "prepare": "..seqlab",
+    "align-calibrate": "..seqlab",
+    "align-roles": "..seqlab",
+    "align-rescue": "..seqlab",
     "align-cds": "..seqlab",
     "align-post": "..seqlab",
     "consensus-fasta": "..seqlab",

@@ -12,16 +12,26 @@ Output
 - OUT/ID.trim.nt.fa.info.tsv
 """
 
-from typing import List
 import re
-import sys
 import subprocess
+import sys
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from dataclasses import dataclass
-from loguru import logger
+from typing import List
+
 import numpy as np
-from twig.utils.logger_setup import set_log_level
+from loguru import logger
+
+from twig.seqlab.isoform_naming import groups_from_naming_rules, groups_from_parent_map
 from twig.utils.exceptions import TwigError
+from twig.utils.logger_setup import set_log_level
+from twig.utils.provenance import (
+    capture_artifact,
+    provenance_workflow,
+    record_event,
+    record_stage,
+    run_command,
+)
 
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
@@ -69,11 +79,8 @@ def get_scores(
         info_file = fasta_path.with_suffix(fasta_path.suffix + ".trim_info")
         # MACSE trim writes {outpath}.trim_info while sequences are read from
         # {outpath}.tmp.trimmed.nt.fa. Detect this naming pattern and resolve it.
-        if (
-            not info_file.exists()
-            and fasta_path.name.endswith(".tmp.trimmed.nt.fa")
-        ):
-            base_name = fasta_path.name[:-len(".tmp.trimmed.nt.fa")]
+        if not info_file.exists() and fasta_path.name.endswith(".tmp.trimmed.nt.fa"):
+            base_name = fasta_path.name[: -len(".tmp.trimmed.nt.fa")]
             candidate = fasta_path.parent / f"{base_name}.trim_info"
             if candidate.exists():
                 info_file = candidate
@@ -83,7 +90,8 @@ def get_scores(
             logger.warning(
                 f"using existing trim info file without running trimming: {info_file}"
             )
-        with open(info_file, 'r') as datain:
+        capture_artifact(info_file, "trim_scores")
+        with open(info_file, "r") as datain:
             for line in datain.readlines():
                 if line:
                     # skip header
@@ -102,10 +110,12 @@ def get_scores(
                     )
                     scores[str(info.name)] = info
     else:
-        logger.warning("no info file detected, falling back to selecting the longest length isoforms")
+        logger.warning(
+            "no info file detected, falling back to selecting the longest length isoforms"
+        )
         seqs = parse_fasta(fasta_path)
         for name, seq in seqs.items():
-            length = len(seq.replace("-", "")) # in case it is aligned
+            length = len(seq.replace("-", ""))  # in case it is aligned
             scores[name] = TrimInfo(
                 name=name,
                 initial_length=length,
@@ -116,16 +126,23 @@ def get_scores(
                 homology_internal=1.0,
                 passed=True,
             )
-    # logger.debug(f"scores={scores}")
+    record_event(
+        "trim_scores",
+        "metrics",
+        scores={name: asdict(value) for name, value in scores.items()},
+        source="macse" if info_file and info_file.exists() else "length_fallback",
+    )
     return scores
 
 
-def get_patterns_dict_from_split(split: str, split_file: Path, imap: dict[str, list[str]]):
+def get_patterns_dict_from_split(
+    split: str, split_file: Path, imap: dict[str, list[str]]
+):
     """Return dict mapping {group-name: regex-pattern} for each imap group."""
     patterns = {}
     if split_file:
         if split_file.is_file() and split_file.exists():
-            with open(split_file, 'r') as datain:
+            with open(split_file, "r") as datain:
                 for line in datain.readlines():
                     if line:
                         # it should be fine if header is present, just a key with no matches...
@@ -142,11 +159,15 @@ def get_patterns_dict_from_split(split: str, split_file: Path, imap: dict[str, l
             if len(imap) > 1:
                 diff = set(imap) - set(patterns)
                 if any(diff):
-                    raise TwigError(f"split-file tsv does not contain the following (-d) delimited names from the input: [{diff}]")
+                    raise TwigError(
+                        f"split-file tsv does not contain the following (-d) delimited names from the input: [{diff}]"
+                    )
             else:
                 diff = set(imap["ALL-SEQUENCES"]) - set(patterns)
                 if any(diff):
-                    raise TwigError(f"split-file tsv does not contain the following sequence names from the input: [{diff}]")
+                    raise TwigError(
+                        f"split-file tsv does not contain the following sequence names from the input: [{diff}]"
+                    )
         else:
             raise TwigError(f"split file is malformed: {split_file}")
     else:
@@ -157,8 +178,9 @@ def get_patterns_dict_from_split(split: str, split_file: Path, imap: dict[str, l
     return patterns
 
 
-def get_groups_from_split(split: list[str, int], split_file: Path, imap: dict[str, list[str]]):
-
+def get_groups_from_split(
+    split: list[str, int], split_file: Path, imap: dict[str, list[str]]
+):
     # get patterns dict {str: re.compile} of {group: regex}
     patterns = get_patterns_dict_from_split(split, split_file, imap)
 
@@ -166,7 +188,6 @@ def get_groups_from_split(split: list[str, int], split_file: Path, imap: dict[st
     observed = set()
     groups = {}
     for taxon_group, (delim, idx) in patterns.items():
-
         # select only the sequences in this taxon_group
         subgroup = imap.get(taxon_group)
         # logger.warning((taxon_group, delim, idx, subgroup))
@@ -177,10 +198,11 @@ def get_groups_from_split(split: list[str, int], split_file: Path, imap: dict[st
 
         # apply this groups specific regular expression to find isoforms
         for sname in subgroup:
-
             # sanity check
             if sname in observed:
-                raise ValueError(f"{sname} matched to more than one group. Check your delim pattern.")
+                raise ValueError(
+                    f"{sname} matched to more than one group. Check your delim pattern."
+                )
             observed.add(sname)
 
             # get the group key (up one group)
@@ -202,25 +224,89 @@ def get_groups_from_split(split: list[str, int], split_file: Path, imap: dict[st
     return groups
 
 
-def parse_fasta(inpath: Path) -> dict[str, str]:
+def parse_fasta(inpath: Path, *, require_unique_ids: bool = False) -> dict[str, str]:
+    """Read CDS records keyed by their full FASTA headers.
+
+    Args
+    ----
+    inpath : Path
+        Input FASTA path.
+    require_unique_ids : bool
+        Require a unique first token in every header.
+
+    Returns
+    -------
+    dict of str to str
+        Nucleotide sequence for each full header.
+
+    Raises
+    ------
+    TwigError
+        If strict ID validation encounters a missing or repeated ID.
+    OSError
+        If the input cannot be read.
+    """
     seqs = {}
-    with open(inpath, 'r') as datain:
+    seen = set()
+    with open(inpath, "r") as datain:
         for line in datain.readlines():
             if line:
                 if line.startswith(">"):
                     uname = line.strip()[1:]
+                    if require_unique_ids:
+                        tokens = uname.split(maxsplit=1)
+                        if not tokens or tokens[0] in seen:
+                            raise TwigError(
+                                f"{inpath}: missing or repeated FASTA identifier in {uname!r}"
+                            )
+                        seen.add(tokens[0])
                     seqs[uname] = ""
                 else:
                     seqs[uname] += line.strip()
     return seqs
 
 
-def filter_by_selection(nt_fa: Path, outpath: Path, subsample: list[str], exclude: list[str]) -> tuple[Path, list[str]]:
-    """Subsample or remove sequences before trimming."""
+def filter_by_selection(
+    nt_fa: Path,
+    outpath: Path,
+    subsample: list[str],
+    exclude: list[str],
+    *,
+    require_unique_ids: bool = False,
+) -> tuple[Path, list[str]]:
+    """Subsample or remove sequences before trimming.
+
+    Args
+    ----
+    nt_fa : Path
+        Input nucleotide FASTA.
+    outpath : Path
+        Output path used to name the intermediate FASTA.
+    subsample : list of str or None
+        Patterns identifying the records to keep.
+    exclude : list of str or None
+        Patterns identifying the records to exclude.
+    require_unique_ids : bool
+        Require unique first tokens in the original FASTA headers.
+
+    Returns
+    -------
+    tuple of Path and list of str
+        Selected FASTA path and excluded headers.
+
+    Raises
+    ------
+    TwigError
+        If strict ID validation encounters a missing or repeated ID.
+    OSError
+        If the input or intermediate FASTA cannot be accessed.
+    re.error
+        If a selection pattern is malformed.
+    """
     # parse trimmed fasta file
     handle = outpath.with_suffix(outpath.suffix + ".tmp")
     filtered = []
-    seqs = parse_fasta(nt_fa)
+    seqs = parse_fasta(nt_fa, require_unique_ids=require_unique_ids)
 
     # expand exclude list of names/globs to select all name matches
     matched = []
@@ -235,7 +321,7 @@ def filter_by_selection(nt_fa: Path, outpath: Path, subsample: list[str], exclud
 
     # exclude if user-excluded
     if matched:
-        with open(handle, 'w') as hout:
+        with open(handle, "w") as hout:
             for name in sorted(seqs):
                 if name in matched:
                     logger.debug(f"{name} excluded by user args")
@@ -246,7 +332,9 @@ def filter_by_selection(nt_fa: Path, outpath: Path, subsample: list[str], exclud
     return nt_fa, filtered
 
 
-def parse_imap(seqs: dict[str, str], delim: str, delim_idxs: list[int], delim_join: str) -> dict[str, list[str]]:
+def parse_imap(
+    seqs: dict[str, str], delim: str, delim_idxs: list[int], delim_join: str
+) -> dict[str, list[str]]:
     if delim is None:
         imap = {i: [i] for i in sorted(seqs)}
         # imap = {"ALL-SEQUENCES": sorted(seqs)}
@@ -286,25 +374,40 @@ def call_macse_trim_non_homologous_fragments(
     >>> macse -prog trim... -seq CDS.fa ... -out_NT CDS.trim.fa
     """
     cmd = [
-        BIN_MACSE, "-prog", "trimNonHomologousFragments",
-        "-seq", str(cds_fasta),
-        "-min_homology_to_keep_seq", str(min_homology_to_keep_seq),
-        "-min_internal_homology_to_keep_seq", str(min_internal_homology_to_keep_seq),
-        "-min_cov", str(min_cov),
-        "-min_trim_ext", str(min_trim_ext),
-        "-min_trim_in", str(min_trim_in),
-        "-min_MEM_length", str(min_mem_length),
-        "-out_NT", f"{outpath}.tmp.trimmed.nt.fa",
-        "-out_AA", f"{outpath}.tmp.trimmed.aa.fa",
-        "-out_trim_info", f"{outpath}.trim_info",
-        "-out_mask_detail", f"{outpath}.tmp.trimmed.mask",
+        BIN_MACSE,
+        "-prog",
+        "trimNonHomologousFragments",
+        "-seq",
+        str(cds_fasta),
+        "-min_homology_to_keep_seq",
+        str(min_homology_to_keep_seq),
+        "-min_internal_homology_to_keep_seq",
+        str(min_internal_homology_to_keep_seq),
+        "-min_cov",
+        str(min_cov),
+        "-min_trim_ext",
+        str(min_trim_ext),
+        "-min_trim_in",
+        str(min_trim_in),
+        "-min_MEM_length",
+        str(min_mem_length),
+        "-out_NT",
+        f"{outpath}.tmp.trimmed.nt.fa",
+        "-out_AA",
+        f"{outpath}.tmp.trimmed.aa.fa",
+        "-out_trim_info",
+        f"{outpath}.trim_info",
+        "-out_mask_detail",
+        f"{outpath}.tmp.trimmed.mask",
     ]
     logger.info(f"trimming {cds_fasta}")
     logger.debug(" ".join(cmd))
     if verbose:
-        proc = subprocess.run(cmd, stderr=sys.stderr, check=True)
+        proc = run_command(cmd, stderr=sys.stderr, check=True)
     else:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = run_command(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.stderr)
     return outpath.with_suffix(outpath.suffix + ".tmp.trimmed.nt.fa")
@@ -323,10 +426,52 @@ def filter_sequences(
     pre_filtered_count: int = 0,
     use_trim_info: bool = True,
     warn_on_existing_trim_info: bool = False,
+    naming_rules: Path | None = None,
+    parent_map: Path | None = None,
 ) -> None:
-    """Write fasta with only one isoform per gene. When multple are present
-    the one with greatest homology to other sequences is retained, with
-    ties broken by length, and then order.
+    """Write retained sequences using the existing homology-based ranking.
+
+    Args
+    ----
+    nt_fa : Path
+        Input CDS FASTA, typically after trimming.
+    outpath : Path
+        Destination for retained CDS records.
+    delim : str
+        Delimiter used to scope legacy rules by taxon.
+    delim_idxs : list of int
+        Indices that identify the taxon in the legacy header split.
+    delim_join : str
+        Separator for joining those taxon tokens.
+    split : tuple of str and int
+        Legacy global isoform delimiter and index.
+    split_file : Path
+        Optional legacy file of per-taxon delimiter rules.
+    min_length : int
+        Minimum nucleotide length of a retained CDS.
+    min_count : int
+        Minimum number of CDS records required to write an output.
+    pre_filtered_count : int
+        Number of records previously removed by user selection.
+    use_trim_info : bool
+        Read MACSE homology and trimming scores when available.
+    warn_on_existing_trim_info : bool
+        Warn when reusing an existing trim score file.
+    naming_rules : Path, optional
+        Reviewed taxon-specific regex rules for namespaced inputs.
+    parent_map : Path, optional
+        Explicit sample, contig and parent gene assignments by protein ID.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    TwigError
+        If grouping rules are invalid.
+    OSError
+        If an input or output cannot be accessed.
     """
     # keep track of sequences filtered-by
     f = {"homology": 0, "min_length": 0, "isoform": 0, "user": pre_filtered_count}
@@ -334,14 +479,16 @@ def filter_sequences(
     # -----------------------------------------------------------
     # parse input sequence fasta to dict
     # {taxonA-gene1: AAA..., taxonA-gene2: AAA..., ...}
-    seqs = parse_fasta(nt_fa)
+    seqs = parse_fasta(nt_fa, require_unique_ids=parent_map is not None)
 
     # -----------------------------------------------------------
     # assign sequences to subgroups to either split/regex globally or to each taxon
     # parse taxon-gene names to dict {}
     # orig = [taxonA-gene1, taxonA-gene2, taxonB-gene1, taxonB-gene2]
     # imap = {taxonA: [taxonA-gene1, taxonA-gene2], taxonB: [...], ...}
-    imap = parse_imap(seqs, delim, delim_idxs, delim_join)
+    explicit_groups = naming_rules is not None or parent_map is not None
+    if not explicit_groups:
+        imap = parse_imap(seqs, delim, delim_idxs, delim_join)
 
     # -----------------------------------------------------------
     # parse sequence info (e.g., homology) if present, else use seq length
@@ -354,12 +501,33 @@ def filter_sequences(
 
     # -----------------------------------------------------------
     # build dict mapping {name: regex} for every name in imap
-    groups = get_groups_from_split(split, split_file, imap)
+    if parent_map is not None:
+        groups, evidence = groups_from_parent_map(list(seqs), parent_map)
+        capture_artifact(parent_map, "isoform_parent_map")
+        record_event(
+            "isoform_grouping", "metrics", parent_evidence=evidence, groups=groups
+        )
+    elif naming_rules is not None:
+        groups, evidence = groups_from_naming_rules(list(seqs), naming_rules)
+        capture_artifact(naming_rules, "isoform_naming_rules")
+        record_event(
+            "isoform_grouping", "metrics", naming_evidence=evidence, groups=groups
+        )
+    else:
+        groups = get_groups_from_split(split, split_file, imap)
+
+    assigned = {name for members in groups.values() for name in members}
+    for name in seqs.keys() - assigned:
+        record_event(
+            "isoform_grouping",
+            "exclude",
+            sequence_id=name,
+            reason="not_assigned_to_group",
+        )
 
     # select a single best in each isoform group
     collapsed = {}
     for group_key, members in groups.items():
-
         # get scores for group members
         sgroup = [scores[i] for i in members]
 
@@ -373,15 +541,26 @@ def filter_sequences(
                 x.informative_bp,
                 x.bp_kept,
                 x.name,
-            )
+            ),
         )
 
         # report if iso's were collapsed ---------------------------
-        kept = best_iso.name[len(group_key):]
+        kept = best_iso.name if explicit_groups else best_iso.name[len(group_key) :]
         pruned = [i for i in members if i != best_iso.name]
 
+        for removed in pruned:
+            record_event(
+                "isoform",
+                "exclude",
+                sequence_id=removed,
+                selected=best_iso.name,
+                group=group_key,
+                scores=asdict(scores[removed]),
+                selected_scores=asdict(best_iso),
+            )
+
         # get the leftover parts of names
-        rests = [p[len(group_key):] for p in pruned]
+        rests = pruned if explicit_groups else [p[len(group_key) :] for p in pruned]
 
         # shorten rests if very long
         if len(rests) > 5:
@@ -389,9 +568,13 @@ def filter_sequences(
 
         # report
         if len(members) > 1:
-            logger.info(f"pruned {len(members) - 1} isoforms: group='{group_key}', kept='{kept}', pruned={rests}")
+            logger.info(
+                f"pruned {len(members) - 1} isoforms: group='{group_key}', kept='{kept}', pruned={rests}"
+            )
         else:
-            logger.debug(f"pruned {len(members) - 1} isoforms: group='{group_key}', kept='{kept}', pruned={rests}")
+            logger.debug(
+                f"pruned {len(members) - 1} isoforms: group='{group_key}', kept='{kept}', pruned={rests}"
+            )
         # -----------------------------------------------------------
         f["isoform"] += len(members) - 1
 
@@ -401,12 +584,24 @@ def filter_sequences(
         # min length filter
         if len(seq) < min_length:
             logger.info(f"{name} excluded by min_length ({len(seq)})")
+            record_event(
+                "min_length",
+                "exclude",
+                sequence_id=name,
+                observed=len(seq),
+                threshold=min_length,
+            )
             f["min_length"] += 1
             continue
 
         # min homology filter
         if not scores[name].passed:
-            logger.info(f"{name} excluded by min_homology ({(scores[name].homology_total, scores[name].homology_internal)})")
+            logger.info(
+                f"{name} excluded by min_homology ({(scores[name].homology_total, scores[name].homology_internal)})"
+            )
+            record_event(
+                "homology", "exclude", sequence_id=name, scores=asdict(scores[name])
+            )
             f["homology"] += 1
             continue
 
@@ -415,29 +610,66 @@ def filter_sequences(
 
     # filter locus by min count
     if len(collapsed) < min_count:
-        logger.info(f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])")
-        logger.warning(f"locus has fewer than min_count sequences ({len(collapsed)}). No result written.")
+        record_event(
+            "min_count",
+            "reject_locus",
+            observed=len(collapsed),
+            threshold=min_count,
+            remaining_ids=list(collapsed),
+        )
+        logger.info(
+            f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])"
+        )
+        logger.warning(
+            f"locus has fewer than min_count sequences ({len(collapsed)}). No result written."
+        )
         return
 
     # if not filtered:
-    with open(outpath, 'w') as hout:
+    with open(outpath, "w") as hout:
         for uname in sorted(collapsed):
             hout.write(f">{uname}\n{seqs[uname]}\n")
+
+    record_stage(outpath, "sequence_filters")
 
     # report filtering stats
     mean_length = np.mean([scores[i].bp_kept for i in collapsed])
     mean_trimmed = np.mean([scores[i].bp_trim for i in collapsed])
     mean_homology = np.mean([scores[i].homology_internal for i in collapsed])
-    logger.info(f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])")
-    logger.info(f"stats of retained sequences: mean_nt_length={mean_length:.2f}; mean_nt_trimmed={mean_trimmed:.2f}; mean_internal_homology={mean_homology:.2f}")
+    logger.info(
+        f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])"
+    )
+    logger.info(
+        f"stats of retained sequences: mean_nt_length={mean_length:.2f}; mean_nt_trimmed={mean_trimmed:.2f}; mean_internal_homology={mean_homology:.2f}"
+    )
     # if filtered:
     #     logger.info(f"[{outpath.name}] locus did not pass 'min-count' filter ({len(passed)} < {min_count})")
     #     outpath.unlink()  # keep zero size file?
 
 
+@provenance_workflow
 def run_align_pre(args):
-    """..."""
-    set_log_level(args.log_level)#, args.log_file)
+    """Run align-pre while retaining per-run sequence evidence.
+
+    Args
+    ----
+    args : argparse.Namespace
+        Parsed CLI arguments defining inputs, outputs, and filtering thresholds.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    OSError
+        If input files cannot be read or results/evidence cannot be written.
+    TwigError
+        If validation, alignment processing, or locus filtering fails.
+    ValueError
+        If mutually exclusive options or malformed data are supplied.
+    """
+    set_log_level(args.log_level)  # , args.log_file)
 
     # check that macse is in PATH
     assert Path(BIN_MACSE).exists(), f"macse binary not found. Checked: {BIN_MACSE}"
@@ -449,8 +681,24 @@ def run_align_pre(args):
     # check mutually exclusive args
     if args.exclude and args.subsample:
         raise ValueError("choose one of --exclude or --subample, but not both")
-    if args.isoform_group_split and args.isoform_group_rules:
-        raise TwigError("choose one of --isoform-group-split or --isoform-group-rules, but not both")
+    naming_rules = getattr(args, "isoform_naming_rules", None)
+    parent_map = getattr(args, "isoform_parent_map", None)
+    if (
+        sum(
+            bool(rule)
+            for rule in (
+                args.isoform_group_split,
+                args.isoform_group_rules,
+                naming_rules,
+                parent_map,
+            )
+        )
+        > 1
+    ):
+        raise TwigError(
+            "choose one of --isoform-group-split, --isoform-group-rules, "
+            "--isoform-naming-rules, or --isoform-parent-map"
+        )
 
     # check for outpath outpath and pdir exists
     if args.outpath.is_dir():
@@ -459,11 +707,22 @@ def run_align_pre(args):
 
     # bail out if final file exists
     if args.outpath.exists() and not args.force:
-        logger.warning(f"[skipping] {args.outpath} already exists. Use --force to overwrite")
+        record_event("workflow", "skip", reason="existing_output_unvalidated")
+        logger.warning(
+            f"[skipping] {args.outpath} already exists. Use --force to overwrite"
+        )
         return
 
     # filter sequences by user selection
-    nt_fa, f_user = filter_by_selection(args.input, args.outpath, args.subsample, args.exclude)
+    nt_fa, f_user = filter_by_selection(
+        args.input,
+        args.outpath,
+        args.subsample,
+        args.exclude,
+        require_unique_ids=parent_map is not None,
+    )
+
+    record_stage(nt_fa, "user_selection")
 
     # trim sequences
     if not args.skip_macse_trim:
@@ -479,6 +738,8 @@ def run_align_pre(args):
             args.verbose,
         )
 
+    record_stage(nt_fa, "macse_trim" if not args.skip_macse_trim else "trim_skipped")
+
     # filter sequences by prune isoforms, min homology, min length, min cov
     filter_sequences(
         nt_fa,
@@ -493,15 +754,12 @@ def run_align_pre(args):
         len(f_user),
         use_trim_info=True,
         warn_on_existing_trim_info=args.skip_macse_trim,
+        naming_rules=naming_rules,
+        parent_map=parent_map,
     )
 
     # clean up tmp files
-    suffices = [
-        ".tmp",
-        ".tmp.trimmed.nt.fa",
-        ".tmp.trimmed.aa.fa",
-        ".tmp.trimmed.mask"
-    ]
+    suffices = [".tmp", ".tmp.trimmed.nt.fa", ".tmp.trimmed.aa.fa", ".tmp.trimmed.mask"]
     if not args.keep:
         for suffix in suffices:
             path = args.outpath.parent / (args.outpath.name + f"{suffix}")
@@ -512,6 +770,7 @@ def run_align_pre(args):
 
 def main():
     from twig.cli.subcommands import get_parser_align_pre
+
     parser = get_parser_align_pre()
     args = parser.parse_args()
     run_align_pre(args)

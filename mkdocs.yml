@@ -18,6 +18,11 @@ markdown_extensions:
 nav:
   - index.md
   - installation.md
+  - locus-validation.md
+  - locus-summary.md
+  - locus-read-evidence.md
+  - locus-revise.md
+  - homolog-recovery.md
   # - terminology.md
   # - quick-guide.md
   # - tutorial.md

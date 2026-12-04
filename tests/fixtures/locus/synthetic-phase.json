@@ -1,0 +1,207 @@
+[
+  {
+    "taxon": "SyntheticReview",
+    "expected_status": "standard_only",
+    "record": {
+      "features": [
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 0,
+          "end": 4,
+          "phase": 0,
+          "line": 1,
+          "sequence": "ATGA",
+          "attributes": {}
+        },
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 100,
+          "end": 108,
+          "phase": 2,
+          "line": 2,
+          "sequence": "AACCCTAA",
+          "attributes": {}
+        }
+      ],
+      "stop_features": [],
+      "model_integrity": "no_disruption_detected",
+      "source_sequence_id": "model",
+      "protein_id": "p",
+      "cds_id": "c",
+      "original_cds_records": [
+        {
+          "header": "c",
+          "sequence": "ATGAAACCCTAA"
+        }
+      ],
+      "original_protein_records": [
+        {
+          "header": "p",
+          "sequence": "MKP"
+        }
+      ]
+    }
+  },
+  {
+    "taxon": "SyntheticReview",
+    "expected_status": "inverse_only",
+    "record": {
+      "features": [
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 0,
+          "end": 4,
+          "phase": 0,
+          "line": 1,
+          "sequence": "ATGA",
+          "attributes": {}
+        },
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 100,
+          "end": 108,
+          "phase": 1,
+          "line": 2,
+          "sequence": "AACCCTAA",
+          "attributes": {}
+        }
+      ],
+      "stop_features": [],
+      "model_integrity": "unassessed",
+      "source_sequence_id": "model",
+      "protein_id": "p",
+      "cds_id": "c",
+      "original_cds_records": [
+        {
+          "header": "c",
+          "sequence": "ATGAAACCCTAA"
+        }
+      ],
+      "original_protein_records": [
+        {
+          "header": "p",
+          "sequence": "MKP"
+        }
+      ]
+    }
+  },
+  {
+    "taxon": "SyntheticReview",
+    "expected_status": "equivalent",
+    "record": {
+      "features": [
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 0,
+          "end": 12,
+          "phase": 0,
+          "line": 1,
+          "sequence": "ATGAAACCCTAA",
+          "attributes": {}
+        }
+      ],
+      "stop_features": [],
+      "model_integrity": "no_disruption_detected",
+      "source_sequence_id": "model",
+      "protein_id": "p",
+      "cds_id": "c",
+      "original_cds_records": [
+        {
+          "header": "c",
+          "sequence": "ATGAAACCCTAA"
+        }
+      ],
+      "original_protein_records": [
+        {
+          "header": "p",
+          "sequence": "MKP"
+        }
+      ]
+    }
+  },
+  {
+    "taxon": "SyntheticConflict",
+    "expected_status": "neither",
+    "record": {
+      "features": [
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 0,
+          "end": 4,
+          "phase": 0,
+          "line": 1,
+          "sequence": "ATGA",
+          "attributes": {}
+        },
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 100,
+          "end": 108,
+          "phase": 0,
+          "line": 2,
+          "sequence": "AACCCTAA",
+          "attributes": {}
+        }
+      ],
+      "stop_features": [],
+      "model_integrity": "unassessed",
+      "source_sequence_id": "model",
+      "protein_id": "p",
+      "cds_id": "c",
+      "original_cds_records": [
+        {
+          "header": "c",
+          "sequence": "ATGAAACCCTAA"
+        }
+      ],
+      "original_protein_records": [
+        {
+          "header": "p",
+          "sequence": "MKP"
+        }
+      ]
+    }
+  },
+  {
+    "taxon": "SyntheticReview",
+    "expected_status": "ambiguous",
+    "record": {
+      "features": [
+        {
+          "contig": "synthetic",
+          "strand": "+",
+          "start": 0,
+          "end": 13,
+          "phase": 1,
+          "line": 1,
+          "sequence": "CATGAAACCCTAA",
+          "attributes": {}
+        }
+      ],
+      "stop_features": [],
+      "model_integrity": "partial",
+      "source_sequence_id": "model",
+      "protein_id": "p",
+      "cds_id": "c",
+      "original_cds_records": [
+        {
+          "header": "c",
+          "sequence": "CATGAAACCCTAA"
+        }
+      ],
+      "original_protein_records": [
+        {
+          "header": "p",
+          "sequence": "MKP"
+        }
+      ]
+    }
+  }
+]

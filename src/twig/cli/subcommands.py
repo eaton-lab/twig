@@ -1,6 +1,5 @@
 #!/usr/bin/env python
 
-import re
 from textwrap import dedent
 from pathlib import Path
 from tempfile import gettempdir
@@ -166,7 +165,7 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
 
     runtime = parser.add_argument_group("Runtime")
     runtime.add_argument("-j", "--threads", type=int, metavar="int", default=4, help="threads used by DIAMOND [%(default)s]")
-    runtime.add_argument("-d", "--tmpdir", type=Path, metavar="path", default=TMPDIR, help=f"directory for temporary DB files [%(default)s]")
+    runtime.add_argument("-d", "--tmpdir", type=Path, metavar="path", default=TMPDIR, help="directory for temporary DB files [%(default)s]")
     runtime.add_argument("-f", "--force", action="store_true", help="overwrite an existing auto-built DB in tmpdir")
     runtime.add_argument("-s", "--save-db", action="store_true", help="keep an auto-built DB after search finishes")
     runtime.add_argument("-B", "--binary", type=Path, metavar="path", default=None, help="path to DIAMOND executable")
@@ -557,6 +556,18 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
     pruning = parser.add_argument_group("Isoform Pruning and Scope")
     pruning.add_argument("-x", "--isoform-group-split", metavar=("str", "int"), nargs=2, default=None, help="global grouping rule: split names on <delim>; keep text left of idx-th delimiter")
     pruning.add_argument("-X", "--isoform-group-rules", type=Path, metavar="path", help=r"per-taxon TSV (<taxon> <delim> <idx>); group by text left of that idx-th delimiter")
+    pruning.add_argument(
+        "--isoform-naming-rules",
+        type=Path,
+        metavar="path",
+        help="TSV with taxon/pattern columns; full-match source protein IDs using a named gene capture",
+    )
+    pruning.add_argument(
+        "--isoform-parent-map",
+        type=Path,
+        metavar="path",
+        help="TSV with protein_id, taxon, contig, and gene_id columns; keep unmapped IDs separate",
+    )
     pruning.add_argument("-d", "--taxon-delim", type=str, metavar="str", help="optional taxon-scope delimiter before isoform grouping; affects per-taxon grouping only")
     pruning.add_argument("-di", "--taxon-delim-idxs", type=int, metavar="int", nargs="+", default=[0], help="token indices used to build taxon scope keys after --taxon-delim split")
     pruning.add_argument("-dj", "--taxon-delim-join", type=str, metavar="str", default="-", help="join string for taxon scope keys (used only when --taxon-delim is set)")
@@ -571,14 +582,280 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
     return parser
 
 
+def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Return the parser for pilot comparisons of pretrim settings.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Optional parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The configured calibration parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    description = "Compare pretrim settings through all three alignment stages."
+    if parser is None:
+        parser = ArgumentParser(prog="twig align-calibrate", description=description)
+    else:
+        parser = parser.add_parser(
+            "align-calibrate", help=description, description=description
+        )
+    parser.add_argument(
+        "--prepared",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="output directory from twig prepare",
+    )
+    panel = parser.add_mutually_exclusive_group()
+    panel.add_argument(
+        "--groups", nargs="+", metavar="ID", help="use these eligible groups"
+    )
+    panel.add_argument(
+        "--sample-size",
+        type=int,
+        metavar="N",
+        help="number of groups in the reproducible sample (default: 8)",
+    )
+    parser.add_argument(
+        "--seed", type=int, default=0, help="seed used to rank the eligible groups"
+    )
+    parser.add_argument(
+        "--max-members",
+        type=int,
+        default=32,
+        help="maximum members in an automatically sampled group",
+    )
+    parser.add_argument(
+        "--max-cds-bases",
+        type=int,
+        default=3000,
+        help="maximum CDS length in an automatically sampled group",
+    )
+    search = parser.add_mutually_exclusive_group()
+    search.add_argument(
+        "--mem-lengths",
+        type=int,
+        nargs="+",
+        metavar="N",
+        help="candidate anchor lengths, starting with the reference (default: 6 5)",
+    )
+    search.add_argument(
+        "--pretrim-grid",
+        type=Path,
+        metavar="TSV",
+        help="named pretrim settings, with the first row as reference and blank values using Twig defaults",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="number of independent alignment trials to run at once",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="new directory for trials and comparisons",
+    )
+    return parser
+
+
+def get_parser_align_roles(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure reporting and optional profile inputs for alignment roles.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection, or None for a standalone parser.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser for prepared and pretrimmed CDS inputs and associated evidence.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    description = (
+        "Assign alignment roles to prepared CDS copies using pretrim evidence."
+    )
+    if parser is None:
+        parser = ArgumentParser(prog="twig align-roles", description=description)
+    else:
+        parser = parser.add_parser(
+            "align-roles", help=description, description=description
+        )
+    parser.add_argument(
+        "-i", "--input", type=Path, required=True, help="prepared orthogroup CDS FASTA"
+    )
+    parser.add_argument(
+        "--pre",
+        type=Path,
+        required=True,
+        help="align-pre FASTA with its .trim_info sidecar",
+    )
+    parser.add_argument(
+        "--isoform-parent-map",
+        type=Path,
+        required=True,
+        help="prepared parent map for the group",
+    )
+    parser.add_argument(
+        "--candidates",
+        type=Path,
+        help="additional original CDS records recovered outside the prepared group",
+    )
+    parser.add_argument(
+        "--evidence",
+        type=Path,
+        help="TSV of sequence checksums and independent model and homology assessments",
+    )
+    parser.add_argument(
+        "--min-internal-homology",
+        type=float,
+        default=0.8,
+        help="backbone homology minimum (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--min-retained-fraction",
+        type=float,
+        default=0.6,
+        help="minimum source fraction retained for the backbone (default: %(default)s)",
+    )
+    parser.add_argument(
+        "-o",
+        "--outpath",
+        type=Path,
+        required=True,
+        help="new directory for role table and profile inputs",
+    )
+    return parser
+
+
+def get_parser_align_rescue(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure an evidence-gated rescue trial on the default alignment.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection or None for a standalone parser.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser for prepared inputs, a baseline and its retry evidence.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    description = "Test evidence-backed additions to the original codon backbone."
+    if parser is None:
+        parser = ArgumentParser(prog="twig align-rescue", description=description)
+    else:
+        parser = parser.add_parser(
+            "align-rescue", help=description, description=description
+        )
+    parser.add_argument(
+        "-i", "--input", type=Path, required=True, help="prepared orthogroup CDS FASTA"
+    )
+    parser.add_argument(
+        "--pre",
+        type=Path,
+        required=True,
+        help="align-pre FASTA with its trim_info sidecar",
+    )
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        required=True,
+        help="align-post nucleotide FASTA with its provenance directory",
+    )
+    parser.add_argument(
+        "--baseline-manifest",
+        type=Path,
+        help="select an align-post run if multiple manifests match the baseline",
+    )
+    parser.add_argument(
+        "--isoform-parent-map",
+        type=Path,
+        required=True,
+        help="prepared parent map for the group",
+    )
+    parser.add_argument(
+        "--candidates",
+        type=Path,
+        help="independently reviewed CDS records outside the prepared group",
+    )
+    parser.add_argument(
+        "--evidence",
+        type=Path,
+        help="checksum-bound evidence TSV as used by align-roles",
+    )
+    parser.add_argument(
+        "--samples",
+        type=Path,
+        help="coverage sample roster (default: use the baseline's archived roster)",
+    )
+    parser.add_argument(
+        "--min-taxa-map",
+        type=Path,
+        help="paired coverage map (default: use the baseline's archived map)",
+    )
+    parser.add_argument(
+        "--mafft",
+        type=Path,
+        help="MAFFT executable for independent intact-copy placement (default: find on PATH)",
+    )
+    parser.add_argument(
+        "-o",
+        "--outpath",
+        type=Path,
+        required=True,
+        help="new directory for the trial and decision record",
+    )
+    return parser
+
+
 def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser:
-    """Return a parser for relabel tool.
+    """Return the parser for joint and backbone-based codon alignment.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Optional parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The configured alignment parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
     """
     KWARGS = dict(
         prog="align-cds",
         usage="align-cds -i CDS -o OUT.msa.nt.fa [options]",
         help="align CDS using MACSE codon-aware alignment",
-        formatter_class=lambda prog: SingleMetavarHelpFormatter(prog, width=220, max_help_position=56),
+        formatter_class=lambda prog: SingleMetavarHelpFormatter(
+            prog, width=220, max_help_position=56
+        ),
         description=dedent("""
             -------------------------------------------------------------------
             | align-cds: run MACSE codon-aware CDS alignment
@@ -595,8 +872,9 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             $ twig align-cds -i CDS -o OUT.msa.nt.fa -m 100
             $ twig align-cds -i CDS -o OUT.msa.nt.fa --seq-lr '^pseudo_' '^partial_'
             $ twig align-cds -i CDS -o OUT.msa.nt.fa --seq-lr seq_lr_patterns.txt
+            $ twig align-cds -i ADDITIONS -o OUT.msa.nt.fa --backbone BACKBONE
             $ twig align-cds -i CDS -o OUT.msa.nt.fa -v
-        """)
+        """),
     )
     # create parser or connect as subparser to cli parser
     if parser:
@@ -607,11 +885,49 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         parser = ArgumentParser(**KWARGS)
 
     io = parser.add_argument_group("Input/Output")
-    io.add_argument("-i", "--input", type=Path, metavar="path", required=True, help="input CDS fasta (aligned or unaligned)")
-    io.add_argument("-o", "--outpath", type=Path, metavar="path", required=True, help="output path for aligned nucleotide fasta")
+    io.add_argument(
+        "-i",
+        "--input",
+        type=Path,
+        metavar="path",
+        required=True,
+        help="input CDS fasta (aligned or unaligned)",
+    )
+    io.add_argument(
+        "-o",
+        "--outpath",
+        type=Path,
+        metavar="path",
+        required=True,
+        help="output path for aligned nucleotide fasta",
+    )
 
     align = parser.add_argument_group("Alignment")
-    align.add_argument("-m", "--max-refine-iter", type=int, metavar="int", default=-1, help="maximum MACSE refinement iterations (-1 uses MACSE default) [%(default)s]")
+    align.add_argument(
+        "-m",
+        "--max-refine-iter",
+        type=int,
+        metavar="int",
+        default=-1,
+        help="maximum MACSE refinement iterations (-1 uses MACSE default) [%(default)s]",
+    )
+    align.add_argument(
+        "--backbone",
+        type=Path,
+        metavar="FASTA",
+        help="add the input CDSs to this existing codon alignment and record the tested copies",
+    )
+    placement = align.add_mutually_exclusive_group()
+    placement.add_argument(
+        "--allow-backbone-insertions",
+        action="store_true",
+        help="allow additional columns while preserving the original backbone column alignment",
+    )
+    placement.add_argument(
+        "--project-backbone",
+        action="store_true",
+        help="place additions with insertion columns, then export only the original backbone columns",
+    )
     align.add_argument(
         "-s",
         "--seq-lr",
@@ -626,8 +942,12 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
     )
 
     runtime = parser.add_argument_group("Runtime")
-    runtime.add_argument("-v", "--verbose", action="store_true", help="print MACSE progress to stderr")
-    runtime.add_argument("-f", "--force", action="store_true", help="overwrite existing output files")
+    runtime.add_argument(
+        "-v", "--verbose", action="store_true", help="print MACSE progress to stderr"
+    )
+    runtime.add_argument(
+        "-f", "--force", action="store_true", help="overwrite existing output files"
+    )
     runtime.add_argument("-l", "--log-level", type=str, metavar="level", default="INFO", help="stderr logging level (DEBUG, [INFO], WARNING, ERROR)")
     return parser
 
@@ -749,6 +1069,20 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
     io = parser.add_argument_group("Input/Output")
     io.add_argument("-i", "--input", type=Path, metavar="path", required=True, help="input aligned CDS fasta")
     io.add_argument("-o", "--out-prefix", type=Path, metavar="path", required=True, help="output prefix; writes {prefix}.nt.fa and {prefix}.aa.fa")
+
+    coverage = parser.add_argument_group("Final Taxon Coverage")
+    coverage.add_argument(
+        "--min-taxa-map",
+        type=Path,
+        metavar="TSV",
+        help="report final coverage using the same named coverage rules as twig prepare",
+    )
+    coverage.add_argument(
+        "--samples",
+        type=Path,
+        metavar="TSV",
+        help="original twig prepare sample manifest, required with --min-taxa-map",
+    )
 
     select = parser.add_argument_group("Selection")
     select.add_argument("-e", "--exclude", type=str, metavar="str", nargs="*", help="exclude names matching one or more regex patterns")
@@ -1126,3 +1460,248 @@ def get_parser_filter_concat(parser: ArgumentParser | None = None) -> ArgumentPa
 
 
 # ...
+
+
+def get_parser_isoform_map(parser=None) -> ArgumentParser:
+    """Return the GFF isoform parent-map parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The configured command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    description = "Resolve exported protein IDs to GFF parent genes by sample."
+    parser = (
+        parser.add_parser(
+            "isoform-map",
+            prog="twig isoform-map",
+            help=description,
+            description=description,
+        )
+        if parser is not None
+        else ArgumentParser(prog="twig isoform-map", description=description)
+    )
+    annotations = parser.add_mutually_exclusive_group(required=True)
+    annotations.add_argument(
+        "--gff",
+        action="append",
+        metavar="SAMPLE=PATH",
+        help="annotation path for one sample; repeat for multiple samples",
+    )
+    annotations.add_argument(
+        "--samples",
+        type=Path,
+        metavar="TSV",
+        help="manifest with taxon and gff columns; paths relative to the manifest",
+    )
+    parser.add_argument("--protein-crosswalk", type=Path, required=True, metavar="TSV")
+    parser.add_argument("-o", "--output", type=Path, required=True, metavar="DIR")
+    return parser
+
+
+def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Return the downstream handoff parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Optional parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The configured command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    description = "Prepare sample, orthogroup, and locus inputs for Twig."
+    parser = (
+        parser.add_parser(
+            "prepare", prog="twig prepare", help=description, description=description
+        )
+        if parser is not None
+        else ArgumentParser(prog="twig prepare", description=description)
+    )
+    parser.add_argument(
+        "--samples",
+        type=Path,
+        required=True,
+        metavar="TSV",
+        help="sample manifest with taxon and any of gff, cds, pep, genome",
+    )
+    parser.add_argument(
+        "--groups",
+        type=Path,
+        metavar="PATH",
+        help="grouped MCL TSV, source-neutral membership TSV, or OrthoFinder results directory",
+    )
+    unassigned = parser.add_mutually_exclusive_group()
+    unassigned.add_argument(
+        "--unassigned",
+        type=Path,
+        metavar="TSV",
+        help="unassigned-genes MCL TSV paired with the grouped MCL TSV",
+    )
+    unassigned.add_argument(
+        "--infer-unassigned",
+        action="store_true",
+        help="record proteins absent from a single MCL TSV using the submitted PEP inventory",
+    )
+    coverage = parser.add_mutually_exclusive_group()
+    coverage.add_argument(
+        "--min-taxa",
+        type=int,
+        metavar="N",
+        help="minimum distinct taxa in the alignment work list (default: 1)",
+    )
+    coverage.add_argument(
+        "--min-taxa-map",
+        type=Path,
+        metavar="TSV",
+        help="coverage rules with group, min_taxa and taxa (a comma-separated list or @others)",
+    )
+    parser.add_argument(
+        "--batches",
+        type=int,
+        default=64,
+        choices=range(1, 129),
+        metavar="1–128",
+        help="number of export batches",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="parallel processes for sample preparation and batch export (default: 1)",
+    )
+    parser.add_argument("-o", "--output", type=Path, required=True, metavar="DIR")
+    return parser
+
+
+def get_parser_locus_summary(parser=None):
+    """Return the genomic and alignment evidence summary parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Supported command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    from twig.locus.cli import get_parser_locus_summary as make_parser
+
+    return make_parser(parser)
+
+
+def get_parser_locus_validate(parser=None):
+    """Return the baseline locus-validation parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Baseline validator parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    from twig.locus.cli import get_parser_locus_validate as make_parser
+
+    return make_parser(parser)
+
+
+def get_parser_locus_export(parser=None):
+    """Return the reviewed sequence export parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Supported command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    from twig.locus.cli import get_parser_locus_export as make_parser
+
+    return make_parser(parser)
+
+
+def get_parser_homolog_recover(parser=None):
+    """Return the reference-driven homolog recovery parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Supported command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    from twig.locus.cli import get_parser_homolog_recover as make_parser
+
+    return make_parser(parser)
+
+
+def get_parser_locus_revise(parser=None):
+    """Return the bounded locus revision comparison parser.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent subcommand collection.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Supported command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the subcommand is already registered.
+    """
+    from twig.locus.cli import get_parser_locus_revise as make_parser
+
+    return make_parser(parser)

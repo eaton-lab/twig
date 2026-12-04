@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eaton-lab.org/twig/schemas/locus-read-evidence-v1.schema.json",
+  "title": "Reviewed locus DNA/RNA evidence, version 1",
+  "description": "Runtime additionally enforces exact entity equality, source checksums, unique IDs, valid coordinate intervals and count arithmetic. This is a reviewed evidence importer, not an automatic variant caller.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "sources",
+    "reviews"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "path",
+          "sha256",
+          "role"
+        ],
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "reviews": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "review_id",
+          "reviewed_by",
+          "reviewed_at",
+          "rationale",
+          "entity",
+          "limitations",
+          "observations"
+        ],
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewed_by": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewed_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity": {
+            "type": "object",
+            "required": [
+              "taxon_id",
+              "model_id",
+              "assembly_id",
+              "annotation_id"
+            ],
+            "properties": {
+              "taxon_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "model_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assembly_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "annotation_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/observation"
+                    },
+                    {
+                      "$ref": "#/$defs/read"
+                    },
+                    {
+                      "required": [
+                        "lesion",
+                        "supporting_count",
+                        "callable_count"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "disruption"
+                        },
+                        "status": {
+                          "enum": [
+                            "supported",
+                            "refuted",
+                            "unresolved"
+                          ]
+                        },
+                        "lesion": {
+                          "enum": [
+                            "stop",
+                            "frameshift"
+                          ]
+                        },
+                        "supporting_count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "callable_count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/observation"
+                    },
+                    {
+                      "$ref": "#/$defs/read"
+                    },
+                    {
+                      "required": [],
+                      "properties": {
+                        "kind": {
+                          "const": "homopolymer_discrepancy"
+                        },
+                        "status": {
+                          "enum": [
+                            "unresolved"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/observation"
+                    },
+                    {
+                      "required": [
+                        "other_location",
+                        "intact_coding_model",
+                        "relationship"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "competing_copy"
+                        },
+                        "status": {
+                          "enum": [
+                            "duplicate_favored",
+                            "alternative_representation_favored",
+                            "unresolved"
+                          ]
+                        },
+                        "other_location": {
+                          "$ref": "#/$defs/location"
+                        },
+                        "intact_coding_model": {
+                          "type": "boolean"
+                        },
+                        "relationship": {
+                          "enum": [
+                            "distinct_locus",
+                            "alternative_representation",
+                            "unresolved"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/observation"
+                    },
+                    {
+                      "$ref": "#/$defs/read"
+                    },
+                    {
+                      "required": [],
+                      "properties": {
+                        "kind": {
+                          "const": "transcript_assignment"
+                        },
+                        "status": {
+                          "enum": [
+                            "ambiguous",
+                            "copy_assigned",
+                            "not_demonstrated"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "location": {
+      "type": "object",
+      "required": [
+        "assembly_id",
+        "contig",
+        "start",
+        "end",
+        "strand",
+        "coordinate_space"
+      ],
+      "properties": {
+        "assembly_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contig": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "strand": {
+          "enum": [
+            "+",
+            "-"
+          ]
+        },
+        "coordinate_space": {
+          "const": "genome_0based_half_open"
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "required": [
+        "observation_id",
+        "kind",
+        "status",
+        "rationale",
+        "evidence_ids",
+        "location",
+        "details"
+      ],
+      "properties": {
+        "observation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "disruption",
+            "homopolymer_discrepancy",
+            "competing_copy",
+            "transcript_assignment"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "details": {
+          "type": "object"
+        }
+      }
+    },
+    "read": {
+      "type": "object",
+      "required": [
+        "molecule",
+        "assignment",
+        "specimen_match",
+        "count_unit"
+      ],
+      "properties": {
+        "molecule": {
+          "enum": [
+            "DNA",
+            "RNA"
+          ]
+        },
+        "assignment": {
+          "enum": [
+            "cross_reference_consistent",
+            "single_reference",
+            "ambiguous",
+            "not_assessed"
+          ]
+        },
+        "specimen_match": {
+          "enum": [
+            "same",
+            "different",
+            "unknown"
+          ]
+        },
+        "count_unit": {
+          "enum": [
+            "subread",
+            "fragment",
+            "molecule",
+            "not_counted"
+          ]
+        }
+      }
+    }
+  }
+}

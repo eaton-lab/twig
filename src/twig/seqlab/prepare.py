@@ -1,0 +1,460 @@
+"""Prepare an auditable set of inputs for Twig's downstream commands."""
+
+import csv
+import json
+from argparse import Namespace
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor, wait
+from contextlib import nullcontext
+from functools import partial
+from multiprocessing import get_context
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from twig.seqlab.isoform_map import _SAMPLE, _build_maps, _open_text, _reader
+from twig.seqlab.orthogroup_cds import MAP, _export, _sha256
+from twig.seqlab.prepare_ids import _build_id_tables, _fasta_ids
+from twig.utils.exceptions import TwigError
+
+_INPUTS = ("gff", "cds", "pep", "genome")
+_LOCUS_FIELDS = ("specimen_id", "assembly_release", "annotation_release", "compartment")
+_PATH_FIELDS = (*_INPUTS, "id_map", "phase_review")
+
+
+def _read_samples(path):
+    """Read the existing sample schema, including its annotation column alias."""
+    samples = {}
+    with _open_text(path) as stream:
+        rows = _reader(stream, path, {"taxon"})
+        for row in rows:
+            taxon = row["taxon"]
+            if (
+                None in row
+                or None in row.values()
+                or not _SAMPLE.fullmatch(taxon)
+                or "__" in taxon
+                or taxon in samples
+            ):
+                raise TwigError(
+                    f"{path}:{rows.line_num}: invalid or repeated sample {taxon!r}"
+                )
+            gff, annotation = row.get("gff"), row.get("annotation")
+            if (
+                gff
+                and annotation
+                and (path.parent / gff).resolve()
+                != (path.parent / annotation).resolve()
+            ):
+                raise TwigError(f"{taxon}: gff and annotation paths disagree")
+            row["gff"] = gff or annotation or ""
+            files = {
+                key: (path.parent / row[key]).resolve()
+                for key in _PATH_FIELDS
+                if row.get(key)
+            }
+            if not set(files).intersection(_INPUTS):
+                raise TwigError(f"{taxon}: supply a GFF, CDS, PEP or genome path")
+            for key, source in files.items():
+                if not source.is_file():
+                    raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
+            metadata = {
+                key: row[key]
+                for key in (*_LOCUS_FIELDS, "genetic_code", "proteins")
+                if row.get(key)
+            }
+            samples[taxon] = (files, metadata)
+    if not samples:
+        raise TwigError(f"{path}: the sample manifest is empty")
+    return samples
+
+
+def _protein_links(samples, crosswalk):
+    """Index exported IDs and the explicit source links for selected samples."""
+    links = defaultdict(dict)
+    with _open_text(crosswalk) as stream:
+        rows = _reader(
+            stream, crosswalk, {"sample", "exported_protein_id", "source_protein_id"}
+        )
+        for row in rows:
+            taxon, protein = row["sample"], row["exported_protein_id"]
+            if taxon not in samples:
+                continue
+            if (
+                None in row
+                or None in row.values()
+                or not protein
+                or not row["source_protein_id"]
+                or protein in links[taxon]
+            ):
+                raise TwigError(
+                    f"{crosswalk}:{rows.line_num}: invalid or duplicate protein link"
+                )
+            links[taxon][protein] = (
+                row["source_protein_id"],
+                row.get("source_cds_id", ""),
+            )
+    return links
+
+
+def _check_proteins(path, expected, links, require_complete=False):
+    """Match each exported ID or its explicit source alias to one PEP record."""
+    observed = _fasta_ids(path)
+    matched = set()
+    for protein in expected:
+        options = {protein}
+        if protein in links:
+            options.add(links[protein][0])
+        hits = options & observed
+        if len(hits) != 1 or hits & matched:
+            raise TwigError(
+                f"{path}: expected one distinct protein record for {protein}"
+            )
+        matched.update(hits)
+    if require_complete and matched != observed:
+        raise TwigError(
+            f"{path}: --infer-unassigned requires a mapping for every submitted PEP record"
+        )
+
+
+def _group_inputs(args, samples, links, root, pins, parent_paths, generated, execute):
+    """Build checked alignment inputs from an explicit CDS map or the crosswalk."""
+    mapping = generated
+    if mapping is None:
+        raise TwigError("--groups requires sample sequence files with exact CDS links")
+    map_pin = _sha256(mapping)
+
+    expected = defaultdict(set)
+    with mapping.open(newline="") as stream:
+        rows = csv.reader(stream, delimiter="\t")
+        if next(rows, None) != MAP:
+            raise TwigError(f"{mapping}: expected {' '.join(MAP)} columns")
+        for taxon, protein, cds in rows:
+            if taxon not in samples or protein in expected[taxon]:
+                raise TwigError(
+                    f"{mapping}:{rows.line_num}: unexpected sample or repeated protein"
+                )
+            crosswalk_cds = links.get(taxon, {}).get(protein, ("", ""))[1]
+            if crosswalk_cds and crosswalk_cds != cds:
+                raise TwigError(
+                    f"{mapping}:{rows.line_num}: CDS mapping disagrees with the crosswalk for {protein}"
+                )
+            expected[taxon].add(protein)
+    taxa, validations = {}, []
+    for taxon, (files, metadata) in samples.items():
+        if "cds" not in files or not expected[taxon]:
+            raise TwigError(
+                f"{taxon}: groups require a CDS FASTA and exact protein-to-CDS links"
+            )
+        if "pep" in files:
+            validations.append((files["pep"], expected[taxon], links.get(taxon, {})))
+        elif args.infer_unassigned:
+            raise TwigError(
+                f"{taxon}: --infer-unassigned requires the submitted PEP FASTA"
+            )
+        count = int(metadata["proteins"]) if "proteins" in metadata else None
+        taxa[taxon] = (files["cds"], count, pins[taxon]["cds"]["sha256"])
+    if validations:
+        check = partial(_check_proteins, require_complete=args.infer_unassigned)
+        for _ in execute(check, *zip(*validations, strict=True)):
+            pass
+    return _export(
+        taxa,
+        args.groups.resolve(strict=True),
+        mapping,
+        map_pin,
+        root / "orthogroups",
+        args.batches,
+        parent_paths,
+        (1 if args.min_taxa is None else args.min_taxa)
+        if not args.min_taxa_map
+        else None,
+        unassigned_path=args.unassigned.resolve(strict=True)
+        if args.unassigned
+        else None,
+        infer_unassigned=args.infer_unassigned,
+        min_taxa_map=args.min_taxa_map.resolve(strict=True)
+        if args.min_taxa_map
+        else None,
+        execute=execute,
+    )
+
+
+def _locus_references(root, samples):
+    """Write reference availability and a validator manifest for fully specified bundles."""
+    references, validator = {}, []
+    for taxon, (files, metadata) in samples.items():
+        missing = [role for role in _INPUTS if role not in files]
+        missing.extend(
+            key
+            for key in (
+                "assembly_release",
+                "annotation_release",
+                "genetic_code",
+                "compartment",
+            )
+            if key not in metadata
+        )
+        if "genetic_code" in metadata and int(metadata["genetic_code"]) < 1:
+            raise TwigError(f"{taxon}: genetic_code must be a positive integer")
+        if "compartment" in metadata and metadata["compartment"] not in {
+            "nuclear",
+            "plastid",
+            "mitochondrial",
+        }:
+            raise TwigError(f"{taxon}: unrecognized compartment")
+        genome, gff = (
+            str(files[role]) if role in files else "" for role in ("genome", "gff")
+        )
+        references[taxon] = (
+            genome,
+            gff,
+            "available" if genome and gff else "incomplete",
+            ",".join(missing),
+        )
+        if not missing:
+            entry = {
+                "taxon_id": taxon,
+                **{key: str(path) for key, path in files.items()},
+            }
+            entry.update(
+                {key: metadata[key] for key in _LOCUS_FIELDS if key in metadata}
+            )
+            entry["genetic_code"] = int(metadata["genetic_code"])
+            validator.append(entry)
+    with (root / "locus-references.tsv").open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(
+            (
+                "taxon",
+                "genome",
+                "gff",
+                "reference_status",
+                "missing_for_baseline_validation",
+            )
+        )
+        writer.writerows((taxon, *values) for taxon, values in references.items())
+    if validator:
+        _write_json(
+            root / "locus-validate.json", {"schema_version": 1, "taxa": validator}
+        )
+    return len(validator)
+
+
+def _write_json(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def _file_state(path):
+    status = path.stat()
+    return (
+        status.st_dev,
+        status.st_ino,
+        status.st_size,
+        status.st_mtime_ns,
+        status.st_ctime_ns,
+    )
+
+
+def _parallel_map(pool, function, *inputs):
+    """Finish worker writes before any stage can remove its temporary files."""
+    futures = []
+    try:
+        for values in zip(*inputs, strict=True):
+            futures.append(pool.submit(function, *values))
+        return [future.result() for future in futures]
+    finally:
+        for future in futures:
+            future.cancel()
+        wait(futures)
+
+
+def _pin_sample(files, parent_receipt):
+    return {
+        role: {
+            "path": str(path),
+            "sha256": parent_receipt["gff_sha256"]
+            if role == "gff" and parent_receipt
+            else _sha256(path),
+        }
+        for role, path in files.items()
+    }
+
+
+def _prepare(args):
+    output = args.output.absolute()
+    if output.exists() or output.is_symlink():
+        raise TwigError(f"Output already exists: {output}")
+    if args.workers < 1:
+        raise TwigError("--workers must be at least 1")
+    if args.groups is None and (
+        args.min_taxa is not None
+        or args.min_taxa_map is not None
+        or args.unassigned is not None
+        or args.infer_unassigned
+    ):
+        raise TwigError(
+            "--min-taxa, --min-taxa-map, --unassigned and --infer-unassigned require --groups"
+        )
+    if (
+        args.groups
+        and args.groups.is_dir()
+        and (args.unassigned or args.infer_unassigned)
+    ):
+        raise TwigError(
+            "Use an explicit grouped MCL TSV with --unassigned or --infer-unassigned"
+        )
+    sample_path = args.samples.resolve(strict=True)
+    sample_pin = _sha256(sample_path)
+    samples = _read_samples(sample_path)
+    source_states = {
+        path: _file_state(path)
+        for files, _ in samples.values()
+        for path in files.values()
+    }
+    executor = (
+        ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"))
+        if args.workers > 1
+        else nullcontext()
+    )
+    with (
+        TemporaryDirectory(prefix=".twig-prepare-", dir=output.parent) as work,
+        executor as pool,
+    ):
+        execute = partial(_parallel_map, pool) if pool else map
+        root = Path(work) / "prepared"
+        root.mkdir()
+        crosswalk, generated, inferred = None, None, {}
+        if any(
+            "pep" in files or (args.groups is not None and "cds" in files)
+            for files, _ in samples.values()
+        ):
+            crosswalk, generated, inferred = _build_id_tables(
+                root, samples, include_cds_only=args.groups is not None, execute=execute
+            )
+            if args.groups is not None:
+                unresolved = {
+                    taxon: sum(statuses.values()) - statuses.get("matched", 0)
+                    for taxon, statuses in inferred.items()
+                    if sum(statuses.values()) != statuses.get("matched", 0)
+                }
+                if unresolved:
+                    raise TwigError(
+                        f"Unresolved CDS links by sample: {unresolved}. "
+                        "Run prepare without --groups to review id-link-review.tsv."
+                    )
+        crosswalk_pin = _sha256(crosswalk) if crosswalk else None
+        links = _protein_links(samples, crosswalk) if crosswalk else {}
+        if crosswalk and not links:
+            raise TwigError(
+                "Protein crosswalk contains no records for the samples in this run"
+            )
+        annotations = {
+            taxon: files["gff"]
+            for taxon, (files, _) in samples.items()
+            if "gff" in files and links.get(taxon)
+        }
+        parents = (
+            _build_maps(
+                annotations,
+                crosswalk.resolve(),
+                root / "isoform-parents",
+                f"../{crosswalk.name}" if generated else None,
+                execute=execute,
+            )
+            if annotations
+            else None
+        )
+        parent_info = parents["samples"] if parents else {}
+        pins = dict(
+            zip(
+                samples,
+                execute(
+                    _pin_sample,
+                    (files for files, _ in samples.values()),
+                    (parent_info.get(taxon, {}) for taxon in samples),
+                ),
+                strict=True,
+            )
+        )
+        parent_paths = {
+            taxon: root / "isoform-parents" / entry["map"]
+            for taxon, entry in parent_info.items()
+        }
+
+        receipt = {
+            "schema_version": 1,
+            "sample_manifest": str(sample_path),
+            "sample_manifest_sha256": sample_pin,
+            "samples": pins,
+            "workers": args.workers,
+            "protein_crosswalk": (
+                crosswalk.name
+                if generated
+                else str(crosswalk.resolve())
+                if crosswalk
+                else None
+            ),
+            "protein_crosswalk_sha256": crosswalk_pin,
+            "parent_maps": sorted(parent_paths),
+            "samples_without_parent_maps": sorted(samples.keys() - parent_paths.keys()),
+            "locus_validation_samples": _locus_references(root, samples),
+        }
+        if generated:
+            receipt["generated_identity_links"] = {
+                "pep": "pep",
+                "protein_to_cds": generated.name,
+                "protein_to_cds_sha256": _sha256(generated),
+                "review": "id-link-review.tsv",
+                "by_sample": inferred,
+            }
+        if args.groups is not None:
+            receipt["orthogroups"] = _group_inputs(
+                args, samples, links, root, pins, parent_paths, generated, execute
+            )
+        if _sha256(sample_path) != sample_pin:
+            raise TwigError("Sample manifest changed during preparation")
+        for path, state in source_states.items():
+            if _file_state(path) != state:
+                raise TwigError(f"Sample file changed during preparation: {path}")
+        _write_json(root / "prepare.json", receipt)
+        if output.exists() or output.is_symlink():
+            raise TwigError(f"Output already exists: {output}")
+        root.rename(output)
+    return receipt
+
+
+def run_prepare(args: Namespace) -> None:
+    """Verify sample inputs and prepare optional parent maps and alignment work lists.
+
+    Args
+    ----
+    args : argparse.Namespace
+        Sample manifest, optional group source and coverage rules, worker
+        count, and a new directory for the downstream handoff.
+
+    Returns
+    -------
+    None
+        Writes a versioned handoff, source references and requested outputs.
+
+    Raises
+    ------
+    TwigError
+        If an input or group membership cannot be verified.
+    """
+    try:
+        receipt = _prepare(args)
+    except (KeyError, OSError, ValueError) as error:
+        raise TwigError(str(error)) from error
+    print(
+        json.dumps(
+            {
+                "samples": len(receipt["samples"]),
+                "parent_maps": len(receipt["parent_maps"]),
+                "locus_validation_samples": receipt["locus_validation_samples"],
+                "orthogroups": receipt.get("orthogroups", {}).get("groups", 0),
+                "output": str(args.output.absolute()),
+            },
+            indent=2,
+        )
+    )

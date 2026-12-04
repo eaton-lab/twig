@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 import subprocess
 import sys
@@ -15,7 +16,13 @@ from loguru import logger
 
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
-
+from twig.utils.provenance import (
+    capture_artifact,
+    provenance_workflow,
+    record_event,
+    record_stage,
+    run_command,
+)
 
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
@@ -169,7 +176,7 @@ def call_macse_align(
     )
     logger.debug(" ".join(cmd))
     if verbose:
-        proc = subprocess.run(
+        proc = run_command(
             cmd,
             stdout=subprocess.PIPE,
             stderr=sys.stderr,
@@ -177,7 +184,7 @@ def call_macse_align(
             check=False,
         )
     else:
-        proc = subprocess.run(
+        proc = run_command(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -186,24 +193,264 @@ def call_macse_align(
         )
     if proc.returncode:
         raise TwigError((proc.stderr or "") + (proc.stdout or ""))
+    record_stage(outpath, "alignment")
     _get_tmp_aa_path(outpath).unlink(missing_ok=True)
     return proc.returncode
 
 
+def _profile_records(path, *, aligned):
+    """Validate unique FASTA IDs and the alphabet/width used for enrichment."""
+    records = {}
+    alphabet = set("ACGTRYSWKMBDHVN" + ("-!" if aligned else ""))
+    for header, seq in _parse_fasta_records(path):
+        name = header.split(maxsplit=1)[0] if header else ""
+        if not name or name in records or not seq or set(seq.upper()) - alphabet:
+            raise TwigError(f"{path}: invalid sequence or repeated FASTA ID {name!r}")
+        records[name] = seq.upper()
+    lengths = {len(seq) for seq in records.values()}
+    if not records or (aligned and (len(lengths) != 1 or next(iter(lengths)) % 3)):
+        raise TwigError(
+            f"{path}: expected a nonempty FASTA with complete codon columns"
+        )
+    return records
+
+
+def _profile_outcomes(table, expected):
+    """Read MACSE's tested-copy table, checking every input has one decision."""
+    outcomes = {}
+    with table.open(newline="") as stream:
+        rows = csv.DictReader(stream, delimiter=";")
+        if not {"name", "added"} <= set(rows.fieldnames or []):
+            raise TwigError(f"{table}: missing MACSE tested-sequence fields")
+        for row in rows:
+            if (
+                None in row
+                or None in row.values()
+                or row["name"] in outcomes
+                or row["added"] not in {"yes", "no"}
+            ):
+                raise TwigError(f"{table}:{rows.line_num}: invalid sequence decision")
+            outcomes[row["name"]] = row
+    if outcomes.keys() != expected.keys():
+        raise TwigError("MACSE tested-sequence table disagrees with the additions")
+    return outcomes
+
+
+def _profile_codon_key(codon: str) -> str:
+    """Treat MACSE's equivalent positions for markers in a partial codon alike."""
+    return codon.replace("!", "") if "-" not in codon else codon
+
+
+def _verify_profile(backbone, additions, aligned, outcomes, allow_insertions):
+    """Verify copy identities and locate original columns and changed markers."""
+    added = {name for name, row in outcomes.items() if row["added"] == "yes"}
+    if aligned.keys() != backbone.keys() | added:
+        raise TwigError("MACSE profile output IDs disagree with its tested copies")
+    names = tuple(backbone)
+    old_width = len(backbone[names[0]])
+    new_width = len(aligned[names[0]])
+    original_positions = []
+    marker_restorations = {}
+    original_position = 0
+    for position in range(0, new_width, 3):
+        column = tuple(aligned[name][position : position + 3] for name in names)
+        original = tuple(
+            backbone[name][original_position : original_position + 3] for name in names
+        )
+        if original_position < old_width and all(
+            _profile_codon_key(old) == _profile_codon_key(new)
+            for old, new in zip(original, column)
+        ):
+            # MACSE can reposition `!` inside a codon. Restore the input's exact
+            # spelling after proving that its bases stayed in the same column.
+            for name, old, new in zip(names, original, column):
+                if old != new:
+                    marker_restorations.setdefault(name, {})[position] = (old, new)
+            original_positions.append(position)
+            original_position += 3
+        elif not allow_insertions or any(codon != "---" for codon in column):
+            raise TwigError(
+                "MACSE profile addition changed the original backbone columns"
+            )
+    if original_position != old_width:
+        raise TwigError("MACSE profile addition changed the original backbone columns")
+    gaps_and_frameshifts = str.maketrans("", "", "-!")
+    for name in added:
+        if aligned[name].translate(gaps_and_frameshifts) != additions[name]:
+            raise TwigError(f"MACSE profile addition changed input bases for {name}")
+    return original_positions, marker_restorations
+
+
+def _align_to_backbone(args, backbone_path, allow_insertions, project):
+    """Run and validate exploratory MACSE enrichment before publishing the FASTA."""
+    if args.max_refine_iter != -1:
+        raise TwigError("--max-refine-iter is for joint alignment")
+    if not backbone_path.is_file():
+        raise TwigError(f"Backbone alignment is unavailable: {backbone_path}")
+    receipt = args.outpath.with_suffix(args.outpath.suffix + ".additions.tsv")
+    originals = {backbone_path.resolve(), args.input.resolve()}
+    if {args.outpath.resolve(), receipt.resolve()} & originals:
+        raise TwigError("Choose outputs separate from the backbone and addition inputs")
+    if receipt.exists() and not args.force:
+        raise TwigError(f"Profile addition report already exists: {receipt}")
+    backbone = _profile_records(backbone_path, aligned=True)
+    additions = _profile_records(args.input, aligned=False)
+    if backbone.keys() & additions.keys():
+        raise TwigError("Backbone and addition FASTA IDs must be distinct")
+    selectors = _load_seq_lr_selectors(args.seq_lr) if args.seq_lr else []
+    reliable, less_reliable = _split_records_by_selectors(
+        list(additions.items()), selectors
+    )
+    if selectors and not less_reliable:
+        logger.warning("--seq-lr did not match any profile additions")
+
+    with TemporaryDirectory(prefix=".twig-profile-", dir=args.outpath.parent) as work:
+        tmp = Path(work)
+        nt, aa, tested = (
+            tmp / "aligned.nt.fa",
+            tmp / "aligned.aa.fa",
+            tmp / "tested.csv",
+        )
+        command = [BIN_MACSE, "-prog", "enrichAlignment", "-align", str(backbone_path)]
+        reliable_file = _write_fasta_records(
+            reliable or less_reliable, tmp / "reliable.fa"
+        )
+        command.extend(["-seq", str(reliable_file)])
+        if reliable and less_reliable:
+            less_reliable_file = _write_fasta_records(
+                less_reliable, tmp / "less-reliable.fa"
+            )
+            command.extend(["-seq_lr", str(less_reliable_file)])
+        elif less_reliable:
+            # MACSE 2.07 requires a nonempty -seq for enrichment. With all
+            # additions tagged, apply its LR default costs to that input.
+            command.extend(["-fs", "10", "-fs_term", "7", "-stop", "17"])
+        if not (allow_insertions or project):
+            command.append("-fixed_alignment_ON")
+        command.extend(
+            [
+                "-out_NT",
+                str(nt),
+                "-out_AA",
+                str(aa),
+                "-out_tested_seq_info",
+                str(tested),
+            ]
+        )
+        try:
+            proc = run_command(command, capture_output=True, text=True, check=False)
+        finally:
+            capture_artifact(tested, "profile_tested_sequences")
+        if proc.returncode or not (nt.is_file() and tested.is_file()):
+            raise TwigError(
+                (proc.stderr or "") + (proc.stdout or "")
+                or "MACSE enrichment did not produce its outputs"
+            )
+        aligned = _profile_records(nt, aligned=True)
+        outcomes = _profile_outcomes(tested, additions)
+        positions, marker_restorations = _verify_profile(
+            backbone, additions, aligned, outcomes, allow_insertions or project
+        )
+
+        profile_width = len(next(iter(aligned.values())))
+        for name, replacements in marker_restorations.items():
+            sequence = list(aligned[name])
+            for pos, (original, _) in replacements.items():
+                sequence[pos : pos + 3] = original
+            aligned[name] = "".join(sequence)
+        projected_out = []
+        if project:
+            aligned = {
+                name: "".join(sequence[pos : pos + 3] for pos in positions)
+                for name, sequence in aligned.items()
+            }
+            # An addition consisting entirely of gaps or uncalled bases
+            # cannot represent a taxon in the projected alignment.
+            for name in additions.keys() & aligned.keys():
+                if not set(aligned[name]) & set("ACGT"):
+                    projected_out.append(name)
+            for name in projected_out:
+                aligned.pop(name)
+            nt = _write_fasta_records(list(aligned.items()), tmp / "projected.nt.fa")
+        elif marker_restorations:
+            nt = _write_fasta_records(list(aligned.items()), tmp / "restored.nt.fa")
+
+        report = tmp / receipt.name
+        with report.open("x", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(
+                stream,
+                fieldnames=[
+                    *next(iter(outcomes.values())),
+                    "retained_in_output",
+                    "called_nt_in_output",
+                ],
+                delimiter="\t",
+                lineterminator="\n",
+            )
+            writer.writeheader()
+            writer.writerows(
+                {
+                    **outcomes[name],
+                    "retained_in_output": name in aligned,
+                    "called_nt_in_output": sum(
+                        base in "ACGT" for base in aligned.get(name, "")
+                    ),
+                }
+                for name in additions
+            )
+        report.replace(receipt)
+        capture_artifact(receipt, "profile_addition_report")
+        nt.replace(args.outpath)
+    record_stage(args.outpath, "profile_alignment")
+    record_event(
+        "profile_alignment",
+        "metrics",
+        backbone_sequences=len(backbone),
+        added=sum(row["added"] == "yes" for row in outcomes.values()),
+        tested=len(additions),
+        less_reliable_ids=[name for name, _ in less_reliable],
+        backbone_columns_verified=True,
+        allow_insertions=allow_insertions,
+        backend_allowed_insertions=allow_insertions or project,
+        projected=project,
+        unprojected_width=profile_width,
+        excluded_without_called_nt=sorted(projected_out),
+        restored_backbone_markers=[
+            dict(
+                copy_id=name,
+                backend_codon_1based=pos // 3 + 1,
+                original=old,
+                backend=new,
+            )
+            for name, replacements in marker_restorations.items()
+            for pos, (old, new) in replacements.items()
+        ],
+    )
+    logger.info(f"Profile alignment written to {args.outpath}")
+    logger.info(f"Profile addition report written to {receipt}")
+
+
+@provenance_workflow
 def run_align_cds(args) -> int:
-    """Run the `twig align-cds` workflow.
+    """Run a joint codon alignment or add sequences to a verified backbone.
 
-    Args:
-        args: Parsed CLI arguments from ``get_parser_align_cds``.
+    Args
+    ----
+    args : argparse.Namespace
+        Alignment inputs, optional backbone and reliability selectors, and
+        the output FASTA. Backbone runs also write an additions table.
 
-    Returns:
-        ``0`` when the alignment is skipped because output already exists or when
-        MACSE completes successfully.
+    Returns
+    -------
+    int
+        Zero for a successful workflow or a recorded skip of an existing output.
 
-    Raises:
-        IOError: If required input paths are missing or invalid.
-        TwigError: If user-provided ``--seq-lr`` selectors are invalid or select
-            every sequence in the input FASTA.
+    Raises
+    ------
+    OSError
+        If required input or output paths cannot be accessed.
+    TwigError
+        If selectors, inputs, or backend results fail validation.
     """
     set_log_level(args.log_level)
 
@@ -218,10 +465,20 @@ def run_align_cds(args) -> int:
     args.outpath.parent.mkdir(exist_ok=True, parents=True)
 
     if args.outpath.exists() and not args.force:
+        record_event("workflow", "skip", reason="existing_output_unvalidated")
         logger.warning(
             f"[skipping] {args.outpath} already exists. Use --force to overwrite"
         )
         return 0
+
+    backbone = getattr(args, "backbone", None)
+    allow_insertions = getattr(args, "allow_backbone_insertions", False)
+    project = getattr(args, "project_backbone", False)
+    if backbone:
+        _align_to_backbone(args, backbone, allow_insertions, project)
+        return 0
+    if allow_insertions or project:
+        raise TwigError("Backbone placement options require --backbone")
 
     if args.seq_lr:
         records = _parse_fasta_records(args.input)
@@ -229,6 +486,14 @@ def run_align_cds(args) -> int:
         reliable_records, less_reliable_records = _split_records_by_selectors(
             records,
             selectors,
+        )
+
+        record_event(
+            "reliability",
+            "partition",
+            selectors=selectors,
+            reliable_ids=[r[0] for r in reliable_records],
+            less_reliable_ids=[r[0] for r in less_reliable_records],
         )
 
         if not less_reliable_records:

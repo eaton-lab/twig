@@ -29,6 +29,55 @@ reliable and less-reliable sequences and passes both to MACSE. If nothing
 matches, `twig` warns and falls back to a normal `align-cds` run without
 `-seq_lr`.
 
+## Reviewing a targeted rescue
+
+`twig align-rescue` tests additions to a completed alignment after a
+required taxon was lost or evidence nominates a copy for review. It reads
+the original raw codon backbone and filtering settings from the completed
+`align-post` provenance and verifies the checksums before a trial.
+
+```bash
+twig align-rescue \
+  -i prepare/orthogroups/OG0001234/input.cds.fa \
+  --pre twig-pre/OG0001234/pre.nt.fa \
+  --baseline twig-post/OG0001234/filtered.nt.fa \
+  --isoform-parent-map prepare/orthogroups/OG0001234/isoform-parents.tsv \
+  --evidence review/OG0001234/evidence.tsv \
+  -o twig-rescue/OG0001234
+```
+
+Keep the baseline FASTA beside its `filtered.provenance` directory.
+`--baseline-manifest` selects a specific matching run if the same final
+FASTA was produced under different settings. The coverage rule and sample
+roster come from the archived baseline by default. If coverage was not
+recorded, `--min-taxa-map` and `--samples` specify the rule for both
+alignments. Supplemental CDSs supplied with `--candidates` use the same
+evidence format as prepared copies.
+
+The evidence TSV uses `sequence_id`, `cds_sha256`, `model_status`,
+`homology_status`, and `evidence_reference`. The checksum is calculated
+from the untrimmed, uppercase CDS bases. A verified `intact` copy with
+`supported` homology can enter a trial when it represents a missing taxon
+from a failed coverage group. `disrupted` and `partial` models with
+supported homology can be nominated from locus evidence. An optional
+`placement_status` of `defer` explicitly nominates an otherwise supported
+copy. Copies already in the final baseline remain part of that baseline.
+
+The command keeps the expanded MACSE alignment as evidence and projects
+the additions onto the original codon columns. For intact candidates it
+uses MAFFT on the translated backbone and keeps codons placed identically
+by both methods. An alternative can pass the placement check with at
+least 30 agreeing codons and agreement at 80% or more of the codons placed
+by both programs. `--mafft` can point to a specific executable. The trial
+runs post filtering once, on the projected raw alignment.
+
+Read `decision.json` and `copies.tsv` in the new trial directory. A trial
+is ready for review when it preserves every baseline copy, passes the
+applicable coverage rule, and independently places its retained additions.
+Candidates with unresolved placement, including disrupted copies that
+need a separate genomic placement check, stay on hold. Reviewable and
+held alternatives are saved separately from the baseline.
+
 ## Options
 
 ```text

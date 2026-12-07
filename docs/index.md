@@ -10,6 +10,15 @@ to filter, root, and modify gene trees in gene tree distributions;
 and wrappers for downstream analyses that take both CDS alignments and
 gene trees as inputs.
 
+## Orthofamily inference and analysis
+
+- [Prepare your data](data-guide.md) with separate guides for reference genomes
+  and transcriptomes.
+- [Follow the workflow](protein-families.md) from protein searches through
+  reviewed alignments and rooted gene trees.
+- See the command guides for [`twig diamond-pw`](diamond-pw.md),
+  [`twig families`](families.md), and [`twig prepare`](prepare.md).
+
 ## Subcommands
 Use the `-h` flag to view the subcommands available in `twig`.
 
@@ -40,6 +49,7 @@ subcommands:
     macse-refine     trim/filter/convert alignments
     partition-cds    write a partition file for phylogenetic inference
     tree-filter      filter and relabel a set of trees for downstream analyses
+    tree-root        Score all root edges against an independently rooted species tree
     tree-rooter      Re-root gene trees by outgroup, species tree, and/or MAD
     tree-skeleton    Force gene tree to match species tree topology
 ```

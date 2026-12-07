@@ -1,0 +1,228 @@
+"""Arguments for interactive and batch reviews."""
+
+import getpass
+import socket
+from pathlib import Path
+
+from twig.cli.help import command_parser
+
+
+def get_parser_review(parsers):
+    """Register session, batch and export commands.
+
+    Args
+    ----
+    parsers : argparse._SubParsersAction
+        Twig top-level commands.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Registered review parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    parser = command_parser(
+        parsers, "review", "Review copy membership and export versioned tree handoffs"
+    )
+    parser.usage = "twig review --align DIR [DIR ...] -o DIR [options] | twig review ACTION [options]"
+    parser.description = (
+        "Open or resume a private, live alignment and gene-tree review. "
+        "Finished families appear as twig align writes their receipts. "
+        "Hold families or publish checked inputs for tree-infer from the browser."
+    )
+    parser.add_argument(
+        "--align",
+        nargs="+",
+        type=Path,
+        metavar="DIR",
+        help="Alignment project(s) to watch; selected families must be distinct",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        dest="session",
+        type=Path,
+        metavar="DIR",
+        help="Create or resume this review directory",
+    )
+    parser.add_argument(
+        "--groups", nargs="+", metavar="ID", help="Review only these families"
+    )
+    parser.add_argument(
+        "--trees",
+        nargs="+",
+        type=Path,
+        metavar="DIR",
+        help="Also watch existing tree-infer directories",
+    )
+    evidence = parser.add_argument_group("Optional biological evidence")
+    evidence.add_argument(
+        "--splice-junctions",
+        type=Path,
+        metavar="TSV",
+        help="RNA libraries for terminal exon review (taxon, genome_sha256, library, star_junctions)",
+    )
+    evidence.add_argument(
+        "--placements", type=Path, help="Reference placement report or placements.tsv"
+    )
+    evidence.add_argument(
+        "--species-tree", type=Path, help="Species Newick with matching taxon labels"
+    )
+    evidence.add_argument(
+        "--outgroup", help="Taxon for rooting the species or lineage view"
+    )
+    parser.add_argument(
+        "--reviewer", default=getpass.getuser(), help="Reviewer name [login name]"
+    )
+    parser.add_argument("--port", type=int, default=8765, help="Loopback port [8765]")
+    parser.add_argument(
+        "--ssh-host", default=socket.gethostname(), help="SSH host name for forwarding"
+    )
+    parser.add_argument(
+        "--genetic-code",
+        type=int,
+        choices=[1],
+        help="Assess original CDS stops using this code",
+    )
+    actions = parser.add_subparsers(
+        prog=parser.prog,
+        dest="action",
+        title="Batch and frozen-session tools",
+        metavar="ACTION",
+    )
+    worksheet = command_parser(
+        actions,
+        "worksheet",
+        "Screen retained CDS alignments and issue an advisory review worksheet",
+    )
+    apply = command_parser(
+        actions, "apply", "Export family alignments from a worksheet or decision table"
+    )
+    screen = command_parser(
+        actions, "screen", "Screen rescued copies in a tree-infer run"
+    )
+    for cmd in (worksheet, apply):
+        cmd.add_argument(
+            "--align",
+            type=Path,
+            required=cmd is worksheet,
+            help="Completed twig align project",
+        )
+        cmd.add_argument("--copy-evidence", type=Path, help="Per-copy evidence TSV")
+        cmd.add_argument(
+            "-o", "--output", type=Path, required=True, help="New output directory"
+        )
+    worksheet.set_defaults(write_exceptions=True, exceptions=None)
+    worksheet.add_argument(
+        "--candidates", type=Path, help="Nominated rescue or revision trials TSV"
+    )
+    worksheet.add_argument(
+        "--retained-copy-review", type=Path, help="Retained-copy review directory"
+    )
+    worksheet.add_argument(
+        "--flag-family", nargs="+", metavar="ID", help="Additional families to review"
+    )
+    source = apply.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--worksheet",
+        dest="exceptions",
+        type=Path,
+        help="Edited exceptions.tsv beside its issued.json receipt (requires --align)",
+    )
+    source.add_argument("--reviews", type=Path, help="Direct family decision TSV")
+    apply.set_defaults(
+        write_exceptions=False,
+        candidates=None,
+        retained_copy_review=None,
+        flag_family=None,
+    )
+    screen.add_argument(
+        "--inferred", type=Path, required=True, help="Completed tree-infer directory"
+    )
+    screen.add_argument(
+        "-o", "--output", type=Path, required=True, help="New advisory TSV"
+    )
+    serve = command_parser(
+        actions, "serve", "Open or resume a private SSH-forwarded session"
+    )
+    export = command_parser(actions, "export", "Replay decisions and export alignments")
+    batch = command_parser(
+        actions, "import", "Apply reasoned TSV decisions as the named reviewer"
+    )
+    for cmd in (serve, export, batch):
+        cmd.add_argument(
+            "--session", type=Path, required=True, help="Private session directory"
+        )
+    for cmd in (serve, batch):
+        cmd.add_argument(
+            "--reviewer",
+            required=True,
+            metavar="NAME",
+            help="Reviewer name recorded with each decision.",
+        )
+    evidence = serve.add_argument_group("Evidence for a new session")
+    rules = serve.add_argument_group("Review settings")
+    connection = serve.add_argument_group("SSH connection")
+    for option, description in (
+        ("align", "Frozen twig align project"),
+        ("worksheet", "Issued or edited exceptions.tsv"),
+        ("trees", "twig tree-infer output directory"),
+        ("placements", "Reference-review directory or placements.tsv"),
+        ("species-tree", "Species Newick with exact taxon labels"),
+        ("roots", "Minimal-DLC tree-root output directory"),
+        ("splice-junctions", "Sample and assembly manifest for STAR junction tables"),
+    ):
+        evidence.add_argument("--" + option, type=Path, help=description)
+    evidence.add_argument(
+        "--rescue-trees",
+        action="append",
+        type=Path,
+        help="Additional rescue tree-infer run, including held families (repeatable).",
+    )
+    rules.add_argument(
+        "--outgroup", help="Species-tree tip label for lineage outgroups"
+    )
+    rules.add_argument(
+        "--genetic-code",
+        type=int,
+        choices=[1],
+        help="Evaluate original-CDS stops under the standard nuclear code (otherwise unassessed)",
+    )
+    rules.add_argument(
+        "--min-ufboot",
+        type=float,
+        help="Minimum projected support for review priority (default 95)",
+    )
+    connection.add_argument(
+        "--port", type=int, default=8765, help="Local listening port [%(default)s]."
+    )
+    connection.add_argument(
+        "--ssh-host",
+        default=socket.gethostname(),
+        help="Host alias to print in forwarding instructions",
+    )
+    export.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Write versioned alignments and per-copy decisions here.",
+    )
+    export.add_argument(
+        "--revision", type=int, help="Replay through this revision (0 exports baseline)"
+    )
+    batch.add_argument(
+        "--revision", type=int, required=True, help="Expected current session revision"
+    )
+    batch.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="Decision TSV with evidence, family, scope, target, JSON value and reason",
+    )
+    return parser

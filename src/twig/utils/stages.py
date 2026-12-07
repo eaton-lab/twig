@@ -36,7 +36,7 @@ def _run_stage(operation, parser, options, expected, prefix):
     }
 
 
-def _bounded_command(argv, cwd, env, stream, timeout):
+def _bounded_command(argv, cwd, env, stream, timeout, *, pass_fds=()):
     """Stop the complete tool process group at the family deadline or interruption."""
     with subprocess.Popen(
         argv,
@@ -45,6 +45,7 @@ def _bounded_command(argv, cwd, env, stream, timeout):
         stdout=stream,
         stderr=subprocess.STDOUT,
         start_new_session=True,
+        pass_fds=pass_fds,
     ) as proc:
         try:
             return proc.wait(timeout=timeout)

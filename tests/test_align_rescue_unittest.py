@@ -2,6 +2,9 @@
 
 import csv
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +12,7 @@ import pytest
 from twig.cli.subcommands import get_parser_align_rescue
 from twig.seqlab import align_rescue
 from twig.seqlab.align_cds import _profile_records, _write_fasta_records
+from twig.seqlab.align_post import filter_by_min_overlap
 from twig.seqlab.align_roles import _digest
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.seqlab.profile_agreement import _placement_map
@@ -211,3 +215,63 @@ def test_placement_map_validates_source_and_target_residues(tmp_path):
     assert _placement_map(path, {"q": "ALR"}, {"q": "A-R"}) == {"q": {0: 0, 2: 2}}
     with pytest.raises(TwigError, match="Inconsistent MAFFT"):
         _placement_map(path, {"q": "ALR"}, {"q": "A-L"})
+
+
+def _write_tied_rescue(out):
+    from argparse import Namespace
+
+    # Each candidate covers half the backbone. Their only failed pair has
+    # equal overlap and length scores, so the real postfilter uses row order.
+    backbone = {"A__core": "AAACCC", "B__core": "GGGTTT"}
+    additions = {"E__copy": "AAA", "F__copy": "TTT"}
+    expanded = backbone | {"E__copy": "AAA---", "F__copy": "---TTT"}
+    decision = dict(
+        admitted={name: {"role": "defer_low"} for name in additions},
+        placement={},
+        nominations=list(additions),
+        status="hold_alternative",
+        baseline="synthetic",
+    )
+    projected = align_rescue._project_trial(
+        Namespace(mafft=None), out, backbone, expanded, additions, decision
+    )
+    path = _write_fasta_records(list(projected.items()), out / "trial.nt.fa")
+    retained, _, _ = filter_by_min_overlap(path, 3, 3)
+    final = _profile_records(retained, aligned=True)
+    align_rescue._report(out, decision, backbone, backbone, additions, final, {})
+    (out / "final.fa").write_bytes(retained.read_bytes())
+
+
+def test_rescue_overlap_tie_across_hash_seeds(tmp_path):
+    results = []
+    for seed in ("1", "2", "3"):
+        out = tmp_path / seed
+        out.mkdir()
+        # Python fixes string hashing at startup, so varying it requires fresh interpreters.
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import runpy, sys; from pathlib import Path; "
+                "runpy.run_path(sys.argv[1])['_write_tied_rescue'](Path(sys.argv[2]))",
+                str(Path(__file__).resolve()),
+                str(out),
+            ],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            check=True,
+        )
+        results.append(
+            ((out / "final.fa").read_bytes(), (out / "copies.tsv").read_bytes())
+        )
+        with (out / "copies.tsv").open() as source:
+            flags = {
+                row["sequence_id"]: row["trial_retained"]
+                for row in csv.DictReader(source, delimiter="\t")
+            }
+        assert flags == {
+            "A__core": "True",
+            "B__core": "True",
+            "E__copy": "False",
+            "F__copy": "True",
+        }
+    assert results[0] == results[1] == results[2]

@@ -390,11 +390,20 @@ class TestRevisionWorker(unittest.TestCase):
     def test_anchor_sensitivity_changes_only_pretrim_anchor(self):
         self._worker(False, anchor=5)
 
-    def _worker(self, reject, anchor=None):
+    def test_backend_failure_keeps_diagnostic(self):
+        with self.assertRaisesRegex(TwigError, "MACSE test failure"):
+            self._worker(False, fail=True)
+
+    def test_completed_stage_missing_output_fails(self):
+        with self.assertRaisesRegex(TwigError, "Missing expected stage output"):
+            self._worker(False, missing=True)
+
+    def _worker(self, reject, anchor=None, *, fail=False, missing=False):
         import os
         from contextlib import ExitStack
         from twig.locus.revise_worker import _main
-        from twig.seqlab import align_cds, align_post, align_pre
+        from twig.seqlab import align_cds, align_post, align_pre, family_workflow
+        from twig.utils.provenance import provenance_workflow, record_event
 
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -414,33 +423,34 @@ class TestRevisionWorker(unittest.TestCase):
             def stage(args, workflow):
                 seen.append((workflow, vars(args)))
                 output = args.out_prefix if workflow == "align_post" else args.outpath
+                if workflow == "align_post":
+                    output = output.with_suffix(".nt.fa")
+                    if fail:
+                        raise TwigError("MACSE test failure")
+                    if missing:
+                        return
                 output.write_text(args.input.read_text())
-                directory = Path(str(output) + ".provenance") / "run"
-                directory.mkdir(parents=True)
-                (directory / "manifest.json").write_text(
-                    json.dumps(
-                        dict(
-                            status="rejected"
-                            if reject and workflow == "align_post"
-                            else "completed"
-                        )
-                    )
-                )
-                (directory / "events.jsonl").write_text("")
                 if reject and workflow == "align_post":
+                    record_event("test", "reject_locus")
                     raise TwigError("expected filter rejection")
 
+            # Old receipts beside a stage must never be attached to a fresh trial.
+            (root / "pre.fa.provenance" / "older").mkdir(parents=True)
+            (root / "pre.fa.provenance" / "older" / "manifest.json").write_text("{}")
             cwd = Path.cwd()
             try:
                 with ExitStack() as stack:
                     for module in [align_pre, align_cds, align_post]:
                         stack.enter_context(patch.object(module, "BIN_MACSE"))
                         workflow = module.__name__.rsplit(".", 1)[1]
+
+                        def run(args, w=workflow):
+                            stage(args, w)
+
+                        run.__name__ = "run_" + workflow
                         stack.enter_context(
                             patch.object(
-                                module,
-                                "run_" + workflow,
-                                side_effect=lambda args, w=workflow: stage(args, w),
+                                family_workflow, run.__name__, provenance_workflow(run)
                             )
                         )
                     stack.enter_context(patch.object(align_post, "BIN_TRIMAL"))
@@ -451,6 +461,7 @@ class TestRevisionWorker(unittest.TestCase):
                 [w for w, _ in seen], ["align_pre", "align_cds", "align_post"]
             )
             self.assertEqual(seen[0][1]["min_homology_coverage"], 3 if anchor else 2)
+            self.assertTrue(seen[0][1]["keep"] and seen[2][1]["keep"])
             self.assertEqual(seen[0][1]["mem_length"], anchor or 6)
             self.assertEqual(seen[0][1]["min_homology_full"], 0.1)
             self.assertEqual(seen[0][1]["min_homology_internal"], 0.5)

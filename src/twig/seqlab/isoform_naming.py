@@ -88,33 +88,8 @@ def groups_from_naming_rules(
     return dict(groups), evidence
 
 
-def groups_from_parent_map(
-    headers: list[str], path: Path
-) -> tuple[dict[str, list[str]], dict[str, str]]:
-    """Group records sharing an explicit gene parent on the same sample and contig.
-
-    Args
-    ----
-    headers : list of str
-        Full FASTA headers, with unique identifiers as the first token.
-    path : pathlib.Path
-        TSV with protein_id, taxon, contig and gene_id columns. Blank contig
-        and gene_id together denote an unresolved parent.
-
-    Returns
-    -------
-    tuple of dict
-        Members by locus or singleton key, and the evidence category for
-        each full header. Unmapped and unresolved records are singletons.
-
-    Raises
-    ------
-    TwigError
-        If a header or map entry is invalid, duplicated, or conflicts with
-        the sample prefix of a namespaced ID.
-    OSError
-        If the map cannot be opened.
-    """
+def _read_parent_map(path):
+    """Read the validated sample, contig, parent and evidence type for each protein."""
     parents = {}
     with path.open(newline="") as stream:
         records = csv.reader(stream, delimiter="\t")
@@ -147,7 +122,37 @@ def groups_from_parent_map(
                     f"{path}:{index}: sample {taxon!r} disagrees with {token!r}"
                 )
             parents[token] = (taxon, contig, gene, kind)
+    return parents
 
+
+def groups_from_parent_map(
+    headers: list[str], path: Path
+) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """Group records sharing an explicit gene parent on the same sample and contig.
+
+    Args
+    ----
+    headers : list of str
+        Full FASTA headers, with unique identifiers as the first token.
+    path : pathlib.Path
+        TSV with protein_id, taxon, contig and gene_id columns. Blank contig
+        and gene_id together denote an unresolved parent.
+
+    Returns
+    -------
+    tuple of dict
+        Members by locus or singleton key, and the evidence category for
+        each full header. Unmapped and unresolved records are singletons.
+
+    Raises
+    ------
+    TwigError
+        If a header or map entry is invalid, duplicated, or conflicts with
+        the sample prefix of a namespaced ID.
+    OSError
+        If the map cannot be opened.
+    """
+    parents = _read_parent_map(path)
     groups = defaultdict(list)
     evidence = {}
     seen = set()

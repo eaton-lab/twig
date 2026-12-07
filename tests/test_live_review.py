@@ -1,0 +1,417 @@
+"""A live review consumes finished family receipts independently of run completion."""
+
+from argparse import Namespace
+from pathlib import Path
+
+import pytest
+
+from twig.review.live import _LiveReview
+from twig.review.session import _history
+from twig.treelab.tree_infer import _plan
+from twig.utils import TwigError
+from twig.utils.provenance_schema import _atomic_json, digest_file
+
+G1, G2 = "OG0016322", "OG0000016"
+
+
+def _args(tmp):
+    root, out = tmp / "align", tmp / "session"
+    root.mkdir()
+    out.mkdir()
+    _atomic_json(
+        root / "run.json",
+        {"signature": {"coverage": {"min_taxa": 4}, "groups": [G1, G2]}},
+    )
+    return Namespace(
+        align=[root], session=out, groups=None, trees=[], genetic_code=None
+    )
+
+
+def _completed(root, group, n=5):
+    work = root / "twig-post" / group
+    work.mkdir(parents=True, exist_ok=True)
+    path = work / "filtered.nt.fa"
+    ids = [f"{chr(65+i)}__copy" for i in range(n)]
+    path.write_text("".join(">" + pid + " original header\nGCTAGG\n" for pid in ids))
+    sha = digest_file(path)
+    rel = str(path.relative_to(root))
+    doc = dict(
+        inputs={},
+        family=[
+            group,
+            "completed",
+            "eligible" if n >= 4 else "below_min_taxa",
+            n,
+            n,
+            rel if n >= 4 else "",
+            sha if n >= 4 else "",
+        ],
+        files={rel: sha},
+        copies=[[group, p, p[0], "retained", "retained"] for p in ids],
+    )
+    _atomic_json(work / "family.json", doc)
+    return path
+
+
+def _decide(
+    live, group, scope="inference", key="family", value="hold", reason="inspect"
+):
+    history = _history(live.db)
+    _, evidence, _ = live._context(group, history)
+    return live._decide(
+        group,
+        dict(
+            revision=len(history),
+            evidence=evidence,
+            decision=dict(
+                family=group, scope=scope, target=key, value=value, reason=reason
+            ),
+        ),
+        "researcher",
+        history,
+    )
+
+
+def _publish(live):
+    history = _history(live.db)
+    return live._publish(live._queue(history), history, "researcher")
+
+
+def test_open_before_align_finishes_publish_and_attach_incrementally(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    live = _LiveReview(args)
+    assert {r["decision"] for r in live._queue([])["groups"]} == {"waiting"}
+    source = _completed(root, G1)
+    q = live._queue([])
+    assert [r["id"] for r in q["groups"] if r["decision"] == "baseline"] == [G1]
+    batch = Path(live._publish(q, [], "test")["path"])
+    fam, copies, _ = _plan(batch)
+    assert list(fam) == [G1] and len(copies[G1]) == 5
+    assert (batch / fam[G1]["selected_alignment"]).read_bytes() == source.read_bytes()
+    _completed(root, G2)
+    next_batch = Path(_publish(live)["path"])
+    assert _plan(next_batch)[0].keys() == {G1, G2} and next_batch != batch
+    assert list(_plan(batch)[0]) == [G1]
+    trees = batch.parent / "trees"
+    (trees / "families" / G1).mkdir(parents=True)
+    tree = trees / "families" / G1 / "gene-tree.nwk"
+    tree.write_text("(A__copy,B__copy,(C__copy,(D__copy,E__copy)95/97)80/88);")
+    row = dict(
+        orthogroup=G1,
+        status="completed",
+        alignment_sha256=digest_file(source),
+        tree=str(tree.relative_to(trees)),
+        tree_sha256=digest_file(tree),
+    )
+    receipt = tree.with_name("inference.json")
+    _atomic_json(receipt, row)
+    assert {r["id"] for r in live._queue([])["groups"] if r["tree"] == "available"} == {
+        G1
+    }
+    family = live._context(G1, [])[0]["families"][G1]
+    assert family["tree"]["newick"] == tree.read_text()
+    # A matching fit arriving must not force a second identical tree-input export.
+    assert _publish(live)["path"] == str(next_batch)
+    _atomic_json(receipt, {**row, "alignment_sha256": "wrong"})
+    assert (
+        "another alignment"
+        in next(r for r in live._queue([])["groups"] if r["id"] == G1)["tree_status"]
+    )
+    assert live._context(G1, [])[0]["families"][G1]["tree"] is None
+
+
+def test_holds_stale_changes_and_reconnection(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    p = _completed(root, G1)
+    _completed(root, G2)
+    live = _LiveReview(args)
+    original = live._queue([])
+    with pytest.raises(TwigError, match="reason"):
+        _decide(live, G1, reason="")
+    assert _history(live.db) == []
+    assert _decide(live, G1) == 1
+    with pytest.raises(TwigError, match="changed"):
+        live._publish(original, _history(live.db), "test")
+    first = Path(_publish(live)["path"])
+    fam = _plan(first)[0]
+    assert fam[G1]["decision"] == "hold" and fam[G2]["decision"] == "baseline"
+    assert (
+        first / "gene-trees/alignments" / f"{G1}.nt.fa"
+    ).read_bytes() == p.read_bytes()
+    args.align = None
+    resumed = _LiveReview(args)
+    q = resumed._queue(_history(live.db))
+    assert next(r for r in q["groups"] if r["id"] == G1)["reason"] == "inspect"
+    assert _decide(resumed, G1, value="baseline") == 2
+    assert _decide(resumed, G1, "full", "A__copy", "exclude") == 3
+    released = Path(_publish(resumed)["path"])
+    fam, copies, _ = _plan(released)
+    assert (
+        fam[G1]["decision"] == "baseline"
+        and copies[G1]["A__copy"]["tree_included"] == "False"
+    )
+    assert _decide(resumed, G1, "full", "B__copy", "exclude") == 4
+    assert _plan(Path(_publish(resumed)["path"]))[0][G1]["decision"] == "hold"
+    _completed(root, G1, 6)
+    row = next(
+        r for r in resumed._queue(_history(resumed.db))["groups"] if r["id"] == G1
+    )
+    assert row["status"] == "error" and "receipt changed" in row["reason"]
+
+
+def test_verify_source_on_export_and_display_below_coverage(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    source = _completed(root, G1)
+    _completed(root, G2, 3)
+    live = _LiveReview(args)
+    q = live._queue([])
+    held = next(r for r in q["groups"] if r["id"] == G2)
+    assert held["decision"] == "hold" and held["copies"] == 3 and held["taxa"] == 3
+    source.write_text(source.read_text().replace("GCT", "AGT"))
+    with pytest.raises(TwigError, match="Stale"):
+        live._publish(q, [], "researcher")
+    assert not list(args.session.glob("published/*/publication.json"))
+
+
+def test_live_browser_api_while_receipts_arrive(tmp_path):
+    import json
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+    from urllib.request import Request, urlopen
+
+    from twig.review.review import _handler
+
+    args = _args(tmp_path)
+    args.reviewer = "Pilot"
+    live = _LiveReview(args)
+    handler = _handler(args, dict(families={}, pins={}), None, "test", live)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def request(path, body=None):
+            url = f"http://127.0.0.1:{server.server_port}/api/{path}"
+            req = Request(
+                url,
+                data=json.dumps(body).encode() if body is not None else None,
+                headers={
+                    "Authorization": "Bearer test",
+                    "Content-Type": "application/json",
+                },
+            )
+            with urlopen(req, timeout=4) as r:
+                return json.load(r)
+
+        try:
+            assert all(r["decision"] == "waiting" for r in request("queue")["groups"])
+            _completed(args.align[0], G1)
+            queue = request("queue")
+            assert sum(r["decision"] == "baseline" for r in queue["groups"]) == 1
+            f = request("family/" + G1)
+            request(
+                "decision",
+                dict(
+                    revision=f["revision"],
+                    evidence=f["evidence"],
+                    decision=dict(
+                        family=G1,
+                        scope="inference",
+                        target="family",
+                        value="hold",
+                        reason="pilot inspection",
+                    ),
+                ),
+            )
+            _completed(args.align[0], G2)
+            queue = request("queue")
+            batch = request(
+                "publish", dict(revision=queue["revision"], evidence=queue["evidence"])
+            )
+            families = _plan(Path(batch["path"]))[0]
+            assert (
+                families[G1]["decision"] == "hold"
+                and families[G2]["decision"] == "baseline"
+            )
+            tree_folder = tmp_path / "prior-trees"
+            tree_folder.mkdir()
+            _atomic_json(tree_folder / "run.json", {"iqtree": "iqtree2"})
+            path = tree_folder / "gene-tree.nwk"
+            path.write_text("(A__copy,B__copy,(C__copy,(D__copy,E__copy)96/99)90/95);")
+            (tree_folder / "trees.tsv").write_text(
+                "orthogroup\tstatus\talignment_sha256\ttree\ttree_sha256\n"
+                + f"{G2}\tcompleted\t{families[G2]['sha256']}\tgene-tree.nwk\t{digest_file(path)}\n"
+            )
+            request("trees", {"path": str(tree_folder)})
+            assert any(r["tree"] == "available" for r in request("queue")["groups"])
+            assert request("family/" + G2)["tree"]["newick"] == path.read_text()
+            assert request("family/" + G1)["history"][0]["reason"] == "pilot inspection"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_worker_activity_matches_family_and_alignment_and_recovers_after_exit(
+    tmp_path, monkeypatch
+):
+    from twig.utils.activity import _working
+
+    args = _args(tmp_path)
+    root = args.align[0]
+    out = tmp_path / "trees"
+    out.mkdir()
+    args.trees = [out]
+    legacy_log = root / "attempts" / "retry" / "twig-post" / G2 / "execution.log"
+    monkeypatch.setattr("twig.review.live._legacy_worker_logs", lambda: [legacy_log])
+    live = _LiveReview(args)
+
+    def row(group):
+        return next(
+            r for r in live._queue(_history(live.db))["groups"] if r["id"] == group
+        )
+
+    assert row(G1)["aligned"] == "awaiting"
+    assert row(G2)["aligned"] == "running"
+    with _working(root, G1):
+        assert row(G1)["aligned"] == "running"
+        assert row(G2)["aligned"] == "awaiting"
+    # A marker left on disk without a live writer cannot keep a job running.
+    (root / ".running" / G1).touch()
+    assert row(G1)["aligned"] == "awaiting"
+
+    path = _completed(root, G1)
+    sha = digest_file(path)
+    assert row(G1)["aligned"] == "completed"
+    with _working(out, G1, sha):
+        assert row(G1)["tree_progress"] == "running"
+    with _working(out, G1, "different"):
+        assert row(G1)["tree_progress"] == "awaiting"
+    assert row(G1)["tree_progress"] == "awaiting"
+
+    live.summaries[G1]["overview"] = {
+        "flagged_ids": ["A__copy", "excluded-id", "A__copy"]
+    }
+    r = row(G1)
+    assert (r["copies"], r["flagged_sequences"], r["unflagged_sequences"]) == (5, 1, 4)
+    _decide(live, G1)
+    assert row(G1)["aligned"] == "completed" and row(G1)["decision"] == "hold"
+
+
+def test_terminal_warning_surfaces_before_open_and_preserves_tree_gate(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    original = _completed(root, G1)
+    digest = digest_file(original)
+    base = root / "twig-post" / G1
+    from twig.review.evidence import _json
+
+    def register(file, value):
+        _atomic_json(file, value)
+        doc["files"][str(file.relative_to(root))] = digest_file(file)
+
+    doc = _json(base / "family.json")
+    seq = tmp_path / "source.fa"
+    seq.write_text(">A__copy\nATGAAATAACCC\n")
+    doc["inputs"] = {"cds_sha256": digest_file(seq)}
+    register(base / "inputs.json", {"cds": str(seq)})
+    sha = "b" * 64
+    register(
+        base / "pre.nt.fa.homolog-blocks.json",
+        {
+            "coordinates": "zero-based, half-open input CDS",
+            "external_reference": {"taxon": "Ref"},
+            "sample_references": {"A": {"genome": {"sha256": sha}}},
+            "sequences": {
+                "A__copy": {
+                    "terminal_review_intervals": [[6, 12]],
+                    "reference": [[3, 9]],
+                    "flags": [],
+                    "masked": [],
+                    "supported_nt": 6,
+                    "reference_nt": 6,
+                    "fragment_review": [
+                        {
+                            "kind": "right",
+                            "interval": [6, 12],
+                            "reason": "conflicting_reference_placement_or_isoform",
+                            "own_genome": {
+                                "status": "verified_genomic_sequence",
+                                "model": "a",
+                                "contig": "c",
+                                "strand": "-",
+                                "segments": [[1, 7]],
+                                "terminal_intron": [10, 20],
+                            },
+                        }
+                    ],
+                }
+            },
+        },
+    )
+    _atomic_json(base / "family.json", doc)
+    sj = tmp_path / "SJ.out.tab"
+    sj.write_text("c\t11\t20\t2\t2\t1\t4\t1\t9\nc\t11\t20\t1\t1\t0\t9\t0\t7\n")
+    empty = tmp_path / "empty.tab"
+    empty.touch()
+    args.splice_junctions = tmp_path / "splice.tsv"
+    args.splice_junctions.write_text(
+        "taxon\tgenome_sha256\tlibrary\tstar_junctions\n"
+        + f"A\t{sha}\tbud\tSJ.out.tab\nA\t{sha}\tleaf\tempty.tab\n"
+    )
+    live = _LiveReview(args)
+    row = next(x for x in live._queue([])["groups"] if x["id"] == G1)
+    assert row["flagged"] and row["flagged_ids"] == ["A__copy"]
+    assert (
+        row["decision"] == "baseline" and "disputed_terminal_interval" in row["issues"]
+    )
+    family = live._context(G1, [])[0]["families"][G1]
+    span = family["terminal_intervals"]["A__copy"][0]
+    assert span["coding"]["stops"] == [[6, "TAA"]]
+    assert span["reference"]["covered_nt"] == 3
+    assert span["splice"]["unique_reads"] == 4
+    assert [x["unique_reads"] for x in span["splice"]["libraries"]] == [4, 0]
+    assert digest_file(original) == digest
+    sj.write_text(sj.read_text().replace("\t4\t", "\t5\t"))
+    with pytest.raises(TwigError, match="changed"):
+        _LiveReview(args)
+
+
+def test_terminal_junction_counts_require_matching_assembly_and_strand(tmp_path):
+    import gzip
+    import sqlite3
+    from contextlib import closing
+
+    from twig.review.junctions import _junction_index, _splice_counts
+
+    sha = "a" * 64
+    manifest = tmp_path / "libraries.tsv"
+    manifest.write_text(
+        "taxon\tgenome_sha256\tlibrary\tstar_junctions\n"
+        + f"A\t{sha}\tleaf\tj.tab.gz\n"
+    )
+    with gzip.open(tmp_path / "j.tab.gz", "wt") as out:
+        out.write("c\t10\t19\t2\t1\t0\t4\t1\t12\nc\t10\t19\t0\t0\t0\t7\t0\t12\n")
+    index = _junction_index(manifest, tmp_path, {})
+    mapped = dict(
+        status="verified_genomic_sequence",
+        contig="c",
+        strand="+",
+        terminal_intron=[9, 19],
+    )
+    with closing(sqlite3.connect(index)) as db:
+        assert _splice_counts(db, "A", sha, mapped)["unique_reads"] == 0
+        assert _splice_counts(db, "B", sha, mapped)["status"] == "unassessed"
+        assert _splice_counts(db, "A", "c" * 64, mapped)["status"] == "unassessed"
+        assert (
+            _splice_counts(db, "A", sha, dict(mapped, strand="-"))["unique_reads"] == 4
+        )
+        assert (
+            _splice_counts(db, "A", sha, dict(mapped, terminal_intron=None))["status"]
+            == "unassessed"
+        )
+    with gzip.open(tmp_path / "j.tab.gz", "at") as out:
+        out.write("c\t10\t19\t2\t1\t0\t4\t1\t12\n")
+    with pytest.raises(TwigError, match="Repeated stranded intron"):
+        _junction_index(manifest, tmp_path, {})

@@ -12,11 +12,14 @@ Output
 - OUT/ID.trim.nt.fa.info.tsv
 """
 
+import csv
+import json
 import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import List
 
 import numpy as np
@@ -26,6 +29,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_naming import groups_from_naming_rules, groups_from_parent_map
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
+from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.provenance import (
     capture_artifact,
     provenance_workflow,
@@ -73,8 +77,33 @@ def get_scores(
     fasta_path: Path,
     use_trim_info: bool = True,
     warn_on_existing_trim_info: bool = False,
+    score_source: str = "macse",
 ):
-    """Return dict mapping {sequence: dict} with trim info data."""
+    """Read scoring evidence for selection within each isoform parent.
+
+    Args
+    ----
+    fasta_path : Path
+        FASTA with optional adjacent trim_info table.
+    use_trim_info : bool
+        Use existing trim information when available.
+    warn_on_existing_trim_info : bool
+        Log reuse of scores when a trimming step was skipped.
+    score_source : str
+        Provenance label when the score table has no method column.
+
+    Returns
+    -------
+    dict
+        Full FASTA headers mapped to trimming and homology metrics.
+
+    Raises
+    ------
+    OSError
+        If the input cannot be read.
+    ValueError
+        If a metric has an invalid value.
+    """
     info_file = None
     if use_trim_info:
         info_file = fasta_path.with_suffix(fasta_path.suffix + ".trim_info")
@@ -93,12 +122,13 @@ def get_scores(
             )
         capture_artifact(info_file, "trim_scores")
         with open(info_file, "r") as datain:
-            for line in datain.readlines():
-                if line:
+            for score in csv.reader(datain, delimiter=";"):
+                if score:
                     # skip header
-                    if line.startswith("seqName"):
+                    if score[0] == "seqName":
                         continue
-                    score = line.strip().split(";")
+                    if len(score) > 8 and score[8] == "homolog-blocks":
+                        score_source = score[8]
                     info = TrimInfo(
                         name=str(score[0]),
                         initial_length=int(score[1]),
@@ -131,7 +161,7 @@ def get_scores(
         "trim_scores",
         "metrics",
         scores={name: asdict(value) for name, value in scores.items()},
-        source="macse" if info_file and info_file.exists() else "length_fallback",
+        source=score_source if info_file and info_file.exists() else "length_fallback",
     )
     return scores
 
@@ -414,6 +444,8 @@ def filter_sequences(
     warn_on_existing_trim_info: bool = False,
     naming_rules: Path | None = None,
     parent_map: Path | None = None,
+    homolog_ranking: dict | None = None,
+    clear_rejected_output: bool = False,
 ) -> None:
     """Write retained sequences using the existing homology-based ranking.
 
@@ -447,6 +479,10 @@ def filter_sequences(
         Reviewed taxon-specific regex rules for namespaced inputs.
     parent_map : Path, optional
         Explicit sample, contig and parent gene assignments by protein ID.
+    homolog_ranking : dict, optional
+        Independent-taxon and external-reference supported bases for the experimental method.
+    clear_rejected_output : bool
+        Archive and clear an older output if a forced run rejects the family.
 
     Returns
     -------
@@ -483,6 +519,7 @@ def filter_sequences(
         nt_fa,
         use_trim_info=use_trim_info,
         warn_on_existing_trim_info=warn_on_existing_trim_info,
+        score_source="homolog-blocks" if homolog_ranking is not None else "macse",
     )
 
     # -----------------------------------------------------------
@@ -522,6 +559,7 @@ def filter_sequences(
             sgroup,
             key=lambda x: (
                 x.passed,
+                homolog_ranking[x.name] if homolog_ranking is not None else (),
                 x.effective_informative_homolog_bp,
                 x.homology_internal,
                 x.informative_bp,
@@ -596,6 +634,9 @@ def filter_sequences(
 
     # filter locus by min count
     if len(collapsed) < min_count:
+        if clear_rejected_output and outpath.is_file():
+            capture_artifact(outpath, "superseded_output")
+            outpath.unlink()
         record_event(
             "min_count",
             "reject_locus",
@@ -657,8 +698,33 @@ def run_align_pre(args):
     """
     set_log_level(args.log_level)  # , args.log_file)
 
-    # check that macse is in PATH
-    assert Path(BIN_MACSE).exists(), f"macse binary not found. Checked: {BIN_MACSE}"
+    method = getattr(args, "trim_method", "macse")
+    dedup = getattr(args, "reuse_identical_cds", False)
+    if method != "homolog-blocks" and (
+        getattr(args, "hit_cache", None)
+        or getattr(args, "fragment_policy", "original") != "original"
+    ):
+        raise TwigError(
+            "--hit-cache and reviewed fragment policy require homolog-blocks"
+        )
+    if dedup and (
+        method != "macse"
+        or args.skip_macse_trim
+        or not getattr(args, "isoform_parent_map", None)
+    ):
+        raise TwigError(
+            "--reuse-identical-cds requires MACSE trimming and --isoform-parent-map"
+        )
+    if method == "macse" and not args.skip_macse_trim and not Path(BIN_MACSE).is_file():
+        raise TwigError(f"MACSE executable missing: {BIN_MACSE}")
+    if method == "homolog-blocks" and args.skip_macse_trim:
+        raise TwigError("--skip-macse-trim conflicts with --trim-method homolog-blocks")
+    if method != "homolog-blocks" and (
+        getattr(args, "prepared", None) or getattr(args, "reference_cache", None)
+    ):
+        raise TwigError(
+            "--prepared and --reference-cache require --trim-method homolog-blocks"
+        )
 
     # check for infile
     if not (args.input.exists() and args.input.is_file()):
@@ -689,10 +755,40 @@ def run_align_pre(args):
     # check for outpath outpath and pdir exists
     if args.outpath.is_dir():
         raise IOError("outpath should be a file path not dir")
+    if args.outpath.resolve() == args.input.resolve():
+        raise TwigError("Input and output CDS files must have distinct paths")
     args.outpath.parent.mkdir(exist_ok=True, parents=True)
 
+    alias_receipt = Path(f"{args.outpath}.trim-aliases.json")
     # bail out if final file exists
     if args.outpath.exists() and not args.force:
+        old_blocks = Path(f"{args.outpath}.homolog-blocks.json").is_file()
+        if old_blocks != (method == "homolog-blocks"):
+            raise TwigError(
+                "Existing output uses a different trimming method; choose a new output prefix"
+            )
+        if dedup != alias_receipt.is_file():
+            raise TwigError(
+                "Existing output uses a different alias policy; choose a new output or --force"
+            )
+        if dedup:
+            pin = json.loads(alias_receipt.read_text())
+            if (
+                pin["input_sha256"] != digest_file(args.input)
+                or pin["parent_map_sha256"] != digest_file(parent_map)
+                or pin["output_sha256"] != digest_file(args.outpath)
+            ):
+                raise TwigError(
+                    "Existing alias trial has different inputs or output; choose a new prefix"
+                )
+        if old_blocks:
+            policy = json.loads(
+                Path(f"{args.outpath}.homolog-blocks.json").read_text()
+            ).get("fragment_policy", "original")
+            if policy != getattr(args, "fragment_policy", "original"):
+                raise TwigError(
+                    "Existing output uses a different fragment policy; choose a new output or --force"
+                )
         record_event("workflow", "skip", reason="existing_output_unvalidated")
         logger.warning(
             f"[skipping] {args.outpath} already exists. Use --force to overwrite"
@@ -711,22 +807,46 @@ def run_align_pre(args):
     record_stage(nt_fa, "user_selection")
 
     # trim sequences
-    if not args.skip_macse_trim:
-        nt_fa = call_macse_trim_non_homologous_fragments(
-            nt_fa,
-            args.min_homology_full,
-            args.min_homology_internal,
-            args.min_homology_coverage,
-            args.min_trim_length_homology_external,
-            args.min_trim_length_homology_internal,
-            args.mem_length,
-            args.outpath,
-            args.verbose,
-        )
+    ranking = None
+    if method == "homolog-blocks":
+        from twig.seqlab.homolog_blocks import trim_homolog_blocks
 
-    record_stage(nt_fa, "macse_trim" if not args.skip_macse_trim else "trim_skipped")
+        nt_fa, ranking = trim_homolog_blocks(nt_fa, args)
+    elif not args.skip_macse_trim:
+        from twig.seqlab.trim_aliases import _alias_input, _expand_aliases
+
+        with TemporaryDirectory(dir=args.outpath.parent) as work:
+            source, aliases = (
+                _alias_input(nt_fa, parent_map, Path(work)) if dedup else (nt_fa, {})
+            )
+            nt_fa = call_macse_trim_non_homologous_fragments(
+                source,
+                args.min_homology_full,
+                args.min_homology_internal,
+                args.min_homology_coverage,
+                args.min_trim_length_homology_external,
+                args.min_trim_length_homology_internal,
+                args.mem_length,
+                args.outpath,
+                args.verbose,
+            )
+            if aliases:
+                _expand_aliases(args.outpath, aliases, Path(work))
+
+    record_stage(
+        nt_fa, f"{method}_trim" if not args.skip_macse_trim else "trim_skipped"
+    )
 
     # filter sequences by prune isoforms, min homology, min length, min cov
+    if args.force and method != "homolog-blocks":
+        old_blocks = Path(f"{args.outpath}.homolog-blocks.json")
+        if old_blocks.is_file():
+            capture_artifact(old_blocks, "superseded_homolog_blocks")
+            old_blocks.unlink()
+        old_review = Path(f"{args.outpath}.fragment-review.tsv")
+        if old_review.is_file():
+            capture_artifact(old_review, "superseded_fragment_review")
+            old_review.unlink()
     filter_sequences(
         nt_fa,
         args.outpath,
@@ -742,7 +862,24 @@ def run_align_pre(args):
         warn_on_existing_trim_info=args.skip_macse_trim,
         naming_rules=naming_rules,
         parent_map=parent_map,
+        homolog_ranking=ranking,
+        clear_rejected_output=args.force,
     )
+
+    if dedup and args.outpath.is_file():
+        _atomic_json(
+            alias_receipt,
+            dict(
+                input_sha256=digest_file(args.input),
+                parent_map_sha256=digest_file(parent_map),
+                output_sha256=digest_file(args.outpath),
+                aliases=aliases,
+            ),
+        )
+        capture_artifact(alias_receipt, "macse_alias_crosswalk")
+    elif args.force and alias_receipt.is_file():
+        capture_artifact(alias_receipt, "superseded_macse_alias_crosswalk")
+        alias_receipt.unlink()
 
     # clean up tmp files
     suffices = [".tmp", ".tmp.trimmed.nt.fa", ".tmp.trimmed.aa.fa", ".tmp.trimmed.mask"]

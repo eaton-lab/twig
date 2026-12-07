@@ -1,15 +1,12 @@
 #!/usr/bin/env python
 
-"""Root gene tree given a rooted species tree. 
+"""Root gene trees using explicit outgroups or minimal ancestor deviation."""
 
-...
-"""
-
-# from typing import List
 import sys
-# from pathlib import Path
+
 from loguru import logger
 import toytree
+from twig.treelab.root_checks import _check_tip_map, _edges, _restore_support
 from twig.utils.logger_setup import set_log_level
 
 
@@ -17,7 +14,7 @@ def get_rooting_clades(sptree, outgroups):
     """Return list of rooting clades traversing down sptree"""
     tips = sptree.get_tip_labels()
     ingroup = set(tips) - set(outgroups)
-    
+
     # traverse tree from root to tips selecting smaller child clade
     root_clades = []
     for node in sptree:
@@ -31,7 +28,7 @@ def get_rooting_clades(sptree, outgroups):
 
 def set_delim_labels(tree, delim, idxs, join):
     """Strip names to keep only accession IDs"""
-    for node in tree[:tree.ntips]:
+    for node in tree[: tree.ntips]:
         items = node.name.split(delim)
         label = join.join([items[i] for i in idxs])
         node.delim = label
@@ -39,7 +36,26 @@ def set_delim_labels(tree, delim, idxs, join):
 
 
 def run_tree_rooter(args):
-    # require -s -r or -R
+    """Root input trees and preserve support labels on their original edges.
+
+    Args
+    ----
+    args : argparse.Namespace
+        Input trees, outgroup labels or sample map, optional rooted species
+        tree, label parsing rules, MAD fallback and output destination.
+
+    Returns
+    -------
+    None
+        Writes Newick trees and prints counts by rooting method.
+
+    Raises
+    ------
+    TwigError
+        If tip identity, topology or split support cannot be verified.
+    OSError
+        If inputs or the output cannot be accessed.
+    """
     set_log_level(args.log_level)
     assert args.input.exists(), f"trees file {args.input} not found."
 
@@ -59,16 +75,19 @@ def run_tree_rooter(args):
         outgroups = [i for (i, j) in imap.items() if j == "outgroup"]
     else:
         outgroups = args.outgroups
-    assert outgroups, "no outgroups specified with -r or -I"
+    assert outgroups or args.mad, "no outgroups specified with -r or -I"
 
     # get root_clades from sptree or outgroups
+    outgroups = outgroups or []
     if args.sptree:
         sptree = toytree.tree(args.sptree, internal_labels="name")
         root_clades = get_rooting_clades(sptree, outgroups)
     else:
         root_clades = [i.split(",") for i in outgroups] if outgroups else []
     logger.debug(f"ordered rooting clades: {root_clades}")
-    assert root_clades, "no clades in sptree match to specified outgroups. Check delim args?"
+    assert (
+        root_clades or args.mad
+    ), "no clades in sptree match to specified outgroups. Check delim args?"
 
     # track success
     count = {"rerooted": 0, "not-rerooted": 0}
@@ -77,18 +96,20 @@ def run_tree_rooter(args):
 
     # iterate over newicks in treefile
     with args.input.open() as datain:
-        for tidx, nwk in enumerate(datain.readlines()):
-            if not nwk:
+        for nwk in datain:
+            if not nwk.strip():
                 continue
-            tree = toytree.tree(nwk)#, internal_labels="name")
+            tree = toytree.tree(nwk, internal_labels="name")
+            tips, support = _edges(tree)
             tree = set_delim_labels(tree, args.delim, args.delim_idxs, args.delim_join)
+            _check_tip_map(tips, {n.name: n.delim for n in tree[: tree.ntips]})
             rooted = False
 
             # iteratively attempt to root on each 'root_clade' option
             for rc in root_clades:
                 try:
                     # get tipnodes in gtree that are in rootclade
-                    onodes = [i for i in tree[:tree.ntips] if i.delim in rc]
+                    onodes = [i for i in tree[: tree.ntips] if i.delim in rc]
                     if not onodes:
                         logger.debug(f"tree cannot be rooted on root clade {rc}")
                         continue
@@ -97,9 +118,13 @@ def run_tree_rooter(args):
 
                     # validate that ingroup is monophyletic (i.e., there are not
                     # other outgroup samples nested in it).
-                    inodes = [i for i in _tree[:_tree.ntips] if i.delim not in outgroups]
-                    if not _tree.is_monophyletic(*inodes):
-                        logger.debug("rooted tree does not contain monophlyetic ingroup")
+                    inodes = [
+                        i for i in _tree[: _tree.ntips] if i.delim not in outgroups
+                    ]
+                    if not inodes or not _tree.is_monophyletic(*inodes):
+                        logger.debug(
+                            "rooted tree does not contain monophlyetic ingroup"
+                        )
                         continue
 
                     # success
@@ -113,29 +138,23 @@ def run_tree_rooter(args):
                 except toytree.utils.ToytreeError:
                     pass
 
-            # set labels on tree
+            if not rooted and args.mad:
+                tree = tree.mod.root_on_minimal_ancestor_deviation()
+                count["mad-rooted"] = count.get("mad-rooted", 0) + 1
+                rooted = True
+            _restore_support(tree, tips, support)
+            # Apply optional display labels only after verifying original copy identities.
+
             if args.relabel_delim:
-                for node in tree[:tree.ntips]:
+                for node in tree[: tree.ntips]:
                     node.name = node.delim
 
             if rooted:
-                count['rerooted'] += 1
+                count["rerooted"] += 1
                 rtrees.append(tree)
             else:
-                count['not-rerooted'] += 1
+                count["not-rerooted"] += 1
                 utrees.append(tree)
-
-    # use MAD to root not-rerooted trees
-    if args.mad:
-        # for t in utrees:
-        #     try:
-        #         t.mod.root_on_minimal_ancestor_deviation()
-        #     except IndexError:
-        #         print(t.write())
-        #         raise
-        rtrees += [i.mod.root_on_minimal_ancestor_deviation() for i in utrees]
-        count['mad-rooted'] = count['not-rerooted']
-        count['not-rerooted'] = 0
 
     # print stats
     for key in count:
@@ -144,16 +163,23 @@ def run_tree_rooter(args):
     # select return set
     tset = utrees if args.not_rooted else rtrees
     if args.out:
-        with open(args.out, 'w') as hout:
+        with open(args.out, "w") as hout:
             for tree in tset:
-                hout.write(tree.write() + "\n")
+                hout.write(
+                    tree.write(internal_labels="name", internal_labels_formatter=None)
+                    + "\n"
+                )
     else:
         for tree in tset:
-            sys.stdout.write(tree.write() + "\n")
+            sys.stdout.write(
+                tree.write(internal_labels="name", internal_labels_formatter=None)
+                + "\n"
+            )
 
 
 def main():
     from twig.cli.subcommands import get_parser_tree_rooter
+
     parser = get_parser_tree_rooter()
     args = parser.parse_args()
     run_tree_rooter(args)
@@ -161,10 +187,9 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()        
+        main()
     except KeyboardInterrupt:
         logger.warning("interrupted by user")
     except Exception as exc:
         logger.error(exc)
         raise
-

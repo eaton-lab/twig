@@ -18,22 +18,19 @@ $ twig isoform-collapse -i SEQ -o OUT -s STATS -r '...' -R '...' -d '|' -di 0
 
 
 ### Installation
-While in development the best way to install twig is to install dependencies with
-conda and the install twig from GitHub using pip.
+Create a Conda environment from the repository root and install the checkout in
+editable mode. Source edits then take effect the next time you run `twig`.
+
 ```bash
-# install dependencies into a conda env
-conda install toytree diamond macse -c conda-forge -c bioconda
-
-# clone the repo
-git clone git@github.com:eaton-lab/twig.git
-
-# install local source code in development mode
-cd twig/
-pip install -e . --no-deps
-
-# test it
-twig -h
+conda env create -f environment-dev.yml
+conda activate twig-dev
+python -m pip install -e .
+python -m pip check
+twig --help
 ```
+
+See the [installation guide](docs/installation.md) for dependency inspection,
+development ToyTree versions, and building a release candidate.
 
 ### Top-level command
 ```bash
@@ -106,19 +103,14 @@ See the [revision workflow](docs/locus-revise.md).
 
 ### Preparing and aligning families
 
-`twig prepare --samples samples.tsv` reads the sample FASTAs and GFFs directly.
-Add `--groups grouped.tsv --unassigned unassigned.tsv` to make per-family
-CDS FASTAs with reversible identifiers. The taxon column also resolves
-unprefixed source IDs shared across samples. Inspect `translation-qc.tsv`
-for CDS–protein agreement, terminal partial codons and internal stops.
-The genetic code defaults to 1. Other codes are recorded as unassessed.
+Build a shared sample manifest using the [reference genome guide](docs/reference-genome-data.md)
+or [transcriptome guide](docs/transcriptome-data.md). Then follow the
+[orthofamily workflow](docs/protein-families.md), from the protein search to
+reviewed alignments and rooted gene trees.
 
-For de novo data, set `source_kind` to `transcriptome`. An optional
-`transcripts` FASTA enables CDS extraction checks against transcript
-coordinates. For explicitly curated assembler groups, `assembler_parent_map`
-accepts a TSV with `protein_id` (the source FASTA token) and `parent_id`.
-This supplies the effective parent assignments for that sample. Each
-omitted protein remains a singleton. The original GFF map is retained.
+The command guides cover [protein identity checks and directed searches](docs/diamond-pw.md),
+[family inference with MCL](docs/families.md), and
+[CDS export and taxon coverage](docs/prepare.md).
 
 `twig align --prepared prepared --workers 2 --timeout 300 -o alignments`
 runs the default pretrim, CDS alignment and post-filter stages on eligible
@@ -128,3 +120,21 @@ output directory. The tree manifest uses paths relative to the alignment
 project root and includes each selected alignment's SHA-256.
 `--resume` verifies the inputs, code, tools and family evidence before reuse.
 Earlier attempts remain available when an incomplete family is retried.
+
+For **pre-tree review with an annotated reference**, register the reference at
+preparation with `twig prepare --external-reference reference.tsv` alongside the
+sample and membership inputs. After `twig align`, run
+`twig locus-revise --reference-baseline alignments -o reference-review`.
+Use `twig review worksheet` to issue the baseline worksheet and pass
+`--placements reference-review` to `twig review serve`. This makes the protein
+hits and spliced genome placements available while judging the alignment.
+Use `twig review export` to write the manually reviewed membership for tree inference.
+[Pre-tree review commands](docs/align-review.md#review-copies-over-ssh)
+
+For batch review after inspecting rescue or revision trials, use `twig review apply` to record
+which alignment to use for each gene tree and why. Held and excluded copies
+remain in the per-copy evidence table. [Review decisions and file formats](docs/align-review.md)
+
+`twig tree-infer --reviewed project/reviewed -o project/gene-trees` infers the
+selected full-family nucleotide trees, checks their tip IDs and carries the
+review into the copy ledger. [Tree command, support model and outputs](docs/tree-infer.md)

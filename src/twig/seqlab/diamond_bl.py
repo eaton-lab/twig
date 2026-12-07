@@ -3,23 +3,46 @@
 """Run DIAMOND BLASTP with optional filtering and annotation joins."""
 
 import gzip
+import json
+import math
+import os
 import shutil
+import sqlite3
 import sys
 from collections import defaultdict
-from subprocess import run, PIPE
+from collections.abc import Iterable
+from contextlib import ExitStack, closing, nullcontext
 from pathlib import Path
+from subprocess import PIPE, run
+from tempfile import TemporaryDirectory
+from typing import TextIO
+
 from loguru import logger
+
+from ..utils.exceptions import TwigError
 from ..utils.logger_setup import set_log_level
-from .diamond_bl_annotate import detect_annotation_format, load_annotations, expand_rows_with_annotations
+from .diamond_bl_annotate import (
+    detect_annotation_format,
+    expand_rows_with_annotations,
+    load_annotations,
+)
 
 DEFAULT_EXTENDED_FIELDS = [
-    "qseqid", "sseqid",
-    "pident", "length",
-    "mismatch", "gapopen",
-    "qstart", "qend",
-    "sstart", "send",
-    "evalue", "bitscore",
-    "corrected_bitscore", "qlen", "slen",
+    "qseqid",
+    "sseqid",
+    "pident",
+    "length",
+    "mismatch",
+    "gapopen",
+    "qstart",
+    "qend",
+    "sstart",
+    "send",
+    "evalue",
+    "bitscore",
+    "corrected_bitscore",
+    "qlen",
+    "slen",
 ]
 
 CONSENSUS_GO_FIELDS = [
@@ -48,8 +71,11 @@ def split_raw_kwargs(kwargs: list[str] | None) -> list[str]:
 def resolve_diamond_binary(binary: Path | None) -> Path:
     """Resolve DIAMOND binary from user arg, PATH, or env prefix fallback."""
     if binary is not None:
-        if binary.exists():
-            return binary
+        if binary.is_file() and os.access(binary, os.X_OK):
+            return binary.resolve()
+        found = shutil.which(str(binary))
+        if found:
+            return Path(found).resolve()
         raise ValueError(f"DIAMOND binary not found: {binary}")
 
     from_path = shutil.which("diamond")
@@ -57,9 +83,11 @@ def resolve_diamond_binary(binary: Path | None) -> Path:
         return Path(from_path)
 
     fallback = Path(sys.prefix) / "bin" / "diamond"
-    if fallback.exists():
+    if fallback.is_file() and os.access(fallback, os.X_OK):
         return fallback
-    raise ValueError("DIAMOND binary not found; set --binary or install diamond in $PATH")
+    raise ValueError(
+        "DIAMOND binary not found; set --binary or install diamond in $PATH"
+    )
 
 
 def parse_float(value: str, field: str) -> float:
@@ -67,7 +95,9 @@ def parse_float(value: str, field: str) -> float:
     try:
         return float(value)
     except (TypeError, ValueError):
-        raise ValueError(f"cannot parse numeric field '{field}' from value: {value!r}") from None
+        raise ValueError(
+            f"cannot parse numeric field '{field}' from value: {value!r}"
+        ) from None
 
 
 def is_db_target(path: Path, target_is_db: bool) -> bool:
@@ -89,22 +119,30 @@ def call_diamond_makedb(
 ) -> Path:
     """Create a DIAMOND database file from target FASTA and return .dmnd path."""
     cmd = [
-        str(diamond_bin), "makedb",
+        str(diamond_bin),
+        "makedb",
         *split_raw_kwargs(kwargs),
         "--ignore-warnings",
-        "--in", str(fasta),
-        "--db", str(db_prefix),
-        "--threads", str(threads),
+        "--in",
+        str(fasta),
+        "--db",
+        str(db_prefix),
+        "--threads",
+        str(threads),
     ]
 
     logger.debug(" ".join(cmd))
     proc = run(cmd, stdout=PIPE, stderr=PIPE, text=True)
     if proc.returncode:
-        raise ValueError(proc.stderr.strip() or proc.stdout.strip() or "diamond makedb failed")
+        raise ValueError(
+            proc.stderr.strip() or proc.stdout.strip() or "diamond makedb failed"
+        )
 
     db_path = Path(str(db_prefix) + ".dmnd")
     if not db_path.exists():
-        raise ValueError(f"diamond makedb completed but DB file was not found: {db_path}")
+        raise ValueError(
+            f"diamond makedb completed but DB file was not found: {db_path}"
+        )
     return db_path
 
 
@@ -119,18 +157,52 @@ def run_blastp(
     ultra_sensitive: bool,
     internal_fields: list[str],
     kwargs: list[str] | None,
+    stdout: TextIO | None = None,
 ) -> str:
-    """Run DIAMOND BLASTP and return TSV text."""
+    """Run BLASTP and optionally stream the TSV into an open file.
+
+    Parameters
+    ----------
+    diamond_bin, query, db_path : Path
+        Executable, query FASTA and target database.
+    threads, max_target_seqs : int
+        DIAMOND thread and target limits.
+    evalue, bitscore : float
+        Significance cutoffs. A supplied bit score takes precedence.
+    ultra_sensitive : bool
+        Request ultra-sensitive search mode.
+    internal_fields, kwargs : list of str
+        Tabular fields and additional backend options.
+    stdout : text stream, optional
+        Destination for large searches.
+
+    Returns
+    -------
+    str
+        TSV text when captured, or an empty string when streamed.
+
+    Raises
+    ------
+    ValueError
+        If DIAMOND reports a failure.
+    """
     cmd = [
-        str(diamond_bin), "blastp",
+        str(diamond_bin),
+        "blastp",
         *split_raw_kwargs(kwargs),
         "--ignore-warnings",
         "--quiet",
-        "--query", str(query),
-        "--db", str(db_path),
-        "--threads", str(threads),
-        "--max-target-seqs", str(max_target_seqs),
-        "--outfmt", "6", *internal_fields,
+        "--query",
+        str(query),
+        "--db",
+        str(db_path),
+        "--threads",
+        str(threads),
+        "--max-target-seqs",
+        str(max_target_seqs),
+        "--outfmt",
+        "6",
+        *internal_fields,
     ]
 
     if bitscore is not None:
@@ -142,11 +214,17 @@ def run_blastp(
         cmd += ["--ultra-sensitive"]
     logger.debug(" ".join(cmd))
 
-    proc = run(cmd, stdout=PIPE, stderr=PIPE, text=True)
+    proc = run(
+        cmd, stdout=stdout if stdout is not None else PIPE, stderr=PIPE, text=True
+    )
     if proc.returncode != 0:
-        err = proc.stderr.strip() or proc.stdout.strip() or "diamond blastp failed"
+        err = (
+            proc.stderr.strip()
+            or (proc.stdout or "").strip()
+            or "diamond blastp failed"
+        )
         raise ValueError(err)
-    return proc.stdout
+    return proc.stdout or ""
 
 
 def filter_and_rank_rows(
@@ -156,80 +234,124 @@ def filter_and_rank_rows(
     best_hit_only: bool,
     top_hits: int | None,
 ) -> list[dict[str, str]]:
-    """Apply optional coverage and per-query hit ranking filters."""
-    if min_qcov is not None:
-        # DIAMOND reports qcovhsp as percent; CLI threshold is a 0-1 fraction.
-        min_qcov_pct = min_qcov * 100.0
-        rows = [row for row in rows if parse_float(row["qcovhsp"], "qcovhsp") >= min_qcov_pct]
-    if min_scov is not None:
-        # DIAMOND reports scovhsp as percent; CLI threshold is a 0-1 fraction.
-        min_scov_pct = min_scov * 100.0
-        rows = [row for row in rows if parse_float(row["scovhsp"], "scovhsp") >= min_scov_pct]
+    """Filter and rank in-memory hit rows using the CLI's stable ordering.
 
-    if not best_hit_only and not top_hits:
-        return rows
+    Parameters
+    ----------
+    rows : list of dict
+        DIAMOND hits in backend order.
+    min_qcov, min_scov : float, optional
+        Minimum query and subject coverage fractions.
+    best_hit_only : bool
+        Keep one eligible row per query.
+    top_hits : int, optional
+        Maximum eligible rows per query.
 
-    grouped: dict[str, list[dict[str, str]]] = defaultdict(list)
-    for idx, row in enumerate(rows):
-        # Keep input order as a deterministic tie-breaker after sorting.
-        row["_row_idx"] = str(idx)
-        grouped[row["qseqid"]].append(row)
+    Returns
+    -------
+    list of dict
+        Selected hits in original order.
 
-    keep_n = 1 if best_hit_only else int(top_hits)
-    out: list[dict[str, str]] = []
-    for qid in grouped:
-        candidates = grouped[qid]
-        # Rank within each query by score, then evalue, then original row order.
-        candidates.sort(
-            key=lambda r: (
-                -parse_float(r["bitscore"], "bitscore"),
-                parse_float(r["evalue"], "evalue"),
-                int(r["_row_idx"]),
+    Raises
+    ------
+    ValueError
+        If a required numeric field cannot be parsed.
+    """
+    with TemporaryDirectory() as tmp:
+        return list(
+            _selected_rows(
+                rows, min_qcov, min_scov, 1 if best_hit_only else top_hits, Path(tmp)
             )
         )
-        out.extend(candidates[:keep_n])
-    out.sort(key=lambda r: int(r["_row_idx"]))
-    for row in out:
-        row.pop("_row_idx", None)
-    return out
+
+
+def _selected_rows(rows, min_qcov, min_scov, top, work):
+    eligible = (
+        r
+        for r in rows
+        if (min_qcov is None or parse_float(r["qcovhsp"], "qcovhsp") >= min_qcov * 100)
+        and (min_scov is None or parse_float(r["scovhsp"], "scovhsp") >= min_scov * 100)
+    )
+    if top is None:
+        yield from eligible
+        return
+    # Queries can recur in nonadjacent rows. Rank on disk, then restore the
+    # original row order to preserve ties and downstream annotation semantics.
+    with closing(sqlite3.connect(work / "ranking.sqlite")) as db:
+        db.execute(
+            "CREATE TABLE hits (id INTEGER PRIMARY KEY, query TEXT, score REAL, evalue REAL, data TEXT)"
+        )
+        db.executemany(
+            "INSERT INTO hits(query,score,evalue,data) VALUES (?,?,?,?)",
+            (
+                (
+                    r["qseqid"],
+                    parse_float(r["bitscore"], "bitscore"),
+                    parse_float(r["evalue"], "evalue"),
+                    json.dumps(r),
+                )
+                for r in eligible
+            ),
+        )
+        cursor = db.execute(
+            """SELECT data FROM (
+            SELECT id, data, ROW_NUMBER() OVER (
+                PARTITION BY query ORDER BY score DESC,evalue,id
+            ) AS rank FROM hits
+        ) WHERE rank <= ? ORDER BY id""",
+            (top,),
+        )
+        for (data,) in cursor:
+            yield json.loads(data)
 
 
 def write_output(
-    rows: list[dict[str, str]],
+    rows: Iterable[dict[str, str]],
     output_fields: list[str],
     outpath: Path | None,
     compress: bool,
     header: bool,
     annot_cols: list[str] | None,
 ) -> None:
-    """Write TSV output to stdout or file, optionally gzip compressed."""
-    columns = list(output_fields)
-    if annot_cols:
-        columns.extend(annot_cols)
+    """Write tab-separated hits or consensus records as they arrive.
 
-    lines = []
-    if header:
-        lines.append("\t".join(columns))
-    for row in rows:
-        values = [row.get(col, "") for col in output_fields]
-        if annot_cols:
-            values.extend(row.get(col, "") for col in annot_cols)
-        lines.append("\t".join(values))
-    text = ("\n".join(lines) + "\n") if lines else ""
+    Parameters
+    ----------
+    rows : iterable of dict
+        Records keyed by output column name.
+    output_fields, annot_cols : list of str
+        Primary fields followed by any annotation columns.
+    outpath : Path, optional
+        Output file. Omit to write standard output.
+    compress, header : bool
+        Enable gzip and include column names, respectively.
 
+    Returns
+    -------
+    None
+        Writes the requested records.
+
+    Raises
+    ------
+    ValueError
+        If compression is requested for standard output.
+    """
     if compress and outpath is None:
         raise ValueError("--compress requires --out path")
-
-    if outpath is None:
-        sys.stdout.write(text)
-        return
-
-    outpath.parent.mkdir(parents=True, exist_ok=True)
-    if compress:
-        with gzip.open(outpath, "wt") as out:
-            out.write(text)
-    else:
-        outpath.write_text(text)
+    columns = [*output_fields, *(annot_cols or ())]
+    if outpath is not None:
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+    with (
+        nullcontext(sys.stdout)
+        if outpath is None
+        else gzip.open(outpath, "wt")
+        if compress
+        else outpath.open("w")
+    ) as stream:
+        if header:
+            stream.write("\t".join(columns) + "\n")
+        for row in rows:
+            stream.write("\t".join(row.get(key, "") for key in columns) + "\n")
 
 
 def build_go_consensus_rows(
@@ -248,63 +370,238 @@ def build_go_consensus_rows(
             # Count support per distinct query ID to avoid over-weighting duplicated rows.
             votes[go_id].add(qseqid)
 
-    out: list[dict[str, str]] = []
-    for go_id, qids in votes.items():
-        support_n = len(qids)
-        support_frac = (support_n / n_queries_total) if n_queries_total else 0.0
-        passes = support_frac >= min_support
-        if not include_failed and not passes:
-            continue
-        out.append(
-            {
-                "consensus_qseqid": consensus_id,
-                "go_id": go_id,
-                "support_n_queries": str(support_n),
-                "n_queries_total": str(n_queries_total),
-                "support_frac_queries": f"{support_frac:.6f}",
-                "passes_min_support": "true" if passes else "false",
-            }
-        )
-
-    out.sort(
-        key=lambda r: (
-            -int(r["support_n_queries"]),
-            -float(r["support_frac_queries"]),
-            r["go_id"],
+    counts = sorted(
+        ((go, len(qids)) for go, qids in votes.items()),
+        key=lambda pair: (-pair[1], pair[0]),
+    )
+    return list(
+        _consensus_records(
+            counts, consensus_id, n_queries_total, min_support, include_failed
         )
     )
-    return out
 
 
-def run_diamond_bl(args):
-    """Runs diamond blast with args parsed from sys or CLI."""
-    set_log_level(args.log_level)
+def _consensus_records(counts, consensus_id, total, minimum, include_failed):
+    for go_id, support in counts:
+        fraction = support / total if total else 0
+        passes = fraction >= minimum
+        if passes or include_failed:
+            yield dict(
+                consensus_qseqid=consensus_id,
+                go_id=go_id,
+                support_n_queries=str(support),
+                n_queries_total=str(total),
+                support_frac_queries=f"{fraction:.6f}",
+                passes_min_support="true" if passes else "false",
+            )
 
-    if not args.query.exists():
-        raise ValueError(f"query FASTA not found: {args.query}")
-    if not args.target.exists():
-        raise ValueError(f"target path not found: {args.target}")
 
+def _preflight(args, saved_db, binary):
+    inputs = [args.query, args.target, binary]
+    if args.target_annotations:
+        inputs.append(args.target_annotations)
+    for path in inputs:
+        if not path.is_file():
+            raise ValueError(f"Missing input file: {path}")
+    destinations = [
+        p.resolve() for p in (args.out, args.consensus_go_out, saved_db) if p
+    ]
+    paths = [p.resolve() for p in inputs]
+    for path in destinations:
+        if args.tmpdir.resolve().is_relative_to(path):
+            raise ValueError(f"Output overlaps temporary directory: {path}")
+        if any(
+            path == other
+            or path in other.parents
+            or other in path.parents
+            or (path.exists() and other.exists() and path.samefile(other))
+            for other in paths
+        ):
+            raise ValueError(f"Overlapping input or output path: {path}")
+        if path.exists() and not path.is_file():
+            raise ValueError(f"Expected an output file: {path}")
+        paths.append(path)
+    if saved_db and saved_db.exists() and not args.force:
+        raise ValueError(
+            f"Saved database already exists: {saved_db}. Use --force to replace it."
+        )
+    # Backend passthrough must not redirect files around the staged publishers.
+    managed = {
+        "--in",
+        "--db",
+        "--query",
+        "--out",
+        "--outfmt",
+        "--compress",
+        "--threads",
+        "--header",
+        "--un",
+        "--al",
+        "--unal",
+        "--unfmt",
+        "--alfmt",
+        "--log",
+    }
+    for option in split_raw_kwargs(args.kwargs_makedb) + split_raw_kwargs(
+        args.kwargs_blastp
+    ):
+        if option.partition("=")[0] in managed or (
+            not option.startswith("--") and option[:2] in {"-o", "-d", "-q", "-p", "-f"}
+        ):
+            raise ValueError(f"Pass {option} through the corresponding Twig option")
+    if args.compress and args.out is None:
+        raise ValueError("--compress requires --out")
+    if args.consensus_go_out and not args.target_annotations:
+        raise ValueError("--consensus-go-out requires --target-annotations")
+    if args.threads < 1 or args.max_target_seqs < 0:
+        raise ValueError("Require positive --threads and nonnegative --max-target-seqs")
+    if (
+        not math.isfinite(args.evalue)
+        or args.evalue <= 0
+        or (
+            args.bitscore is not None
+            and (not math.isfinite(args.bitscore) or args.bitscore < 0)
+        )
+    ):
+        raise ValueError("Invalid DIAMOND score or E-value")
     if args.min_qcov is not None and not (0.0 <= args.min_qcov <= 1.0):
         raise ValueError("--min-qcov must be between 0 and 1")
     if args.min_scov is not None and not (0.0 <= args.min_scov <= 1.0):
         raise ValueError("--min-scov must be between 0 and 1")
     if args.top_hits is not None and args.top_hits < 1:
         raise ValueError("--top-hits must be >= 1")
-    if args.consensus_go_min_support is not None and not (0.0 <= args.consensus_go_min_support <= 1.0):
+    if args.consensus_go_min_support is not None and not (
+        0.0 <= args.consensus_go_min_support <= 1.0
+    ):
         raise ValueError("--consensus-go-min-support must be between 0 and 1")
     if args.consensus_go_out is not None and not args.consensus_go_id:
         raise ValueError("--consensus-go-id is required when --consensus-go-out is set")
 
-    diamond_bin = resolve_diamond_binary(args.binary)
-    args.tmpdir.mkdir(parents=True, exist_ok=True)
 
+def _parse_hits(stream, fields):
+    for number, line in enumerate(stream, 1):
+        values = line.rstrip("\r\n").split("\t")
+        if len(values) != len(fields):
+            raise ValueError(
+                f"DIAMOND row {number}: expected {len(fields)} fields, found {len(values)}"
+            )
+        yield dict(zip(fields, values))
+
+
+def _publish(staged, exclusive):
+    """Publish staged files and restore earlier outputs on a rename failure."""
+    published = []
+    try:
+        for dest, tmp in staged.items():
+            backup = None
+            if dest == exclusive:
+                # Another simultaneous --save-db may have finished since preflight.
+                os.link(tmp, dest)
+            else:
+                if dest.exists():
+                    backup = tmp.parent / (tmp.name + ".previous")
+                    os.link(dest, backup)
+                tmp.replace(dest)
+            published.append((dest, backup))
+    except OSError:
+        for dest, backup in reversed(published):
+            if backup is None:
+                dest.unlink()
+            else:
+                backup.replace(dest)
+        raise
+
+
+def _run_diamond_bl(args):
+    set_log_level(args.log_level)
+    saved_db = (
+        Path(str(make_db_prefix(args.target, args.tmpdir)) + ".dmnd").resolve()
+        if args.save_db and not is_db_target(args.target, args.target_is_db)
+        else None
+    )
+    diamond_bin = resolve_diamond_binary(args.binary)
+    _preflight(args, saved_db, diamond_bin)
+    annotation = _annotations(args)
+    fields = _fields(args)
+
+    args.tmpdir.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        work = Path(stack.enter_context(TemporaryDirectory(dir=args.tmpdir)))
+        staged = {}
+        for dest in (args.out, args.consensus_go_out):
+            if dest is not None:
+                dest = dest.resolve()
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                folder = Path(stack.enter_context(TemporaryDirectory(dir=dest.parent)))
+                staged[dest] = folder / "result"
+        database = args.target
+        if not is_db_target(args.target, args.target_is_db):
+            database = call_diamond_makedb(
+                diamond_bin,
+                args.target,
+                work / "target",
+                args.threads,
+                args.kwargs_makedb,
+            )
+            if saved_db:
+                staged[saved_db] = database
+        raw = work / "hits.tsv"
+        with raw.open("w") as output:
+            run_blastp(
+                diamond_bin,
+                args.query,
+                database,
+                args.threads,
+                args.evalue,
+                args.bitscore,
+                args.max_target_seqs,
+                args.ultra_sensitive,
+                fields[1],
+                args.kwargs_blastp,
+                stdout=output,
+            )
+        hits_output = staged[args.out.resolve()] if args.out else work / "stdout.tsv"
+        go_output = (
+            staged[args.consensus_go_out.resolve()] if args.consensus_go_out else None
+        )
+        _write_tables(args, stack, raw, hits_output, go_output, fields, annotation)
+        _publish(staged, saved_db if not args.force else None)
+        if args.out is None:
+            with hits_output.open() as stream:
+                shutil.copyfileobj(stream, sys.stdout)
+
+
+def _annotations(args):
+    annotations, annotation_cols, match_mode = None, None, "exact"
+    if args.target_annotations:
+        fmt = detect_annotation_format(args.target_annotations, args.annotation_format)
+        annotations, annotation_cols = load_annotations(
+            args.target_annotations, fmt, args.annotation_key, args.annotation_cols
+        )
+        if fmt in {"gaf", "gpa"}:
+            match_mode = "exact_then_gene_fallback"
+    if args.consensus_go_out and "go_id" not in (annotation_cols or []):
+        raise ValueError("--consensus-go-out requires an annotation column named go_id")
+    return annotations, annotation_cols, match_mode
+
+
+def _fields(args):
     if args.outfmt is None:
         output_fields = list(DEFAULT_EXTENDED_FIELDS)
     elif len(args.outfmt) == 0:
         output_fields = [
-            "qseqid", "sseqid", "pident", "length", "mismatch", "gapopen",
-            "qstart", "qend", "sstart", "send", "evalue", "bitscore",
+            "qseqid",
+            "sseqid",
+            "pident",
+            "length",
+            "mismatch",
+            "gapopen",
+            "qstart",
+            "qend",
+            "sstart",
+            "send",
+            "evalue",
+            "bitscore",
         ]
     else:
         output_fields = list(args.outfmt)
@@ -319,125 +616,103 @@ def run_diamond_bl(args):
     if args.min_scov is not None and "scovhsp" not in internal_fields:
         internal_fields.append("scovhsp")
 
-    dbfile: Path
-    built_db = False
-    if is_db_target(args.target, args.target_is_db):
-        dbfile = args.target
-        if not dbfile.exists():
-            raise ValueError(f"DIAMOND database not found: {dbfile}")
-    else:
-        db_prefix = make_db_prefix(args.target, args.tmpdir)
-        dbfile = Path(str(db_prefix) + ".dmnd")
-        if dbfile.exists():
-            if args.force:
-                dbfile.unlink()
-            else:
-                raise ValueError(f"database already exists: {dbfile}. Use --force to overwrite.")
-        dbfile = call_diamond_makedb(diamond_bin, args.target, db_prefix, args.threads, args.kwargs_makedb)
-        built_db = True
+    return output_fields, internal_fields
 
-    rows: list[dict[str, str]] = []
-    ranked_rows: list[dict[str, str]] = []
-    consensus_log_msg: str | None = None
-    try:
-        blast_text = run_blastp(
-            diamond_bin=diamond_bin,
-            query=args.query,
-            db_path=dbfile,
-            threads=args.threads,
-            evalue=args.evalue,
-            bitscore=args.bitscore,
-            max_target_seqs=args.max_target_seqs,
-            ultra_sensitive=args.ultra_sensitive,
-            internal_fields=internal_fields,
-            kwargs=args.kwargs_blastp,
+
+def _write_tables(args, stack, raw, hits_output, go_output, fields, annotation):
+    output_fields, internal_fields = fields
+    annotations, annotation_cols, match_mode = annotation
+    work = raw.parent
+    votes = None
+    if go_output:
+        # Count distinct queries before annotation expansion, even those
+        # without any GO terms. Store votes on disk for large annotated runs.
+        votes = stack.enter_context(closing(sqlite3.connect(work / "go.sqlite")))
+        votes.execute("CREATE TABLE queries (id TEXT PRIMARY KEY)")
+        votes.execute(
+            "CREATE TABLE votes (go_id TEXT, query TEXT, PRIMARY KEY(go_id,query))"
         )
 
-        if blast_text:
-            for line in blast_text.rstrip("\n").splitlines():
-                vals = line.split("\t")
-                if len(vals) != len(internal_fields):
-                    raise ValueError(f"unexpected DIAMOND output column count ({len(vals)}), expected {len(internal_fields)}")
-                rows.append(dict(zip(internal_fields, vals)))
+    def annotated(rows):
+        for row in rows:
+            qid = row["qseqid"]
+            if votes is not None and qid:
+                votes.execute("INSERT OR IGNORE INTO queries VALUES (?)", (qid,))
+            for hit in expand_rows_with_annotations(
+                [row], annotations, annotation_cols, match_mode=match_mode
+            ):
+                if votes is not None and qid and hit.get("go_id"):
+                    votes.execute(
+                        "INSERT OR IGNORE INTO votes VALUES (?,?)",
+                        (hit["go_id"], qid),
+                    )
+                yield hit
 
-        # Coverage and per-query ranking happen before annotation expansion.
-        rows = filter_and_rank_rows(rows, args.min_qcov, args.min_scov, args.best_hit_only, args.top_hits)
-        # Keep pre-annotation rows for consensus denominator and query counting.
-        ranked_rows = [dict(row) for row in rows]
-
-        annotations = None
-        annotation_cols = None
-        annotation_match_mode = "exact"
-        if args.target_annotations is not None:
-            if not args.target_annotations.exists():
-                raise ValueError(f"annotation file not found: {args.target_annotations}")
-            annotation_format = detect_annotation_format(args.target_annotations, args.annotation_format)
-            if annotation_format in {"gaf", "gpa"}:
-                # DIAMOND sseqid may include isoform suffix (e.g., ".1"), while GO keys may be gene-level.
-                annotation_match_mode = "exact_then_gene_fallback"
-            annotations, annotation_cols = load_annotations(
-                path=args.target_annotations,
-                annotation_format=args.annotation_format,
-                key_col=args.annotation_key,
-                wanted_cols=args.annotation_cols,
-            )
-
-        rows = expand_rows_with_annotations(
-            rows,
-            annotations,
-            annotation_cols,
-            match_mode=annotation_match_mode,
+    with raw.open() as stream:
+        rows = _selected_rows(
+            _parse_hits(stream, internal_fields),
+            args.min_qcov,
+            args.min_scov,
+            1 if args.best_hit_only else args.top_hits,
+            work,
         )
-
         write_output(
-            rows=rows,
-            output_fields=output_fields,
-            outpath=args.out,
-            compress=args.compress,
-            header=args.header,
-            annot_cols=annotation_cols,
+            annotated(rows),
+            output_fields,
+            hits_output,
+            args.compress,
+            args.header,
+            annotation_cols,
+        )
+    if votes is not None:
+        total = votes.execute("SELECT COUNT(*) FROM queries").fetchone()[0]
+        counts = votes.execute(
+            "SELECT go_id,COUNT(*) AS n FROM votes GROUP BY go_id ORDER BY n DESC,go_id"
+        )
+        consensus = _consensus_records(
+            counts,
+            args.consensus_go_id,
+            total,
+            args.consensus_go_min_support,
+            args.consensus_go_include_failed,
+        )
+        write_output(
+            consensus,
+            CONSENSUS_GO_FIELDS,
+            go_output,
+            args.consensus_go_out.suffix == ".gz",
+            True,
+            None,
         )
 
-        if args.consensus_go_out is not None:
-            if args.target_annotations is None:
-                raise ValueError("--consensus-go-out requires --target-annotations with GO annotations")
-            if not annotation_cols or "go_id" not in annotation_cols:
-                raise ValueError("--consensus-go-out requires GO annotations with 'go_id' available")
 
-            n_queries_total = len({row.get("qseqid", "") for row in ranked_rows if row.get("qseqid", "")})
-            consensus_rows = build_go_consensus_rows(
-                rows=rows,
-                consensus_id=args.consensus_go_id,
-                n_queries_total=n_queries_total,
-                min_support=args.consensus_go_min_support,
-                include_failed=args.consensus_go_include_failed,
-            )
-            # Consensus output is intentionally separate from the per-hit output TSV.
-            write_output(
-                rows=consensus_rows,
-                output_fields=CONSENSUS_GO_FIELDS,
-                outpath=args.consensus_go_out,
-                compress=args.consensus_go_out.suffix == ".gz",
-                header=True,
-                annot_cols=None,
-            )
-            consensus_log_msg = (
-                f"wrote {len(consensus_rows)} consensus GO rows for {n_queries_total} query IDs to {args.consensus_go_out}"
-            )
-    finally:
-        if built_db and dbfile.exists() and (not args.save_db):
-            dbfile.unlink()
+def run_diamond_bl(args):
+    """Search a protein database and publish the requested hit and GO tables.
 
-    qids = {row.get("qseqid", "") for row in rows}
-    sids = {row.get("sseqid", "") for row in rows}
-    logger.info(f"wrote {len(rows)} hits ({len(qids)} query IDs, {len(sids)} subject IDs)")
-    if consensus_log_msg:
-        logger.info(consensus_log_msg)
-    logger.complete()
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed diamond-bl options.
+
+    Returns
+    -------
+    None
+        Writes the requested output files or prints hits on standard output.
+
+    Raises
+    ------
+    TwigError
+        If inputs overlap outputs, the configuration is invalid or a backend fails.
+    """
+    try:
+        _run_diamond_bl(args)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        raise TwigError(f"DIAMOND search failed: {exc}") from exc
 
 
 def main():
     from ..cli.subcommands import get_parser_diamond_bl
+
     parser = get_parser_diamond_bl()
     args = parser.parse_args()
     run_diamond_bl(args)

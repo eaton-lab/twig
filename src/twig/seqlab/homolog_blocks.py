@@ -1,0 +1,693 @@
+"""Experimental fragment trimming from local protein alignment tracebacks."""
+
+import csv
+import hashlib
+import fcntl
+import json
+import re
+import sys
+from collections import defaultdict
+from contextlib import ExitStack, closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from twig.locus.annotation import _translate, _unique_fasta
+from twig.seqlab.fragment_coordinates import _open_index, _project_fragments
+from twig.seqlab.trace_cache import _cached_search
+from twig.seqlab.interval_alignment import _reviewed_mask
+from twig.seqlab.fragment_review import _review_fragments, _trace
+from twig.seqlab.isoform_naming import _read_parent_map
+from twig.seqlab.protein_identity import _sample_rows
+from twig.utils import TwigError
+from twig.utils.provenance import capture_artifact, record_event, run_command
+from twig.utils.provenance_schema import _atomic_json, digest_file
+
+_VERSION = 3
+_DIAMOND = Path(sys.prefix) / "bin" / "diamond"
+_CIGAR = re.compile(r"([1-9][0-9]*)([MID=X])")
+_INFO = (
+    "seqName",
+    "initialSeqLength",
+    "nbKeep",
+    "nbTrim",
+    "nbInformativeTrim",
+    "percentHomologExcludingExtremities",
+    "percentHomologIncludingExtremities",
+    "keptSequences",
+    "trimMethod",
+)
+
+
+def _command(*args):
+    cmd = [str(x) for x in (_DIAMOND, *args)]
+    result = run_command(cmd, capture_output=True, text=True)
+    if result.returncode:
+        raise TwigError(f"DIAMOND {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def _external_db(pep, expected, cache):
+    """Build a content-addressed database once for concurrent family jobs."""
+    if digest_file(pep) != expected:
+        raise TwigError(f"Prepared external protein checksum changed: {pep}")
+    version = _command("version").split()[-1]
+    cache.mkdir(exist_ok=True, parents=True)
+    stem = cache / f"{expected}-diamond-{version}"
+    db = Path(f"{stem}.dmnd")
+    receipt = Path(f"{stem}.sha256")
+    with Path(f"{stem}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (
+            db.is_file()
+            and receipt.is_file()
+            and digest_file(db) == receipt.read_text().strip()
+        ):
+            return db
+        with TemporaryDirectory(dir=cache) as tmp:
+            built = Path(tmp) / "proteins.dmnd"
+            _command(
+                "makedb",
+                "--ignore-warnings",
+                "--quiet",
+                "--threads",
+                "1",
+                "--in",
+                pep,
+                "--db",
+                built,
+            )
+            if digest_file(pep) != expected:
+                raise TwigError(f"External PEP changed while indexing: {pep}")
+            tag = Path(tmp) / "sha256"
+            tag.write_text(digest_file(built) + "\n")
+            built.replace(db)
+            tag.replace(receipt)
+    return db
+
+
+def _blocks(qstart, sstart, cigar, minimum):
+    """Return anchored (query AA, subject AA) intervals in one ordered HSP."""
+    q, s = qstart - 1, sstart - 1
+    if not cigar or "".join(m[0] for m in _CIGAR.finditer(cigar)) != cigar:
+        raise TwigError(f"Invalid DIAMOND CIGAR: {cigar}")
+    spans = []
+    for size, operation in _CIGAR.findall(cigar):
+        length = int(size)
+        qnext = q + (length if operation != "D" else 0)
+        snext = s + (length if operation != "I" else 0)
+        if operation in "M=X" and length >= minimum:
+            spans.append((q, qnext, s, snext))
+        q, s = qnext, snext
+    return spans
+
+
+def _search(query, db, output, external, cache=None, db_pin=None, *, fixed_seeds=False):
+    options = [
+        "--ignore-warnings",
+        "--threads",
+        "1",
+        "--sensitive",
+        "--quiet",
+        "--evalue",
+        "1e-5",
+        "--max-target-seqs",
+        "8" if external else "0",
+        "--max-hsps",
+        "4",
+        "--outfmt",
+        "6",
+        "qseqid",
+        "sseqid",
+        "bitscore",
+        "qstart",
+        "sstart",
+        "cigar",
+        "qend",
+        "send",
+        "slen",
+        "btop",
+    ]
+    if fixed_seeds or cache:
+        # Fix the seeding algorithm so searching a small batch of misses does not
+        # implicitly switch DIAMOND algorithms relative to a cold cache.
+        # A small batch against an entire reference proteome benefits from
+        # indexing the queries. Keep the all-family search double-indexed.
+        options.extend(["--algo", "1" if external and fixed_seeds else "0"])
+
+    def search(src, dest):
+        _command("blastp", "--db", db, "--query", src, "--out", dest, *options)
+
+    if cache:
+        status = _cached_search(
+            query,
+            output,
+            cache,
+            [db_pin, _command("version"), digest_file(_DIAMOND), options],
+            search,
+        )
+        record_event("homolog_blocks", "cache", external=external, **status)
+    else:
+        search(query, output)
+    capture_artifact(output, "external_hsps" if external else "family_hsps")
+
+
+def _read_hits(path, targets, ref_taxon, minimum, ends):
+    hits = defaultdict(lambda: defaultdict(dict))
+    traces = defaultdict(list)
+    with path.open() as stream:
+        for (
+            qid,
+            sid,
+            score,
+            qstart,
+            sstart,
+            cigar,
+            qend,
+            send,
+            slen,
+            btop,
+        ) in csv.reader(stream, delimiter="\t"):
+            query_id, frame = map(int, qid.split("_"))
+            blocks = _blocks(int(qstart), int(sstart), cigar, minimum)
+            if not blocks:
+                continue
+            subjects = [(ref_taxon, sid)] if ref_taxon else targets[int(sid)]
+            trace = _trace(
+                frame,
+                int(qstart),
+                int(qend),
+                int(sstart),
+                int(send),
+                int(slen),
+                btop,
+                blocks,
+            )
+            for taxon, name in subjects:
+                key = (int(frame), name)
+                matches = hits[query_id][taxon].setdefault(key, [])
+                matches.append((float(score), blocks))
+                traces[query_id].append(
+                    (
+                        taxon,
+                        name,
+                        bool(ref_taxon),
+                        ends.get((taxon, name), (False, False)),
+                        trace,
+                    )
+                )
+    return hits, traces
+
+
+def _ranges(mask):
+    indices = np.flatnonzero(np.diff(mask, prepend=False, append=False))
+    return list(zip(indices[::2].tolist(), indices[1::2].tolist(), strict=True))
+
+
+def _evidence(length, by_taxon, own, panel_limit):
+    """Accumulate one vote per independent taxon, including competing frame evidence."""
+    coverage = np.zeros(length, dtype=np.int32)
+    bridges = np.zeros_like(coverage)
+    other_frame = np.zeros(length, dtype=bool)
+    sources = []
+    # Self hits and alternative isoforms of the query cannot corroborate the locus.
+    candidates = [
+        (taxon, subjects) for taxon, subjects in by_taxon.items() if taxon != own
+    ]
+
+    def strength(subjects):
+        return max(score for hsps in subjects.values() for score, _ in hsps)
+
+    candidates.sort(key=lambda item: (-strength(item[1]), item[0]))
+    for taxon, subjects in candidates[:panel_limit]:
+        supported = np.zeros(length, dtype=bool)
+        bridged = np.zeros(length, dtype=bool)
+        ranked = sorted(subjects, key=lambda k: (-max(s for s, _ in subjects[k]), k))
+        # Retain two competing loci per frame. A second frame can rescue a disrupted CDS.
+        choices = [
+            key
+            for frame in range(3)
+            for key in [k for k in ranked if k[0] == frame][:2]
+        ]
+        for frame, name in choices:
+            spans = set()
+            for _, blocks in subjects[(frame, name)]:
+                spans.update(blocks)
+            chain = sorted(spans)
+            for q0, q1, _, _ in chain:
+                start, end = frame + 3 * q0, frame + 3 * q1
+                if not 0 <= start < end <= length:
+                    raise TwigError("Protein hit exceeds its source CDS")
+                supported[start:end] = True
+                if frame:
+                    other_frame[start:end] = True
+            # The empty query interval requires adjacent, ordered flanks on the
+            # same subject. Different paralogs or reversed HSPs cannot bridge it.
+            if frame == 0:
+                for a, b in zip(chain, chain[1:]):
+                    if b[0] > a[1] and 0 <= b[2] - a[3] <= 2:
+                        bridged[3 * a[1] : 3 * b[0]] = True
+            sources.append(
+                [taxon, name, frame, max(s for s, _ in subjects[(frame, name)])]
+            )
+        coverage += supported
+        bridges += bridged
+    return coverage, bridges, other_frame, sources
+
+
+def _classify(seq, peers, reference, taxon, args, available):
+    length = len(seq)
+    quorum = args.min_homology_coverage
+    counts, bridges, shifted, hits = _evidence(length, peers, taxon, max(8, quorum))
+    ref, _, ref_shift, ref_hits = _evidence(length, reference, taxon, 1)
+    supported = counts >= quorum
+    protected = (counts > 0) | (ref > 0)
+    possible = (bridges >= quorum) & ~protected
+    vetoes = set()
+    if possible.any():
+        # A minority exon in a distant taxon or third paralog may lie outside
+        # the scoring panel. Give every significant hit a veto over trimming.
+        for collection in (peers, reference):
+            for other, subjects in collection.items():
+                if other != taxon:
+                    for (frame, subject), matches in subjects.items():
+                        for _, spans in matches:
+                            for q0, q1, _, _ in spans:
+                                a, b = frame + 3 * q0, frame + 3 * q1
+                                if possible[a:b].any():
+                                    protected[a:b] = True
+                                    vetoes.add((other, subject, frame, a, b))
+    # Mask whole codons only. An alternate-frame match or credible competing
+    # exon protects the original bases even if other subjects skip this region.
+    mask = np.zeros(length, dtype=bool)
+    for a, b in _ranges((bridges >= quorum) & ~protected):
+        a, b = (a + 2) // 3 * 3, b // 3 * 3
+        if b > a and b - a >= args.min_trim_length_homology_internal:
+            mask[a:b] = True
+    windows = _ranges(supported)
+    internal = (
+        float(supported[windows[0][0] : windows[-1][1]].mean()) if windows else 0.0
+    )
+    full = float(supported.sum()) / length if length else 0.0
+    flags = []
+    # Low coverage describes uncertainty. Report the surviving weak spans even
+    # when other evidence protects them from a mask (e.g. a rare exon).
+    terminal_review = []
+    internal_review = []
+    if windows:
+        terminal_review = [
+            (a, b)
+            for a, b in ((0, windows[0][0]), (windows[-1][1], length))
+            if b > a and b - a >= args.min_trim_length_homology_external
+        ]
+        internal_review = [
+            (a, b)
+            for a, b in _ranges(~(supported | mask))
+            if windows[0][0] < a < b < windows[-1][1]
+            and b - a >= args.min_trim_length_homology_internal
+        ]
+    if terminal_review:
+        flags.append("unassessed_terminal_extension")
+    if internal_review:
+        flags.append("internal_below_peer_quorum")
+    if "*" in _translate(seq)[:-1]:
+        flags.append("internal_stop")
+    if length % 3:
+        flags.append("partial_terminal_codon")
+    if (shifted | ref_shift).any():
+        flags.append("alternative_frame_hit")
+    assessed = available >= quorum
+    passed = full >= args.min_homology_full and internal >= args.min_homology_internal
+    if not assessed:
+        flags.append("insufficient_peer_taxa")
+    if not passed:
+        flags.append("low_independent_coverage")
+    # Rare transfer or paralog lineages may genuinely occur in only two taxa.
+    # A substantial local match is enough to preserve such a copy for review.
+    peer_blocks = _ranges(counts > 0)
+    restricted = not passed and any(b - a >= min(75, length) for a, b in peer_blocks)
+    if restricted:
+        flags.append("lineage_restricted_homology")
+    # A reference-only or disrupted homolog remains available for review.
+    keep = bool(
+        length and (not assessed or passed or restricted or ref.any() or shifted.any())
+    )
+    trimmed = _ranges(mask)
+    info = dict(
+        supported_nt=int(supported.sum()),
+        reference_nt=int((ref > 0).sum()),
+        retained=keep,
+        masked=trimmed,
+        supported=windows,
+        terminal_review_intervals=terminal_review,
+        internal_review_intervals=internal_review,
+        reference=_ranges(ref > 0),
+        alternate_frame=_ranges(shifted | ref_shift),
+        flags=flags,
+        peers=hits,
+        mask_veto_hits=sorted(vetoes),
+        reference_hits=ref_hits,
+        full_coverage=full,
+        internal_coverage=internal,
+    )
+    return info
+
+
+def _reference_context(prepared):
+    """Keep genome-coordinate sources distinct from transcript-coordinate annotations."""
+    context = {}
+    code_by_taxon = {}
+    if manifest := prepared.get("sample_manifest"):
+        path = Path(manifest)
+        if digest_file(path) != prepared["sample_manifest_sha256"]:
+            raise TwigError("Prepared sample manifest checksum changed")
+        for row in _sample_rows(path, set()):
+            code_by_taxon[row["taxon"]] = row.get("genetic_code") or "1"
+    for taxon, files in prepared.get("samples", {}).items():
+        kind = prepared.get("source_kind", {}).get(taxon, "unspecified")
+        if kind == "unspecified" and "genome" in files and "gff" in files:
+            kind = "genome"
+        context[taxon] = {
+            "source_kind": kind,
+            "genetic_code": code_by_taxon.get(taxon, "1"),
+            "genome": files.get("genome") if kind == "genome" else None,
+            "gff": files.get("gff"),
+        }
+    return context
+
+
+def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
+    """Mask supported query insertions and score CDS alternatives independently by taxon.
+
+    Args
+    ----
+    input_path : Path
+        Selected CDS FASTA, oriented 5′ to 3′ for the standard nuclear code.
+    args : argparse.Namespace
+        align-pre thresholds, parent map, optional prepared dataset and output prefix.
+
+    Returns
+    -------
+    tuple of Path and dict
+        Trimmed CDS FASTA with a source-coordinate crosswalk and homolog coverage ranking by header.
+
+    Raises
+    ------
+    TwigError
+        If a taxon or reference cannot be verified, inputs are invalid or DIAMOND fails.
+    OSError
+        If evidence or sequence files cannot be accessed.
+    """
+    prefix = args.outpath
+    if (
+        args.min_homology_coverage < 1
+        or args.mem_length < 1
+        or min(
+            args.min_trim_length_homology_internal,
+            args.min_trim_length_homology_external,
+        )
+        < 0
+        or not all(
+            0 <= x <= 1 for x in (args.min_homology_full, args.min_homology_internal)
+        )
+    ):
+        raise TwigError("Invalid homolog-blocks trimming thresholds")
+    seqs = dict(_unique_fasta(input_path))
+    parents = (
+        _read_parent_map(args.isoform_parent_map) if args.isoform_parent_map else {}
+    )
+    taxa, targets, ends = {}, defaultdict(list), {}
+    prepared = (
+        json.loads((args.prepared / "prepare.json").read_text())
+        if args.prepared
+        else {}
+    )
+    context = _reference_context(prepared)
+    reviewed = getattr(args, "fragment_policy", "original") == "reviewed"
+    cache = getattr(args, "hit_cache", None)
+    for name, seq in seqs.items():
+        token = name.split()[0]
+        taxon = parents[token][0] if token in parents else None
+        if not taxon and "__" in token:
+            taxon = token.partition("__")[0]
+        if not taxon and args.taxon_delim:
+            try:
+                taxon = args.taxon_delim_join.join(
+                    token.split(args.taxon_delim)[i] for i in args.taxon_delim_idxs
+                )
+            except IndexError as exc:
+                raise TwigError(f"Cannot extract a taxon label from {token}") from exc
+        if not taxon or (prepared and taxon not in prepared.get("samples", {})):
+            raise TwigError(
+                f"{token}: supply sample-scoped IDs, --taxon-delim or a matching parent map"
+            )
+        if not seq or re.search(r"[^ACGTRYSWKMBDHVNU]", seq, re.I):
+            raise TwigError(
+                f"{token}: homolog-blocks requires nonempty unaligned nucleotide CDSs"
+            )
+        taxa[name] = taxon
+        if context.get(taxon, {}).get("genetic_code", "1") != "1":
+            raise TwigError(
+                f"{taxon}: homolog-blocks currently supports nuclear genetic code 1"
+            )
+        translation = _translate(seq.upper().replace("U", "T"))
+        intact = len(seq) % 3 == 0 and "*" not in translation[:-1]
+        ends[(taxon, token)] = (
+            intact and translation.startswith("M"),
+            intact and translation.endswith("*"),
+        )
+        protein = translation.replace("*", "X")
+        if protein.strip("X"):
+            targets[protein].append((taxon, token))
+    out = Path(f"{prefix}.tmp.trimmed.nt.fa")
+    evidence = dict(
+        method="homolog-blocks",
+        version=_VERSION,
+        coordinates="zero-based, half-open input CDS",
+        sequences={},
+        source_sha256=digest_file(Path(__file__)),
+        review_sha256=digest_file(Path(__file__).with_name("fragment_review.py")),
+        sample_references=context,
+    )
+    evidence["fragment_policy"] = "reviewed" if reviewed else "original"
+    if reviewed:
+        evidence["interval_alignment_sha256"] = digest_file(
+            Path(__file__).with_name("interval_alignment.py")
+        )
+    proteins = {key: p for p, ids in targets.items() for key in ids} if reviewed else {}
+    external = prepared.get("external_reference")
+    with TemporaryDirectory(dir=prefix.parent) as scratch, ExitStack() as handles:
+        index = None
+        if coords := prepared.get("validated_coordinates"):
+            index = handles.enter_context(closing(_open_index(args.prepared, coords)))
+            evidence["validated_coordinates"] = coords
+        work = Path(scratch)
+        query = work / "queries.fa"
+        keys = list(
+            dict.fromkeys(seq.upper().replace("U", "T") for seq in seqs.values())
+        )
+        indices = {s: i for i, s in enumerate(keys)}
+        with query.open("w") as f:
+            for i, seq in enumerate(keys):
+                for frame in range(3):
+                    aa = _translate(seq[frame:]).replace("*", "X")
+                    if aa.strip("X"):
+                        f.write(f">{i}_{frame}\n{aa}\n")
+        peers, refs, peer_traces, ref_traces = {}, {}, {}, {}
+        if targets and query.stat().st_size:
+            db, source, hitfile = (
+                work / "family.dmnd",
+                work / "family.fa",
+                work / "peer-hits.tsv",
+            )
+            with source.open("w") as f:
+                for i, protein in enumerate(targets):
+                    f.write(f">{i}\n{protein}\n")
+            _command(
+                "makedb",
+                "--ignore-warnings",
+                "--quiet",
+                "--threads",
+                "1",
+                "--in",
+                source,
+                "--db",
+                db,
+            )
+            _search(
+                query,
+                db,
+                hitfile,
+                False,
+                cache,
+                digest_file(source) if cache else None,
+                fixed_seeds=reviewed,
+            )
+            peers, peer_traces = _read_hits(
+                hitfile, list(targets.values()), None, args.mem_length, ends
+            )
+        if external and query.stat().st_size:
+            pin = external["files"]["pep"]
+            db = _external_db(
+                Path(pin["path"]),
+                pin["sha256"],
+                args.reference_cache or prefix.parent / ".twig-reference-cache",
+            )
+            hitfile = work / "reference-hits.tsv"
+            _search(
+                query, db, hitfile, True, cache, pin["sha256"], fixed_seeds=reviewed
+            )
+            refs, ref_traces = _read_hits(
+                hitfile, None, external["taxon"], args.mem_length, {}
+            )
+            evidence["external_reference"] = {"taxon": external["taxon"], **pin}
+        evidence["query_ids"] = {
+            name: indices[s.upper().replace("U", "T")] for name, s in seqs.items()
+        }
+        evidence["subject_ids"] = list(targets.values())
+        evidence["diamond_version"] = _command("version")
+        ranking = {}
+        all_taxa = set(taxa.values())
+        with out.open("w") as f, Path(f"{prefix}.trim_info").open(
+            "w", newline=""
+        ) as info:
+            writer = csv.writer(info, delimiter=";", lineterminator="\n")
+            writer.writerow(_INFO)
+            for name, sequence in seqs.items():
+                seq = sequence.upper().replace("U", "T")
+                i, taxon = indices[seq], taxa[name]
+                report = _classify(
+                    seq,
+                    peers.get(i, {}),
+                    refs.get(i, {}),
+                    taxon,
+                    args,
+                    len(all_taxa) - 1,
+                )
+                kind = context.get(taxon, {}).get("source_kind", "unspecified")
+                report["fragment_review"] = _review_fragments(
+                    seq,
+                    report,
+                    [*peer_traces.get(i, ()), *ref_traces.get(i, ())],
+                    taxon,
+                    args.min_homology_coverage,
+                    bool(kind == "genome" and context[taxon]["genome"]),
+                    args.min_trim_length_homology_internal,
+                    args.min_trim_length_homology_external,
+                )
+                if index is not None and taxon in coords["validation_runs"]:
+                    _project_fragments(
+                        index, taxon, name, seq, report["fragment_review"]
+                    )
+                parent = parents.get(name.split()[0])
+                # Comparative absence alone cannot invalidate an exon in the
+                # query's own genome. Leave the bases for coordinate/splice review.
+                if kind == "genome" and context[taxon]["genome"] and report["masked"]:
+                    report["genome_review_intervals"] = report["masked"]
+                    report["masked"] = []
+                    report["flags"].append("check_own_genome_and_splice_junctions")
+                if reviewed:
+                    _reviewed_mask(
+                        report, _translate(seq), peers.get(i, {}), taxon, proteins
+                    )
+                kept = np.ones(len(seq), dtype=bool)
+                for a, b in report["masked"]:
+                    kept[a:b] = False
+                report["retained_intervals"] = _ranges(kept)
+                trimmed = "".join(
+                    sequence[a:b] for a, b in report["retained_intervals"]
+                )
+                report["trimmed_cds_sha256"] = hashlib.sha256(
+                    trimmed.upper().encode()
+                ).hexdigest()
+                f.write(f">{name}\n{trimmed}\n")
+                nmasked = sum(b - a for a, b in report["masked"])
+                ninfo = sum(c != "N" for a, b in report["masked"] for c in seq[a:b])
+                writer.writerow(
+                    [
+                        name,
+                        len(seq),
+                        len(seq) - nmasked,
+                        nmasked,
+                        ninfo,
+                        report["internal_coverage"],
+                        report["full_coverage"],
+                        str(report["retained"]).lower(),
+                        "homolog-blocks",
+                    ]
+                )
+                ranking[name] = (
+                    report["supported_nt"],
+                    report["reference_nt"],
+                    report["full_coverage"],
+                )
+                report.update(
+                    taxon=taxon,
+                    source_kind=kind,
+                    parent=parent,
+                )
+                evidence["sequences"][name] = report
+    outfile = Path(f"{prefix}.homolog-blocks.json")
+    _atomic_json(outfile, evidence)
+    review_table = Path(f"{prefix}.fragment-review.tsv")
+    fields = (
+        "sequence_id",
+        "taxon",
+        "kind",
+        "start0",
+        "end0",
+        "decision",
+        "reason",
+        "proposed_start0",
+        "proposed_end0",
+        "already_masked_nt",
+        "concordant_taxa",
+        "supporting_subjects",
+        "partial_or_domain_hits",
+        "alternate_frame_hits",
+        "own_genome_status",
+        "own_genome_intervals",
+    )
+    with TemporaryDirectory(dir=prefix.parent) as scratch:
+        tmp = Path(scratch) / "review.tsv"
+        with tmp.open("w", newline="") as stream:
+            writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            writer.writerow(fields)
+            for name, row in evidence["sequences"].items():
+                for decision in row["fragment_review"]:
+                    a, b = decision["interval"]
+                    masked_nt = sum(
+                        max(0, min(b, y) - max(a, x)) for x, y in row["masked"]
+                    )
+                    writer.writerow(
+                        [
+                            name,
+                            row["taxon"],
+                            decision["kind"],
+                            a,
+                            b,
+                            decision["decision"],
+                            decision["reason"],
+                            *(decision["proposed_mask"] or ["", ""]),
+                            masked_nt,
+                            len({x[0] for x in decision["concordant_hits"]}),
+                            len(decision["supported_hits"]),
+                            len(decision["partial_or_domain_hits"]),
+                            len(decision["alternate_frame_hits"]),
+                            decision.get("own_genome", {}).get("status", "unassessed"),
+                            json.dumps(decision["own_genome"], sort_keys=True)
+                            if "own_genome" in decision
+                            else "",
+                        ]
+                    )
+        tmp.replace(review_table)
+    capture_artifact(review_table, "fragment_review")
+    capture_artifact(outfile, "homolog_block_evidence")
+    record_event(
+        "homolog_blocks",
+        "metrics",
+        method_version=_VERSION,
+        coordinates=evidence["coordinates"],
+    )
+    return out, ranking

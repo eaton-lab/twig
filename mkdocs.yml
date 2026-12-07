@@ -18,6 +18,17 @@ markdown_extensions:
 nav:
   - index.md
   - installation.md
+  - Orthofamily inference and analysis:
+    - protein-families.md
+    - Data preparation:
+      - data-guide.md
+      - reference-genome-data.md
+      - transcriptome-data.md
+    - diamond-pw.md
+    - families.md
+    - prepare.md
+    - align-review.md
+    - tree-infer.md
   - locus-validation.md
   - locus-summary.md
   - locus-read-evidence.md
@@ -39,6 +50,5 @@ nav:
     # - tutorial/ortholab.md
     # - tutorial/seqlab.md
     # - tutorial/treelab.md
-  # - data-guide.md
   # - workshop:
   #   - workshop/transcriptome_assembly.md

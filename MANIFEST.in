@@ -1,0 +1,4 @@
+include environment-dev.yml
+include docs/installation.md
+include docs/schemas/*.json
+include tests/fixtures/locus/synthetic-phase.json

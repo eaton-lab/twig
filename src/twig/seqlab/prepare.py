@@ -14,9 +14,16 @@ from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from twig.seqlab.isoform_map import _SAMPLE, _build_maps, _open_text, _reader
+from twig.locus.reference_ids import _check_reference_ids
+from twig.seqlab.fragment_coordinates import _validated_coordinates
+from twig.seqlab.isoform_map import _build_maps, _open_text, _reader
 from twig.seqlab.orthogroup_cds import AUDIT_PARENT_COLUMNS, MAP, _export, _sha256
 from twig.seqlab.prepare_ids import _build_id_tables, _fasta_ids
+from twig.seqlab.protein_identity import (
+    _namespace_check,
+    _sample_rows,
+    _verify_group_receipt,
+)
 from twig.utils.exceptions import TwigError
 
 _INPUTS = ("gff", "cds", "pep", "genome")
@@ -27,68 +34,62 @@ _PATH_FIELDS = (
     "phase_review",
     "assembler_parent_map",
     "transcripts",
+    "validation_manifest",
 )
 
 
 def _read_samples(path):
     """Read the existing sample schema, including its annotation column alias."""
     samples = {}
-    with _open_text(path) as stream:
-        rows = _reader(stream, path, {"taxon"})
-        for row in rows:
-            taxon = row["taxon"]
-            if (
-                None in row
-                or None in row.values()
-                or not _SAMPLE.fullmatch(taxon)
-                or "__" in taxon
-                or taxon in samples
-            ):
-                raise TwigError(
-                    f"{path}:{rows.line_num}: invalid or repeated sample {taxon!r}"
-                )
-            gff, annotation = row.get("gff"), row.get("annotation")
-            if (
-                gff
-                and annotation
-                and (path.parent / gff).resolve()
-                != (path.parent / annotation).resolve()
-            ):
-                raise TwigError(f"{taxon}: gff and annotation paths disagree")
-            row["gff"] = gff or annotation or ""
-            files = {
-                key: (path.parent / row[key]).resolve()
-                for key in _PATH_FIELDS
-                if row.get(key)
-            }
-            if not set(files).intersection(_INPUTS):
-                raise TwigError(f"{taxon}: supply a GFF, CDS, PEP or genome path")
-            for key, source in files.items():
-                if not source.is_file():
-                    raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
-            metadata = {
-                key: row[key]
-                for key in (*_LOCUS_FIELDS, "genetic_code", "proteins", "source_kind")
-                if row.get(key)
-            }
-            if metadata.get("source_kind", "genome") not in {"genome", "transcriptome"}:
-                raise TwigError(f"{taxon}: source_kind must be genome or transcriptome")
-            if "transcripts" in files and (
-                metadata.get("source_kind") != "transcriptome"
-                or not {"cds", "gff"} <= files.keys()
-            ):
-                raise TwigError(
-                    f"{taxon}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
-                )
-            samples[taxon] = (files, metadata)
-    if not samples:
-        raise TwigError(f"{path}: the sample manifest is empty")
+    for row in _sample_rows(path, set()):
+        taxon = row["taxon"]
+        gff, annotation = row.get("gff"), row.get("annotation")
+        if (
+            gff
+            and annotation
+            and (path.parent / gff).resolve() != (path.parent / annotation).resolve()
+        ):
+            raise TwigError(f"{taxon}: gff and annotation paths disagree")
+        row["gff"] = gff or annotation or ""
+        files = {
+            key: (path.parent / row[key]).resolve()
+            for key in _PATH_FIELDS
+            if row.get(key)
+        }
+        if not set(files).intersection(_INPUTS):
+            raise TwigError(f"{taxon}: supply a GFF, CDS, PEP or genome path")
+        for key, source in files.items():
+            if not source.is_file():
+                raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
+        metadata = {
+            key: row[key]
+            for key in (*_LOCUS_FIELDS, "genetic_code", "proteins", "source_kind")
+            if row.get(key)
+        }
+        if metadata.get("source_kind", "genome") not in {"genome", "transcriptome"}:
+            raise TwigError(f"{taxon}: source_kind must be genome or transcriptome")
+        if "validation_manifest" in files and (
+            metadata.get("source_kind") == "transcriptome"
+            or not {"genome", "gff"} <= files.keys()
+        ):
+            raise TwigError(
+                f"{taxon}: validation_manifest requires the sample's genome and genomic GFF"
+            )
+        if "transcripts" in files and (
+            metadata.get("source_kind") != "transcriptome"
+            or not {"cds", "gff"} <= files.keys()
+        ):
+            raise TwigError(
+                f"{taxon}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
+            )
+        samples[taxon] = (files, metadata)
     return samples
 
 
 def _protein_links(samples, crosswalk):
     """Index exported IDs and the explicit source links for selected samples."""
     links = defaultdict(dict)
+    check_namespace = _namespace_check(samples)
     with _open_text(crosswalk) as stream:
         rows = _reader(
             stream, crosswalk, {"sample", "exported_protein_id", "source_protein_id"}
@@ -107,6 +108,7 @@ def _protein_links(samples, crosswalk):
                 raise TwigError(
                     f"{crosswalk}:{rows.line_num}: invalid or duplicate protein link"
                 )
+            check_namespace(taxon, protein)
             links[taxon][protein] = (
                 row["source_protein_id"],
                 row.get("source_cds_id", ""),
@@ -278,7 +280,11 @@ def _locus_references(root, samples):
         if not missing and not transcriptome:
             entry = {
                 "taxon_id": taxon,
-                **{key: str(path) for key, path in files.items()},
+                **{
+                    key: str(path)
+                    for key, path in files.items()
+                    if key != "validation_manifest"
+                },
             }
             entry.update(
                 {key: metadata[key] for key in _LOCUS_FIELDS if key in metadata}
@@ -375,6 +381,40 @@ def _prepare(args):
         for files, _ in samples.values()
         for path in files.values()
     }
+    group_source = args.groups.resolve(strict=True) if args.groups else None
+    family_receipt = (
+        _verify_group_receipt(group_source, samples) if group_source else None
+    )
+    if family_receipt:
+        source_states[group_source] = _file_state(group_source)
+    reference = None
+    if reference_path := getattr(args, "external_reference", None):
+        reference_path = reference_path.resolve(strict=True)
+        source_states[reference_path] = _file_state(reference_path)
+        refs = _read_samples(reference_path)
+        if len(refs) != 1:
+            raise TwigError("--external-reference requires exactly one reference row")
+        name, (reference_files, metadata) = next(iter(refs.items()))
+        if (
+            not set(_INPUTS) <= reference_files.keys()
+            or metadata.get("source_kind", "genome") != "genome"
+            or metadata.get("genetic_code", "1") != "1"
+            or metadata.get("compartment", "nuclear") != "nuclear"
+            or reference_files.keys() - {*_INPUTS, "id_map"}
+        ):
+            raise TwigError(
+                "External review requires a nuclear code-1 genome, GFF, CDS and PEP; optional id_map"
+            )
+        source_states.update(
+            {path: _file_state(path) for path in reference_files.values()}
+        )
+        reference = dict(
+            taxon=name,
+            metadata=metadata,
+            files=_pin_sample(reference_files, {}),
+            manifest=str(reference_path),
+            manifest_sha256=_sha256(reference_path),
+        )
     executor = (
         ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"))
         if args.workers > 1
@@ -387,6 +427,10 @@ def _prepare(args):
         execute = partial(_parallel_map, pool) if pool else map
         root = Path(work) / "prepared"
         root.mkdir()
+        if reference is not None:
+            reference["id_links"] = _check_reference_ids(
+                reference_files, name, reference_path, root / "reference-id-links.tsv"
+            )
         crosswalk, generated, inferred = None, None, {}
         if any(
             "pep" in files or (args.groups is not None and "cds" in files)
@@ -480,6 +524,12 @@ def _prepare(args):
             "samples_without_parent_maps": sorted(samples.keys() - parent_paths.keys()),
             "locus_validation_samples": _locus_references(root, samples),
         }
+        if coordinates := _validated_coordinates(root, pins):
+            receipt["validated_coordinates"] = coordinates
+        if family_receipt:
+            receipt["family_inference_sha256"] = family_receipt
+        if reference is not None:
+            receipt["external_reference"] = reference
         if generated:
             receipt["translation_qc"] = {
                 "path": "translation-qc.tsv",
@@ -498,6 +548,16 @@ def _prepare(args):
             receipt["orthogroups"] = _group_inputs(
                 args, samples, links, root, pins, parent_paths, generated, execute
             )
+        if family_receipt:
+            family_path = group_source.parent / "twig-families.json"
+            if (
+                _sha256(family_path) != family_receipt
+                or receipt["orthogroups"]["orthogroups_sha256"]
+                != json.loads(family_path.read_text())["memberships_sha256"]
+            ):
+                raise TwigError(
+                    f"{args.groups}: family evidence changed during preparation"
+                )
         if args.groups is not None and args.min_taxa_map:
             # Coverage needs only these two small tables after a handoff to a cluster.
             policy_dir = root / "coverage"
@@ -561,6 +621,11 @@ def run_prepare(args: Namespace) -> None:
                 "parent_maps": len(receipt["parent_maps"]),
                 "locus_validation_samples": receipt["locus_validation_samples"],
                 "orthogroups": receipt.get("orthogroups", {}).get("groups", 0),
+                **(
+                    {"reference_id_links": receipt["external_reference"]["id_links"]}
+                    if "external_reference" in receipt
+                    else {}
+                ),
                 "output": str(args.output.absolute()),
             },
             indent=2,

@@ -24,6 +24,7 @@ from twig.locus.annotation import (
 from twig.locus.locus_validate import _assess_literal
 from twig.seqlab.isoform_map import _NCBI_CDS, _keys
 from twig.seqlab.orthogroup_cds import MAP
+from twig.seqlab.protein_identity import _encode, _protein_records
 from twig.utils.exceptions import TwigError
 
 _CROSSWALK = (
@@ -46,17 +47,7 @@ _ID_FIELDS = (
     "Accession",
     "transcript_accession",
 )
-_SAFE = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789."
-_ESCAPE = re.compile(rb"_([0-9a-f]{2})")
 _PROTEIN_ISOFORM = re.compile(r"_P([0-9]+)$")
-
-
-def _encode(identifier):
-    # Escape underscores as well, so the byte encoding is reversible and
-    # the only reserved double underscore is the sample separator.
-    return "".join(
-        chr(byte) if byte in _SAFE else f"_{byte:02x}" for byte in identifier.encode()
-    )
 
 
 def _fasta_ids(path):
@@ -70,22 +61,6 @@ def _fasta_ids(path):
     if not identifiers:
         raise TwigError(f"{path}: no FASTA identifiers")
     return identifiers
-
-
-def _source_id(taxon, identifier):
-    """Recover a source token from a canonical sample-scoped export."""
-    prefix = taxon + "__"
-    if identifier.startswith(prefix):
-        encoded = identifier.removeprefix(prefix)
-        try:
-            source = _ESCAPE.sub(
-                lambda match: bytes([int(match[1], 16)]), encoded.encode()
-            ).decode()
-        except UnicodeDecodeError:
-            return identifier
-        if source and _encode(source) == encoded:
-            return source
-    return identifier
 
 
 def _cds_aliases(ids):
@@ -150,15 +125,8 @@ def _decisions(taxon, files, sequences, annotation):
     """Recover source IDs and keep ambiguous CDS candidates for review."""
     proteins = {}
     source_path = files.get("pep") or files["cds"]
-    for header, sequence in _fasta(source_path, preserve_case=True):
-        protein = header.split()[0]
-        if not sequence or protein in proteins:
-            raise TwigError(
-                f"{source_path}: empty FASTA record or repeated identifier {protein}"
-            )
-        proteins[protein] = (header, sequence, _source_id(taxon, protein))
-    if not proteins:
-        raise TwigError(f"{source_path}: no sequence records")
+    for _, source, header, sequence in _protein_records(taxon, source_path):
+        proteins[header.split()[0]] = (header, sequence, source)
     cds_ids = sequences.keys()
     aliases = _cds_aliases(cds_ids)
     links = (

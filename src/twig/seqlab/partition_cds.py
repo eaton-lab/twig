@@ -1,46 +1,71 @@
-#!/usr/bin/env python
+"""Generate nonoverlapping codon-position partitions for aligned CDS FASTAs."""
 
-"""...
+from twig.seqlab.align_cds import _profile_records
 
-awk 'NR>1 && /^>/ {exit} !/^>/ {L+=length($0)} END{
-  print "GTR+G, gene_pos1 = 1-"L"\\3"
-  print "GTR+G, gene_pos2 = 2-"L"\\3"
-  print "GTR+G, gene_pos3 = 3-"L"\\3"
-}' "${PRE}.final.nt.fa" > "${PRE}.final.nt.fa.partitions.txt"
-"""
+
+def _partition_text(length, number, models):
+    if not length or length % 3:
+        raise ValueError("Aligned CDS width must be a positive multiple of three")
+    positions = {2: [(1, 2), (3,)], 3: [(1,), (2,), (3,)]}[number]
+    if len(models) == 1:
+        models = models * number
+    if len(models) != number:
+        raise ValueError("--number should match length of --model")
+    lines = []
+    for model, group in zip(models, positions):
+        name = "_".join(map(str, group))
+        ranges = ", ".join(f"{start}-{length}\\3" for start in group)
+        lines.append(f"{model}, gene_pos{name} = {ranges}")
+    return "\n".join(lines) + "\n"
 
 
 def run_partition_cds(args):
-    """Runs diamond blast with args parsed from sys or CLI."""
-    if not args.input.exists():
-        raise IOError(f"{args.input} does not exist")
-    with args.input.open('rt') as hin:
-        lines = hin.readlines()
-        length = max(len(i.strip()) for i in lines if not i.startswith(">"))
-    if length % 3:
-        raise ValueError("CDS length is not a multiple of 3")
+    """Print codon-position partitions for a validated alignment.
 
-    # require nmodels to match n...
-    if len(args.model) == 1:
-        args.model = args.model * args.number
-    if args.number != len(args.model):
-        raise ValueError("--number should match length of --model")
+    Args
+    ----
+    args : argparse.Namespace
+        Input FASTA, partition count and one or more model names.
 
-    if args.number == 2:
-        print(f"{args.model[0]}, gene_pos1_2 = 1-{length}\\3, 2-{length}\\3")
-        print(f"{args.model[1]}, gene_pos3 = 1-{length}\\3")
+    Returns
+    -------
+    None
+        Writes partition definitions to standard output.
 
-    else:
-        print(f"{args.model[0]}, gene_pos1 = 1-{length}\\3")
-        print(f"{args.model[1]}, gene_pos2 = 2-{length}\\3")
-        print(f"{args.model[2]}, gene_pos3 = 3-{length}\\3")
+    Raises
+    ------
+    TwigError
+        If the alignment has invalid records, unequal widths or incomplete codons.
+    ValueError
+        If the model count does not match the partition count.
+    """
+    records = _profile_records(args.input, aligned=True)
+    print(
+        _partition_text(len(next(iter(records.values()))), args.number, args.model),
+        end="",
+    )
 
 
 def main():
+    """Run the standalone codon partition CLI.
+
+    Args
+    ----
+    None
+
+    Returns
+    -------
+    None
+        Prints the partition definitions.
+
+    Raises
+    ------
+    TwigError
+        If the input alignment is invalid.
+    """
     from twig.cli.subcommands import get_parser_partition_cds
-    parser = get_parser_partition_cds()
-    args = parser.parse_args()
-    run_partition_cds(args)
+
+    run_partition_cds(get_parser_partition_cds().parse_args())
 
 
 if __name__ == "__main__":

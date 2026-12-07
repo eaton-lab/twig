@@ -1,125 +1,129 @@
+# Prepare CDSs for alignment
 
-# macse-prep
+`twig align-pre` takes an unaligned family of coding sequences, trims poorly
+supported fragments and selects representatives for the supplied isoform
+parents. The output is an unaligned nucleotide FASTA for `twig align-cds`.
+Keep the original CDS and parent map from `twig prepare` so that every
+exclusion can be traced back to the input transcript and locus.
 
-The `macse-prep` command is a wrapper tool intended to apply and extend features of
-the method `trimNonHomologousFragments` in `macse`. This applies a kmer approach to
-compare substrings between sequences to identify and trim fragments or sequences that
-do not pass minimum thresholds for homology. This helps to prevent the inclusion of
-very low homology sequences in downstream steps where they can greatly affect alignments.
-Low homology sequences can end up in orthogroups when using very low thresholds
-for homology identification.
-
-This step measures homology separately across full sequences (`-hf`) and the non-edge/internal
-parts of sequences (`-hi`) by counting exact matches in subsequences (`-mm` length).
-Internal or external sequence fragments that fall below this threshold, and are longer than
-some minimum length setting (`-ti` or `-te`) can be trimmed from sequences. Homology is assessed
-pairwise between all samples and each fragment must share homology above this min threshold with
-a set minimum number of other samples (`-mc`). After non-homologous fragments are removed, if a
-sample does not exceed the homology thresholds with others samples it is discarded.
-
-We implement a number of additional filtering steps in addition to macse. Trimmed sequences
-that fall below a minimum length (`-ml`) are discarded. Isoforms can also be excluded at this
-step by entering an isoform regular expression that will group sequences of the same sample
-and gene, but different isoform, by header names. The default looks for Trinity-type naming
-conventions with `_i0`, `_i1`, etc. at the end of names. You can likely build a similar expression
-for your samples using help from a chatbot. This will select only the isoform that has highest
-homology with other samples to keep, and discard extra isoforms. This step can be toggled off
-with the `-xi` option.
-
-
-## The macse-prep subcommand
-```bash
-twig macse-prep -h
-```
-
-```
--------------------------------------------------------------------
-| macse-prep: prepare CDS for alignment (trim, filter, iso-collapse)
--------------------------------------------------------------------
-| Macse ...
-| This implements `macse -prog trimNonHomologousFragments` and
-| additional steps to ...
--------------------------------------------------------------------
-
-options:
-  -h, --help                                        show this help message and exit
-  -i path, --input path                             input CDS (aligned or unaligned)
-  -o path, --outpath path                           path to write nt fasta result
-  -e [str ...], --exclude [str ...]                 optional names or glob to exclude one or more sequences
-  -s [str ...], --subsample [str ...]               optional names or glob to include only a subset sequences
-  -ml int, --min-length int                         min nt sequence length after trimming [0]
-  -mc int, --min-count int                          min num sequences that must pass filtering to write output [0]
-  -hf float, --min-homology-full float              min homology required w/ >=mc others across full sequence [0.1]
-  -hi float, --min-homology-internal float          min homology required w/ >=mc others in the internal sequence [0.5]
-  -hc int, --min-homology-coverage int              min samples a seq must share homology with at >= mh and mi [3]
-  -ti int, --min-trim-length-homology-internal int  trim fragments w/ len <ti and homology <mi w/ <mc sequences [50]
-  -te int, --min-trim-length-homology-external int  trim fragments w/ len <tx and homology <mh w/ <mc sequences [50]
-  -mm int, --mem-length int                         homology is the prop of aa Maximum Exact Matches of this length [6]
-  -is str, --isoform-regex str                      regex used to group isoform sequences ['^([^|]+)\|.*?__(.+?)_i\d+']
-  -xi, --skip-isoform-collapse                      skip isoform collapse step
-  -v, --verbose                                     print macse progress info to stderr
-  -f, --force                                       overwrite existing result files in outdir
-  -k, --keep                                        keep tmp files (for debugging)
-  -l level, --log-level level                       stderr logging level (DEBUG, [INFO], WARNING, ERROR)
-```
-
-### Running twig macse-prep
-Some commonly used example parameter settings:
-```bash
-$ twig macse-prep -i CDS -o OUT.nt.fa
-$ twig macse-prep -i CDS -hf 0.1 -hi 0.5 -ti 50 -te 50 -hc 15
-$ twig macse-prep -i CDS -hf 0.3 -hi 0.8 -ti 25 -te 25 -hc 15
-$ twig macse-prep -i CDS -hf 0.5 -hc 10 -k -ml 200 -e '^sppA.*'
-$ twig macse-prep -i CDS -s '^sppA.*'
-```
-
-## Options
-
-### --input and --outpath
-...
-
-### --exclude and --subsample
-A list of sample names or glob pattern can be used to select samples by name that should be excluded
-from the analysis using `--exclude`, and/or select the subset that you want to be included using
-`--subsample`. This is convenient for testing and/or discarding samples.
-
-### --min-length
-...
-
-### --min-count
-...
-
-###
-
-
-## Extras
-
-### Why use twig macse-prep
-It provides a convenient interface to `macse trimNonHomologousFragments` paired with a number of additional
-sequence filtering options to include/exclude samples, filter by length, filter by number of passing sequences,
-and select/collapse isoforms by highest homology/length.
-
-
-### Parallelization
-There are two easy ways to parallelize macse-prep over many samples. The first is to
-use gnu parallel (easy to install on a linux or mac) and iterate over a set of fasta
-files in a directory, and specifying their out path.
+## Run one family
 
 ```bash
-# run parallel jobs on many cds files
-$ parallel -j 10 "twig macse-prep -i {} ..."  ::: CDS/*.fa
+family=prepared/orthogroups/OG0000016
+twig align-pre -i "$family/input.cds.fa" --isoform-parent-map "$family/isoform-parents.tsv" -o run/pre.nt.fa
+twig align-cds -i run/pre.nt.fa -o run/aligned.nt.fa
+twig align-post -i run/aligned.nt.fa -o run/filtered
 ```
 
-The other way that might be more commonly employed on an HPC cluster is to write a
-batch script ...
+The last step produces `filtered.nt.fa` and `filtered.aa.fa`. For multiple
+prepared families, `twig align` runs the same stages and takes a `--workers`
+option to distribute families across cores.
+
+By default `align-pre` uses MACSE's `trimNonHomologousFragments` to find
+homologous translated fragments. Use `--mem-length` to set the amino-acid
+anchor length. The homology settings distinguish coverage across the whole CDS
+from coverage between internal anchors. Twig can also filter by retained CDS
+length and number of surviving sequences. Run `twig align-pre --help` for
+current thresholds, sample-selection options and alternatives to an explicit
+parent map.
+
+## Compare fragment trimmers
+
+MACSE is the default trimming method. The experimental `homolog-blocks` method
+works on unaligned CDSs in the standard nuclear genetic code. Both methods use
+the same parent map to choose one isoform per locus and keep distinct loci
+separate. Give each method its own output prefix.
+
 ```bash
-...
+family=prepared/orthogroups/OG0000016
+twig align-pre -i "$family/input.cds.fa" --isoform-parent-map "$family/isoform-parents.tsv" \
+    --trim-method macse -o baseline/pre.nt.fa
+twig align-pre -i "$family/input.cds.fa" --isoform-parent-map "$family/isoform-parents.tsv" \
+    --trim-method homolog-blocks --prepared prepared --reference-cache trial/reference-cache \
+    -o trial/pre.nt.fa
 ```
 
-### full pipeline
-This step is part of a 3-step pipeline for jointly aligning CDS and AA sequences:
+The experimental method searches the three forward translations of each
+distinct CDS against the family's distinct annotated-frame proteins using
+DIAMOND. For each query it scores up to eight of the best-supported other
+taxa (more when the requested quorum exceeds eight) and keeps evidence from
+competing hits. Multiple isoforms in one taxon contribute one vote per base.
+By default three other taxa must support an interval. An insertion is eligible
+for trimming when homologs join its flanks in order, the interval meets the
+internal length threshold and the evaluated hits provide no support for its
+bases. Twig removes whole codons and saves the intervals needed to recover
+the coordinates of every retained base. Terminal extensions, possible frame
+changes and internal stops receive review flags. Family size, missing quorum
+and reference-only support are recorded separately. Long, retained intervals
+between anchors that lack the peer quorum appear in `internal_review_intervals`.
+An exon supported by a reference alone can therefore be retained and flagged
+at the same time. A masked interval is a
+decision about alignment suitability. Its biological origin needs independent
+evidence.
+
+For genome-backed samples, a candidate insertion is retained for an own-genome
+splice review when the prepared metadata supplies the genome. For transcriptomes
+the family provides the comparative panel. Supplying `--prepared` also uses its
+optional external PEP reference as independent comparative evidence, except
+when the reference taxon is the query itself. The method ranks eligible isoforms
+by bases supported across taxa, bases supported by the external reference,
+and fraction covered before applying the existing tie breaks. The reference
+protein search does not verify splice junctions against genomic DNA or RNA.
+
+The `.homolog-blocks.json` sidecar records original-CDS intervals (zero-based,
+half-open), chosen hits, source type, per-copy flags, coverage and the output
+coordinate crosswalk. The provenance directory retains the input sequences,
+DIAMOND hit tables, trim scores and isoform decisions. The external protein
+database can be reused across families via `--reference-cache`. For a
+prepared-panel comparison use
+`--vary align-pre.trim-method=macse,homolog-blocks` in `twig align-calibrate`
+or set `align-pre.trim-method` in the stages of a saved `twig align` profile.
+
+### Review proposed fragment boundaries
+
+With `--trim-method homolog-blocks`, open `<output>.fragment-review.tsv` to see
+each disputed interval. The interval and proposed mask use zero-based, half-open
+coordinates in the original CDS. `already_masked_nt` counts bases removed by
+the experimental trimmer's existing internal mask. The new `keep`,
+`trim_candidate` and `uncertain` decisions report evidence for review.
+Terminal proposals leave the submitted sequence intact. The JSON sidecar
+retains the identities and reading frames behind the counts.
+
+A `keep` decision requires a local alignment that spans the disputed sequence
+and its available flanks on one protein in the annotated frame. A short match
+to a repeated protein domain, a conflicting frame, or a partial end can leave
+the interval uncertain. An internal trim proposal requires independent taxa
+whose individual protein alignments bridge the interval. For terminal proposals,
+the default quorum is three other taxa with intact, concordant annotated ends
+and coverage across the core. A 3′ proposal needs a stop at the supported end
+followed by extra sequence. A 5′ proposal needs an upstream in-frame stop
+before the supported start. Both proposals preserve the boundary codon.
+These patterns also warrant inspection for genuine disrupted genes.
+
+For mixed studies, supply each study genome and its GFF on its own sample
+row. If you have run `twig locus-validate`, add the optional study-sample
+column `validation_manifest` with the path to that run's `manifest.json`.
+`twig prepare` checks the genome and GFF checksums and indexes the validated
+model coordinates once. A disputed interval gets genomic coordinates only for
+a unique matching model with an exact reconstructed CDS. Separate stop features
+outside the reconstructed CDS can leave the projection unassessed. Genomic
+agreement confirms that the annotated bases exist. RNA support for splicing
+and information about competing copies remain separate lines of evidence.
+De novo samples use other family proteins and the optional, named external
+reference. The workflow can run without RNA reads.
+
+### Experimental fragment decisions and cached searches
+
+Use a fresh output prefix to compare the reviewed internal masks against the original homolog-blocks method.
+
 ```bash
-$ twig macse-prep -i CDS -o TRIM     # {TRIM}
-$ twig macse-align -i TRIM -o MSA    # {MSA}
-$ twig macse-refine -i MSA -o MSA    # {MSA}.nt.fa, {MSA}.aa.fa
+twig align-pre -i input.cds.fa -o trial/pre.fa \
+    --isoform-parent-map isoform-parents.tsv --prepared prepared \
+    --trim-method homolog-blocks --fragment-policy reviewed --hit-cache trial/hits
 ```
+
+The reviewed policy masks whole codons where the original mask overlaps an internal fragment classified as a trim candidate. Other disputed intervals stay in the submitted CDS. An uncertain interval with two anchors on the same peer protein can receive a bounded peptide realignment across the interval and its flanks. That comparison can support retaining an interval. Weak comparisons, alternate frames, stops, private ends and conflicting genomic evidence remain visible. Terminal trim proposals are advisory. A genome-backed sample keeps its own genomic-coordinate veto. The reviewed policy governs interval masks. The usual copy-level filters and parent-based representative selection still run.
+
+Inspect `pre.fa.fragment-review.tsv` for input coordinates and masked base counts. The JSON sidecar `pre.fa.homolog-blocks.json` also records the original mask, the applied mask, tested local windows and their evidence, and a digest of each trimmed CDS. Supply this sidecar to a subsequent experimental alignment. The cache stores DIAMOND tracebacks, including empty searches, by peptide, database identity, executable and search options. Twig recalculates taxon votes and isoform decisions for the current family. A different family database invalidates its cached queries. The reviewed policy pins query-indexed DIAMOND seeding for the external proteome and double-indexed seeding within the family, in both cached and uncached searches. The original policy uses DIAMOND’s automatic algorithm unless an explicit cache is requested. A composed alignment or calibration using the reviewed policy shares a traceback cache in its output directory.
+
+For an explicit MACSE sensitivity test, `--reuse-identical-cds --isoform-parent-map isoform-parents.tsv` trims each exact CDS once per mapped sample and parent and restores the original records before selection. The alias crosswalk and trim-score evidence are retained. Removing duplicate observations can change the evidence available to MACSE, the retained intervals, and the selected representatives. Use full-input MACSE for a baseline.

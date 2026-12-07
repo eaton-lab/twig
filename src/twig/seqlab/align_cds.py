@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import re
 import subprocess
 import sys
@@ -25,8 +26,14 @@ from twig.utils.provenance import (
     run_command,
 )
 
+from twig.utils.provenance_schema import digest_file
+
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
+
+
+class _BackboneChanged(TwigError):
+    """An enrichment result failed to preserve the original backbone columns."""
 
 
 def _parse_fasta_records(inpath: Path) -> list[tuple[str, str]]:
@@ -246,11 +253,16 @@ def _verify_profile(backbone, additions, aligned, outcomes, allow_insertions):
             original_positions.append(position)
             original_position += 3
         elif not allow_insertions or any(codon != "---" for codon in column):
-            raise TwigError(
-                "MACSE profile addition changed the original backbone columns"
+            raise _BackboneChanged(
+                "MACSE profile addition changed the original backbone columns "
+                f"at output codon {position // 3 + 1} "
+                f"(matched {original_position // 3} original codons)"
             )
     if original_position != old_width:
-        raise TwigError("MACSE profile addition changed the original backbone columns")
+        raise _BackboneChanged(
+            "MACSE profile addition changed the original backbone columns "
+            f"(matched {original_position // 3} of {old_width // 3} original codons)"
+        )
     gaps_and_frameshifts = str.maketrans("", "", "-!")
     for name in added:
         if aligned[name].translate(gaps_and_frameshifts) != additions[name]:
@@ -258,7 +270,9 @@ def _verify_profile(backbone, additions, aligned, outcomes, allow_insertions):
     return original_positions, marker_restorations
 
 
-def _align_to_backbone(args, backbone_path, allow_insertions, project):
+def _align_to_backbone(
+    args, backbone_path, allow_insertions, project, *, stage_snapshot=True
+):
     """Run and validate exploratory MACSE enrichment before publishing the FASTA."""
     if args.max_refine_iter != -1:
         raise TwigError("--max-refine-iter is for joint alignment")
@@ -325,9 +339,17 @@ def _align_to_backbone(args, backbone_path, allow_insertions, project):
             )
         aligned = _profile_records(nt, aligned=True)
         outcomes = _profile_outcomes(tested, additions)
-        positions, marker_restorations = _verify_profile(
-            backbone, additions, aligned, outcomes, allow_insertions or project
-        )
+        try:
+            positions, marker_restorations = _verify_profile(
+                backbone, additions, aligned, outcomes, allow_insertions or project
+            )
+        except _BackboneChanged as exc:
+            # Enrichment runs in scratch space. Preserve both sides of the
+            # comparison before that space is released, even on a strict failure.
+            capture_artifact(backbone_path, "original_profile_backbone")
+            capture_artifact(nt, "rejected_profile_alignment")
+            record_event("profile", "reject_candidate", reason=str(exc))
+            raise
 
         profile_width = len(next(iter(aligned.values())))
         for name, replacements in marker_restorations.items():
@@ -378,7 +400,12 @@ def _align_to_backbone(args, backbone_path, allow_insertions, project):
         report.replace(receipt)
         capture_artifact(receipt, "profile_addition_report")
         nt.replace(args.outpath)
-    record_stage(args.outpath, "profile_alignment")
+    if stage_snapshot:
+        record_stage(args.outpath, "profile_alignment")
+    else:
+        # Intermediate opaque IDs belong to the hybrid backend. The final snapshot
+        # uses the submitted IDs so no artificial copy exclusions enter the ledger.
+        capture_artifact(args.outpath, "hybrid_backend_alignment")
     record_event(
         "profile_alignment",
         "metrics",
@@ -431,17 +458,42 @@ def run_align_cds(args) -> int:
     """
     set_log_level(args.log_level)
 
-    if not Path(BIN_MACSE).exists():
+    engine = getattr(args, "engine", "macse")
+    if engine != "mafft-protein" and not Path(BIN_MACSE).exists():
         raise TwigError(f"macse binary not found. Checked: {BIN_MACSE}")
 
     if not (args.input.exists() and args.input.is_file()):
         raise IOError(f"{args.input} not found")
 
+    if args.input.resolve() == args.outpath.resolve():
+        raise TwigError("Choose an alignment output separate from the input CDS")
     if args.outpath.is_dir():
         raise IOError("outpath must be a file path not dir")
     args.outpath.parent.mkdir(exist_ok=True, parents=True)
 
+    receipt = Path(str(args.outpath) + ".engine.json")
+    evidence = getattr(args, "pre_evidence", None)
+    if engine != "macse":
+        sources = {args.input.resolve()}
+        if evidence:
+            sources.add(evidence.resolve())
+        if sources & {args.outpath.resolve(), receipt.resolve()}:
+            raise TwigError("Choose outputs separate from the CDS and pretrim evidence")
     if args.outpath.exists() and not args.force:
+        if receipt.is_file() or engine != "macse":
+            saved = json.loads(receipt.read_text()) if receipt.is_file() else {}
+            if (
+                saved.get("requested") != engine
+                or saved.get("input_sha256") != digest_file(args.input)
+                or saved.get("output_sha256") != digest_file(args.outpath)
+                or saved.get("pre_evidence_sha256")
+                != (digest_file(evidence) if evidence else None)
+                or saved.get("reliability_selectors", [])
+                != _load_seq_lr_selectors(args.seq_lr or [])
+            ):
+                raise TwigError(
+                    "Existing alignment has different engine, inputs or evidence; choose a new output or --force"
+                )
         record_event("workflow", "skip", reason="existing_output_unvalidated")
         logger.warning(
             f"[skipping] {args.outpath} already exists. Use --force to overwrite"
@@ -451,6 +503,23 @@ def run_align_cds(args) -> int:
     backbone = getattr(args, "backbone", None)
     allow_insertions = getattr(args, "allow_backbone_insertions", False)
     project = getattr(args, "project_backbone", False)
+    if engine != "macse":
+        if backbone or allow_insertions or project:
+            raise TwigError("Manual backbone placement requires --engine macse")
+        from twig.seqlab.protein_alignment import _align_experimental
+
+        _align_experimental(args)
+        return 0
+    if getattr(args, "pre_evidence", None):
+        raise TwigError("--pre-evidence requires a protein or hybrid engine")
+    status = _align_macse_mode(args, backbone, allow_insertions, project)
+    if args.force and receipt.is_file():
+        capture_artifact(receipt, "superseded_engine_receipt")
+        receipt.unlink()
+    return status
+
+
+def _align_macse_mode(args, backbone, allow_insertions, project):
     if backbone:
         _align_to_backbone(args, backbone, allow_insertions, project)
         return 0

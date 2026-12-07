@@ -215,7 +215,7 @@ class TestGroupCDS(TestCase):
             "baseline\t\t\nshorter\t5\t90\n"
         )
 
-        def mock_trial(out, og, cds, parents, setting, overrides, post_options):
+        def mock_trial(out, og, cds, parents, setting, profile, post_options, cache):
             directory = out / og / setting
             directory.mkdir(parents=True)
             kept = cds.read_text().split(">Plant_B", 1)[0]
@@ -224,7 +224,7 @@ class TestGroupCDS(TestCase):
             )
             return {
                 "orthogroup": og,
-                "mem_length": overrides.get("mem_length", 6),
+                "mem_length": profile["align-pre"]["mem-length"],
                 "setting": setting,
                 "input": str(cds),
                 "stages": {"align-post": {"status": "completed"}},
@@ -242,11 +242,28 @@ class TestGroupCDS(TestCase):
             self.assertEqual(
                 {call.args[1] for call in trials.call_args_list}, {"OG0000010"}
             )
-            self.assertEqual(trials.call_args_list[0].args[5], {})
+            self.assertEqual(
+                trials.call_args_list[0].args[5], align_calibrate._resolve({})
+            )
             self.assertEqual(
                 trials.call_args_list[1].args[5],
-                {"mem_length": 5, "min_trim_length_homology_internal": 90},
+                align_calibrate._resolve(
+                    {
+                        "align-pre": {
+                            "mem-length": 5,
+                            "min-trim-length-homology-internal": 90,
+                        }
+                    }
+                ),
             )
+        saved = json.loads((calibration / "recommendation.json").read_text())
+        self.assertEqual(align_calibrate._rerank(calibration, 0.5), saved)
+        self.assertEqual(
+            align_calibrate._rerank(calibration, 1.0)["shared_codon_weight"], 1.0
+        )
+        comparison = calibration / "comparison.tsv"
+        comparison.write_text(comparison.read_text() + "\n")
+        self.assertEqual(twig(f"align-calibrate --rank-only {calibration}"), 1)
         self.assertIn(
             "OG0000010\t5\tshorter\tPlant_B__gene.t1\t0\t",
             (calibration / "copies.tsv").read_text(),

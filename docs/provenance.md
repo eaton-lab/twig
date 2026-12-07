@@ -70,6 +70,18 @@ representative when an isoform is dropped.
    original headers. MACSE trimming metrics include whether they came from a
    real score file or the existing length-based fallback.
 
+In `align-post`, the `trimal/mask_codons` events record each stop or
+frameshift that Twig masks in trimAl's working inputs. For example, a MACSE
+frameshift codon `G!!` becomes `NNN` in the nucleotide input and `X` in the
+corresponding protein column. Each event identifies the sequence, original
+codon and amino-acid symbol, and the codon's 1-based starting column in the
+edge-trimmed alignment. `input_nt_starts_1based` gives the corresponding
+nucleotide columns in the original alignment passed to `align-post`.
+A list with multiple entries records an ambiguous match. An empty list means
+the original position could not be mapped. Genome coordinates require the
+transcript's annotation. The original aligned input, MACSE exports and trimAl
+working inputs are all retained with their checksums.
+
 A sequence can have both a detailed exclusion event and a stage-comparison
 exclusion event. These describe the same removal; do not sum event rows as a
 count of removed sequences. Count distinct IDs per stage or compare snapshots.

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools >= 61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,8 +9,10 @@ requires-python = ">= 3.10"
 dependencies = [
     "toytree>=3.0.10",
     "numpy",
+    "pandas",
     "scipy",
     "loguru",
+    "toyplot",
 ]
 authors = [
   {name = "Deren Eaton", email = "de2356@columbia.edu"},
@@ -20,14 +22,14 @@ maintainers = [
 ]
 description = "Evolutionary analysis of homologous sequences"
 readme = {file = "README.md", content-type = "text/markdown"}
-license = {file = "LICENSE.txt"}
+license = "BSD-3-Clause"
+license-files = ["LICENSE.txt"]
 keywords = ["genes", "homologs", "orthologs", "phylogeny", "genomics"]
 classifiers = [
   # How mature is this project? 3 - Alpha, 4 - Beta, 5 - Production/Stable
   "Development Status :: 3 - Alpha",
-  "Intended Audience :: Biofinformatics",
-  "Topic :: Genomics :: Analysis Tools",
-  "License :: OSI Approved :: BSD-3 License",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
   "Programming Language :: Python :: 3",
 ]
 
@@ -38,16 +40,12 @@ Repository = "https://github.com/eaton-lab/twig"
 Issues = "https://github.com/eaton-lab/twig/issues"
 # Changelog = "https://github.com/me/spam/blob/master/CHANGELOG.md"
 
-# allows pip install twig[full]
+# External command-line tools are supplied by environment-dev.yml.
 [project.optional-dependencies]
-full = [
-  "diamond",  # installs blast, entrez-direct, ncbi-vdb, ...
-  "mcl",
-  "raxml-ng",
-  "mkdocs-material",
-  # "mafft",
-  # "clipkit",  # installs biopython
-]
+full = ["mkdocs-material"]
 
 [project.scripts]
 twig = "twig.cli.main:main"
+
+[tool.setuptools.package-data]
+"twig.review" = ["*.html", "*.js", "*.css"]

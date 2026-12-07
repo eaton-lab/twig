@@ -135,3 +135,89 @@ snapshots. Altered or incomplete generations are retained and recomputed.
 Each invocation retains copies of the successful trial artifacts in its own
 bundle, including cache hits. There is no automatic promotion or iterative
 search for thresholds that maximize inclusion.
+
+## Use an external annotated genome to review transcriptome families
+
+Supply the transcriptome vouchers in the ordinary sample manifest, with CDS, PEP,
+transcript-coordinate GFF and assembler parent maps where available. The optional
+`--external-reference` takes a separate one-row TSV with `taxon`, `genome`,
+`gff`, `cds` and `pep` columns. Paths may be absolute or relative to that TSV.
+Use the optional `id_map` column when reference FASTA and GFF records have
+different identifiers. It points to a TSV with `transcript_id`, `cds_id` and
+`protein_id`. This review currently supports nuclear genetic code 1.
+
+```bash
+twig prepare --samples vouchers.tsv --groups families.tsv \
+  --external-reference reference.tsv --min-taxa 6 -o prepared
+twig align --prepared prepared --groups OG0000012 OG0000134 -o baseline
+twig locus-revise --reference-baseline baseline --threads 4 -o reference-review
+```
+
+Occupancy and family membership come from the vouchers. The external reference
+enters at the review step. Twig checks its model translations and coordinates,
+then uses DIAMOND for protein matches and minimap2 for spliced placements. Both
+executables must be available on PATH or supplied with `--diamond` and
+`--minimap2`. Optional transcript FASTAs add evidence of coding or untranslated
+regions mapping to different loci. The review uses assembled sequences and can
+run without RNA reads.
+
+Read `placements.tsv` for every family member, including excluded sequences.
+A strong assignment requires agreement between a unique protein locus and a
+confident same-strand genomic placement overlapping annotated CDS. Competing
+loci and reference QC exceptions receive their own labels. For assembler-parent
+groups, Twig uses the original isoform exclusion journal to identify a candidate
+and the representative that displaced it. It can test an alternative parent
+assignment or another representative of the same locus. It records at most one
+alignment trial per family. Complementary fragments are listed separately.
+
+Use `proposals.tsv` to inspect the reason for each proposed trial and
+`comparison.tsv` to see whether the candidate actually survived all three
+alignment stages and which tips changed. Each trial has its own inputs and stage
+receipts. The original tree handoff continues to point to the baseline. Check
+independent family homologs, or optional RNA evidence for the particular voucher,
+before adopting a revised alignment or changing a copy-number interpretation.
+
+`copy-review.tsv` joins each source protein and original parent to its default
+and trial disposition, including representatives withdrawn explicitly during a
+sensitivity test. `review.json` pins the reference files, baseline, tools and
+output tables for later inspection.
+
+### Review pairs that survived alignment
+
+`twig locus-revise --retained-copy-review reference-review -o retained-copies`
+uses the saved placements and checks the original family alignments. In each
+voucher and family it compares retained transcripts with distinct assembler
+parents and source transcripts. A pair is reported when both have a concordant
+unique assignment to the same reference protein and gene, and at least 90% of
+the shorter protein span overlaps the longer span. Coordinates in
+`retained-copy-pairs.tsv` are zero-based, half-open amino-acid positions.
+Several pairs can involve the same transcript. An overlap can reflect a shared
+exon, an unrepresented paralog, or redundant assembly. Partial overlaps and
+competing placements can still merit individual review.
+
+Pass `retained-copies/copy-evidence.tsv`, or a reviewed copy, to
+`twig review apply --align baseline --reviews family-decisions.tsv --copy-evidence
+copy-evidence.tsv -o reviewed`. For each assessed protein, retain the baseline
+alignment SHA-256, cite the evidence, record the reason and set
+`retained_copy_decision` to `unresolved`, `keep`, or `sensitivity_only`. The last
+label records testing that tip in a sensitivity comparison. Actual tree
+membership comes from the selected alignment and appears in `tree_included`.
+
+### Screening a rescue tree before recruiting more homologs
+
+Run the optional check on a completed alternative `twig tree-infer` fit.
+
+```bash
+twig review screen --inferred trees/rescue -o review/rescue-warnings.tsv
+```
+
+The check writes one row per newly included copy. It compares that copy with baseline-retained copies from other taxa in the same tree. Other rescued copies cannot serve as references. Comparisons need at least 30 shared callable codons, three comparator taxa, and three cross-taxon reference pairs. Both identity and third-position GC use matched sites. Multiple copies from a single taxon are summarized by their median before combining taxa. The identity ratio compares the rescue to the typical cross-taxon reference pair. The branch ratio compares its terminal length to the median reference terminal length.
+
+| Warning | Interpretation |
+| --- | --- |
+| `isolated_copy` | The amino-acid identity ratio is below 0.60 and the branch ratio is at least 3. Deep divergence and sparse taxon sampling can produce this warning in genuine homologs. |
+| `priority_review` | An isolated copy also differs by at least 15 percentage points in third-position GC (absolute median paired difference). Inspect attachment support and consider a targeted homolog search. |
+| `no_joint_warning` | The joint identity and branch criteria were not met. Placement may still be unstable. |
+| `insufficient_evidence` | Too little matched sequence or taxon representation, or a zero reference denominator prevented the comparison. |
+
+These experimental thresholds prioritize follow-up. All screening decisions are advisory. Alignment inclusion, locus identity, codon-selection eligibility and bootstrap attachment support remain separate assessments.

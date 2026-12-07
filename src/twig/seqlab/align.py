@@ -2,21 +2,28 @@
 
 import csv
 import fcntl
+import hashlib
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 from uuid import uuid4
 
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab.alignment_checkpoint import _Checkpoints
+from twig.seqlab.alignment_publication import _publish
+from twig.seqlab.align_settings import _read_settings
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError
+from twig.utils.activity import _working
 from twig.utils.provenance_schema import _atomic_json
 from twig.utils.stages import _bounded_command
 
@@ -29,7 +36,20 @@ def _outputs(root, group):
     )
 
 
+def _stop_on_disconnect(reader):
+    """Stop this isolated worker and its tools if the alignment controller exits."""
+    # A hard-killed controller cannot run a cleanup handler, but the kernel
+    # still closes its pipe writer. No Java processes should outlive this run.
+    with os.fdopen(reader, "rb") as pipe:
+        pipe.read(1)
+    os.killpg(os.getpid(), signal.SIGKILL)
+
+
 def _worker(path):
+    if (reader := os.environ.pop("TWIG_ALIGN_CONTROLLER_FD", None)) is not None:
+        if os.getpid() != os.getpgrp():
+            raise TwigError("Expected an isolated alignment worker process group")
+        Thread(target=_stop_on_disconnect, args=(int(reader),), daemon=True).start()
     spec = json.loads(path.read_text())
     pre, aligned, post = _outputs(Path(spec["attempt_root"]), spec["group"])
     stages = _align_steps(
@@ -40,16 +60,33 @@ def _worker(path):
         post,
         {},
         spec["post_options"],
+        settings=spec.get("settings"),
+        core_policy=spec.get("core_policy"),
+        checkpoints=_Checkpoints(
+            Path(spec["project"]), spec["group"], spec["identity"]
+        ),
     )
     (path.parent / "stages.json").write_text(json.dumps(stages, indent=2) + "\n")
 
 
-def _family(item, *, root, policy, post_options, timeout):
+def _family(
+    item,
+    *,
+    root,
+    policy,
+    post_options,
+    timeout,
+    settings=None,
+    core_warning=False,
+    run_digest=None,
+    worker_fds=(),
+):
     group, (cds, parents) = item
     record = root / "twig-post" / group / "family.json"
     stamp = {
         "cds_sha256": _sha256(cds),
         "parent_sha256": _sha256(parents) if parents else None,
+        "settings": settings,
     }
     if record.exists():
         previous = json.loads(record.read_text())
@@ -78,15 +115,20 @@ def _family(item, *, root, policy, post_options, timeout):
     _atomic_json(
         spec,
         dict(
+            project=str(root),
+            identity={"run": run_digest, **stamp},
             group=group,
             cds=str(cds),
             parents=str(parents) if parents else None,
             attempt_root=str(attempt),
             post_options=post_options,
+            core_policy=policy if core_warning else None,
             **stamp,
         ),
     )
     env = dict(os.environ)
+    if worker_fds:
+        env["TWIG_ALIGN_CONTROLLER_FD"] = str(worker_fds[0])
     env["PYTHONPATH"] = os.pathsep.join(str(Path(p).resolve()) for p in sys.path if p)
     with (work / "execution.log").open("x") as stream:
         try:
@@ -96,6 +138,7 @@ def _family(item, *, root, policy, post_options, timeout):
                 env,
                 stream,
                 timeout,
+                pass_fds=worker_fds,
             )
             status = "failed"
             if not rc:
@@ -181,7 +224,8 @@ def run_align(args: Namespace) -> None:
     """
     if args.workers < 1 or (args.timeout is not None and args.timeout < 1):
         raise TwigError("Worker count and timeout must be positive")
-    panel, policy, post_options, pin = _load_panel(args, all_eligible=True)
+    panel, policy, post_options, selection_sha256 = _load_panel(args, all_eligible=True)
+    settings = _read_settings(getattr(args, "settings", None))
     root = args.output.resolve()
     root.mkdir(exist_ok=args.resume)
     with (root / ".align.lock").open("a") as lock:
@@ -196,17 +240,50 @@ def run_align(args: Namespace) -> None:
             str(path.relative_to(source)): _sha256(path)
             for path in sorted(source.rglob("*.py"))
         }
-        for name in ("macse", "trimal"):
+        tools = ["macse", "trimal"]
+        reference_pep = None
+        if settings["align-pre"].get("trim-method") == "homolog-blocks":
+            tools.append("diamond")
+            receipt = args.prepared / "prepare.json"
+            pins["reference_context"] = _sha256(receipt)
+            prepared_info = json.loads(receipt.read_text())
+            if coordinates := prepared_info.get("validated_coordinates"):
+                if (
+                    _sha256(args.prepared / coordinates["path"])
+                    != coordinates["sha256"]
+                ):
+                    raise TwigError("Prepared validation coordinate index changed")
+            ref = prepared_info.get("external_reference")
+            if ref:
+                reference_pep = ref["files"]["pep"]
+                if _sha256(Path(reference_pep["path"])) != reference_pep["sha256"]:
+                    raise TwigError("Prepared external protein checksum changed")
+        core_warning = getattr(args, "shared_core_warning", False)
+        if core_warning or settings["align-cds"].get("engine", "macse") != "macse":
+            mafft = shutil.which("mafft")
+            if not mafft:
+                raise TwigError(
+                    "MAFFT is required for the requested alignment or shared-core warning"
+                )
+            pins["binary:mafft"] = _sha256(Path(mafft))
+        for name in tools:
             tool = Path(sys.prefix) / "bin" / name
             if tool.is_file():
                 pins["binary:" + name] = _sha256(tool)
+        for jar in sorted((Path(sys.prefix) / "share").glob("macse*/*.jar")):
+            pins["binary:macse/" + jar.name] = _sha256(jar)
         signature = dict(
             prepared=str(args.prepared.resolve()),
-            selection_sha256=pin,
+            selection_sha256=selection_sha256,
             coverage=policy,
-            groups=list(panel),
+            groups=sorted(panel),
             code_and_tools=pins,
+            settings=settings,
         )
+        if reference_pep is not None:
+            signature["external_reference_pep"] = reference_pep
+        if core_warning:
+            signature["shared_core_warning"] = True
         run_file = root / "run.json"
         if not run_file.exists() and any(
             p.name != ".align.lock" for p in root.iterdir()
@@ -226,7 +303,14 @@ def run_align(args: Namespace) -> None:
         (root / "gene-trees").mkdir(exist_ok=True)
         with TemporaryDirectory(prefix=".summaries-", dir=root) as temporary:
             failures = _run_panel(
-                panel, root, policy, post_options, args, Path(temporary)
+                panel,
+                root,
+                policy,
+                post_options,
+                args,
+                Path(temporary),
+                settings,
+                lock.fileno(),
             )
         if failures:
             raise TwigError(
@@ -235,19 +319,45 @@ def run_align(args: Namespace) -> None:
     print(f"Wrote {len(panel)} family decisions to {root}")
 
 
-def _run_panel(panel, root, policy, post_options, args, scratch):
+def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_fd):
     """Publish complete summary tables after each family has a durable receipt."""
-    process = partial(
-        _family,
-        root=root,
-        policy=policy,
-        post_options=post_options,
-        timeout=args.timeout,
-    )
+
+    signature = json.loads((root / "run.json").read_text())["signature"]
+    run_digest = hashlib.sha256(
+        json.dumps(signature, sort_keys=True).encode()
+    ).hexdigest()
+
+    def process(item):
+        if controller.closed:
+            raise TwigError("Alignment run interrupted")
+        with _working(root, item[0]):
+            return _family(
+                item,
+                root=root,
+                policy=policy,
+                post_options=post_options,
+                timeout=args.timeout,
+                settings=settings,
+                run_digest=run_digest,
+                worker_fds=(reader.fileno(), lock_fd),
+                core_warning=getattr(args, "shared_core_warning", False),
+            )
+
     failures = []
-    with ThreadPoolExecutor(max_workers=args.workers) as pool, (
-        scratch / "families.tsv"
-    ).open("x") as families, (scratch / "copies.tsv").open("x") as copies, (
+    alignments = {}
+    coverage_decision = (
+        "default_passed_coverage"
+        if settings == _read_settings(None)
+        else "profile_passed_coverage"
+    )
+    # Close the writer before the executor waits on interruption. Workers inherit
+    # the run lock until they exit, preventing concurrent publication on resume.
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, "rb") as reader, ThreadPoolExecutor(
+        max_workers=args.workers
+    ) as pool, os.fdopen(write_fd, "wb") as controller, (scratch / "families.tsv").open(
+        "x"
+    ) as families, (scratch / "copies.tsv").open("x") as copies, (
         scratch / "input-manifest.tsv"
     ).open("x") as trees:
         fw, cw, tw = (
@@ -269,21 +379,24 @@ def _run_panel(panel, root, policy, post_options, args, scratch):
             ("orthogroup", "protein_id", "taxon", "pretrim_status", "baseline_status")
         )
         tw.writerow(("orthogroup", "alignment_from_project_root", "sha256", "decision"))
-        for family, rows in pool.map(process, panel.items()):
-            fw.writerow(family)
-            cw.writerows(rows)
+        # Submission order can follow the requested schedule. Publishing in family
+        # order keeps the public ledgers independent of concurrency and scheduling.
+        jobs = {g: pool.submit(process, (g, inputs)) for g, inputs in panel.items()}
+        for group in sorted(jobs):
+            family, rows = jobs[group].result()
+            selected = ""
             if family[-2]:
-                tw.writerow(
-                    (family[0], family[-2], family[-1], "default_passed_coverage")
-                )
+                alignments[group] = family[-2]
+                selected = f".align-summaries/current/alignments/{group}/filtered.nt.fa"
+                tw.writerow((group, selected, family[-1], coverage_decision))
+            fw.writerow((*family[:-2], selected, family[-1]))
+            cw.writerows(sorted(rows, key=lambda row: row[1]))
             families.flush()
             copies.flush()
             trees.flush()
             if family[1] not in {"completed", "rejected"}:
                 failures.append(family[0])
-    for name in ("families.tsv", "copies.tsv", "input-manifest.tsv"):
-        dest = root / ("gene-trees" if name == "input-manifest.tsv" else "") / name
-        (scratch / name).replace(dest)
+    _publish(root, scratch, alignments)
     return failures
 
 

@@ -24,6 +24,7 @@ from twig.seqlab.align_cds import (
 )
 from twig.seqlab.align_post import _load_coverage, _retained_taxa, run_align_post
 from twig.seqlab.align_roles import _read_cds, _read_evidence, run_align_roles
+from twig.seqlab.locus_rescue_review import _review_loci
 from twig.seqlab.orthogroup_cds import _coverage_counts, _sha256
 from twig.seqlab.profile_agreement import _concordant_profiles
 from twig.utils import TwigError
@@ -504,7 +505,7 @@ def run_align_rescue(args: Namespace) -> None:
     )
     baseline_coverage, missing = _coverage(baseline, policy)
     nominations = _nominate(evidence, baseline, missing)
-    if nominations:
+    if nominations or args.review_all_loci:
         pretrimmed = _read_cds(args.pre)
         remove_markers = str.maketrans("", "", "-!")
         if any(
@@ -535,26 +536,50 @@ def run_align_rescue(args: Namespace) -> None:
         stages={},
         alternative=None,
     )
-    final = {}
-    try:
-        final = _run_trial(
+
+    def trial(work, names):
+        record = dict(
+            decision, nominations=sorted(names), stages={}, placement={}, admitted={}
+        )
+        final = {}
+        try:
+            final = _run_trial(
+                args,
+                work,
+                archived,
+                manifest_path,
+                manifest,
+                coverage,
+                samples,
+                policy,
+                baseline,
+                original,
+                supplemental,
+                evidence,
+                record,
+            )
+        except (TwigError, OSError, ValueError) as error:
+            record.update(status="trial_failed", error=str(error))
+            raise
+        finally:
+            _report(work, record, baseline, original, supplemental, final, evidence)
+        return record, final
+
+    if args.review_all_loci:
+        capture_artifact(args.isoform_parent_map, "review_parent_map")
+        _review_loci(
             args,
             out,
-            archived,
-            manifest_path,
-            manifest,
-            coverage,
-            samples,
-            policy,
             baseline,
+            raw,
+            pretrimmed,
             original,
             supplemental,
             evidence,
-            decision,
+            manifest_path,
+            trial,
         )
-    except (TwigError, OSError, ValueError) as error:
-        decision.update(status="trial_failed", error=str(error))
-        raise
-    finally:
-        _report(out, decision, baseline, original, supplemental, final, evidence)
-    print(f"{decision['status']}: {out / 'decision.json'}")
+        print(f"Locus review: {out / 'loci.tsv'}")
+    else:
+        result, _ = trial(out, nominations)
+        print(f"{result['status']}: {out / 'decision.json'}")

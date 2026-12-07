@@ -425,13 +425,14 @@ def run_locus_revise(args) -> Path:
     Args
     ----
     args : argparse.Namespace
-        Manifest, output/cache directories, backend paths, optional pretrim test,
-        maximum genomic hypotheses per case, and per-trial timeout.
+        A genomic manifest, an alignment baseline for transcript placement, or a
+        completed reference review for reporting retained transcript pairs.
+        Alignment trials also accept backend paths, cache and sensitivity options.
 
     Returns
     -------
     Path
-        Completed evidence directory containing trials, decisions and comparisons.
+        Completed evidence directory for the selected analysis.
 
     Raises
     ------
@@ -442,6 +443,43 @@ def run_locus_revise(args) -> Path:
     ValueError
         If the manifest or recorded JSON is invalid.
     """
+    retained_review = getattr(args, "retained_copy_review", None)
+    if retained_review or getattr(args, "reference_baseline", None):
+        if (
+            args.macse
+            or args.trimal
+            or args.coverage_test
+            or getattr(args, "mem_length_test", None)
+            or args.cache_dir
+            or args.tool_resource
+            or args.cache_mode != "reuse"
+            or args.max_genomic_candidates != 2
+        ):
+            raise TwigError("Genomic revision options require --manifest")
+        if retained_review:
+            from twig.locus.retained_copies import _report
+
+            if (
+                args.diamond
+                or args.minimap2
+                or args.threads != 1
+                or args.timeout != 600
+            ):
+                raise TwigError(
+                    "Search and trial options do not apply to a cached pair report"
+                )
+            return _report(retained_review, args.outdir)
+        from twig.locus.transcript_review import _review
+
+        return _review(args)
+    if not args.macse or not args.trimal:
+        raise TwigError("--manifest requires --macse and --trimal")
+    if (
+        getattr(args, "diamond", None)
+        or getattr(args, "minimap2", None)
+        or getattr(args, "threads", 1) != 1
+    ):
+        raise TwigError("Reference-search options require --reference-baseline")
     mem_test = getattr(args, "mem_length_test", None)
     if mem_test is not None and (mem_test < 1 or args.coverage_test is not None):
         raise TwigError(

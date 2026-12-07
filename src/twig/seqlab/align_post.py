@@ -229,7 +229,23 @@ def call_macse_trim_alignment(
 
 
 def call_macse_export_pre(msa_nt: Path):
-    """..."""
+    """Export paired, aligned NT and AA before trimAl masking.
+
+    Args
+    ----
+    msa_nt : Path
+        Edge-trimmed MACSE alignment.
+
+    Returns
+    -------
+    tuple[Path, Path]
+        Original AA and NT exports in the same codon-column coordinate system.
+
+    Raises
+    ------
+    TwigError
+        If MACSE cannot export the alignment.
+    """
     out_nt = msa_nt.with_suffix(msa_nt.suffix + ".null")
     out_aa = msa_nt.with_suffix(msa_nt.suffix + ".translated")
     cmd = [
@@ -247,14 +263,62 @@ def call_macse_export_pre(msa_nt: Path):
     # write the NT and AA files
     run_checked(cmd, "MACSE exportAlignment (pre-trimal)")
 
-    # remove gaps from NT file to emulate non-aligned
-    seqs = parse_fasta_to_dict(out_nt)
-    with open(out_nt, "w") as hout:
-        for uname in seqs:
-            hout.write(f">{uname}\n{seqs[uname].replace('-', '')}\n")
-
-    # return paths
     return out_aa, out_nt
+
+
+def _mask_trimal_row(name, aa, nt, source):
+    """Mask whole codons before degapping and record their original coordinates."""
+    if len(nt) != 3 * len(aa):
+        raise TwigError(f"{name}: MACSE AA and NT exports have inconsistent widths")
+    sites = [
+        i
+        for i, residue in enumerate(aa)
+        if residue in "*!" or any(c in "*!" for c in nt[3 * i : 3 * i + 3])
+    ]
+    if not sites:
+        return aa, nt.replace("-", "")
+
+    codons = [nt[i : i + 3] for i in range(0, len(nt), 3)]
+    retained = [i for i, codon in enumerate(codons) if codon != "---"]
+    offsets = {i: rank for rank, i in enumerate(retained)}
+    # Edge trimming can remove whole alignment columns AND different terminal
+    # bases per sequence. Match intact codon tokens, never a guessed global offset.
+    columns = [i for i in range(0, len(source), 3) if source[i : i + 3] != "---"]
+    old = "".join(source[i : i + 3] for i in columns).upper()
+    new = "".join(codons[i] for i in retained).upper()
+    starts = []
+    pos = old.find(new) if new else -1
+    while pos >= 0:
+        if pos % 3 == 0:
+            starts.append(pos // 3)
+        pos = old.find(new, pos + 1)
+    residues = list(aa)
+    masks = []
+    for i in sites:
+        candidates = [
+            columns[start + offsets[i]] + 1 for start in starts if i in offsets
+        ]
+        masks.append(
+            dict(
+                edge_nt_start_1based=3 * i + 1,
+                original_codon=codons[i],
+                original_aa=residues[i],
+                input_nt_starts_1based=candidates,
+            )
+        )
+        residues[i], codons[i] = "X", "NNN"
+    # Multiple/empty candidate positions are explicit for repetitive or
+    # unmappable rows. The original aligned input and both exports are archived.
+    record_event(
+        "trimal",
+        "mask_codons",
+        sequence_id=name,
+        masks=masks,
+        replacement_aa="X",
+        replacement_nt="NNN",
+        coordinate_system="1-based nucleotide columns of align-post input and edge export",
+    )
+    return "".join(residues), "".join(codons).replace("-", "")
 
 
 def call_trimal(
@@ -263,8 +327,32 @@ def call_trimal(
     trimal_resoverlap: float,
     trimal_seqoverlap: float,
     trimal_algorithm: str,
+    *,
+    source_alignment: Dict[str, str],
 ):
-    """..."""
+    """Run trimAl with codon-synchronized working copies and restore original IDs.
+
+    Args
+    ----
+    msa_aa, iso_nt : Path
+        Paired MACSE AA and aligned NT exports.
+    trimal_resoverlap, trimal_seqoverlap : float
+        Residue and sequence overlap thresholds.
+    trimal_algorithm : str
+        Column trimming algorithm.
+    source_alignment : dict[str, str]
+        Aligned NT input to align-post, before any edge trimming.
+
+    Returns
+    -------
+    tuple[Path, list[str], int]
+        Trimmed NT path, excluded IDs and retained nucleotide width.
+
+    Raises
+    ------
+    TwigError
+        If exports disagree, trimAl fails, or filtering leaves no sequences.
+    """
     # trimal can truncate headers at ':' / ',' / whitespace; remap to temporary IDs first.
     aa_seqs = parse_fasta_to_dict(msa_aa)
     nt_seqs = parse_fasta_to_dict(iso_nt)
@@ -284,8 +372,13 @@ def call_trimal(
     record_event("trimal", "id_mapping", original_to_temporary=orig_to_tmp)
     safe_aa = msa_aa.with_suffix(msa_aa.suffix + ".safe")
     safe_nt = iso_nt.with_suffix(iso_nt.suffix + ".safe")
-    write_renamed_fasta(msa_aa, safe_aa, orig_to_tmp)
-    write_renamed_fasta(iso_nt, safe_nt, orig_to_tmp)
+    with safe_aa.open("w") as aa_out, safe_nt.open("w") as nt_out:
+        for name, temp in orig_to_tmp.items():
+            aa, nt = _mask_trimal_row(
+                name, aa_seqs[name], nt_seqs[name], source_alignment[name]
+            )
+            aa_out.write(f">{temp}\n{aa}\n")
+            nt_out.write(f">{temp}\n{nt}\n")
     logger.debug(
         f"remapped {len(orig_to_tmp)} sequence headers to temporary trimal-safe IDs"
     )
@@ -311,7 +404,20 @@ def call_trimal(
     if trimal_algorithm:
         cmd += [f"-{trimal_algorithm}"]
     logger.debug(" ".join(cmd))
-    run_checked(cmd, "trimal backtranslation")
+    # Some trimAl versions return success without writing a FASTA when every
+    # row was removed. An old working file must not survive such a retry.
+    out_nt.unlink(missing_ok=True)
+    result = run_checked(cmd, "trimal backtranslation")
+    if not out_nt.exists():
+        removed = set(
+            re.findall(
+                r"Removing sequence '([^']+)' composed only by gaps",
+                result.stderr or "",
+            )
+        )
+        if not tmp_to_orig or removed != tmp_to_orig.keys():
+            raise TwigError("trimAl returned success without the expected output FASTA")
+        out_nt.touch()
 
     # restore original headers and report filtered names using original IDs.
     post_tmp = parse_fasta_to_dict(out_nt)
@@ -688,6 +794,7 @@ def run_align_post(args):
                 args.trimal_res_overlap,
                 args.trimal_seq_overlap,
                 args.trimal_algorithm,
+                source_alignment=seqs0,
             )
             seqsx = parse_fasta_to_dict(msa_nt)
             nx, sx = get_alignment_stats(seqsx, "AA/trimal filtering")

@@ -1,0 +1,251 @@
+"""Experimental alignment of intact nuclear CDS and MACSE placement of uncertain copies."""
+
+import hashlib
+import json
+import shutil
+from copy import copy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from twig.locus.annotation import _translate, _unique_fasta
+from twig.utils import TwigError
+from twig.utils.provenance import capture_artifact, record_stage, run_command
+from twig.utils.provenance_schema import _atomic_json, digest_file
+
+
+def _protein_msa(proteins, work):
+    """Use opaque identifiers so MAFFT cannot truncate or reinterpret a source header."""
+    from twig.seqlab.align_cds import _write_fasta_records
+
+    binary = shutil.which("mafft")
+    if not binary:
+        raise TwigError("The experimental protein alignment needs mafft on PATH")
+    names = list(proteins)
+    source = _write_fasta_records(
+        [(str(i), proteins[n]) for i, n in enumerate(names)], work / "input.aa.fa"
+    )
+    proc = run_command(
+        [binary, "--quiet", "--inputorder", "--thread", "1", "--auto", str(source)],
+        text=True,
+        capture_output=True,
+    )
+    if proc.returncode:
+        raise TwigError(f"MAFFT failed: {proc.stderr}")
+    out = work / "msa.aa.fa"
+    out.write_text(proc.stdout)
+    msa = dict(_unique_fasta(out))
+    if (
+        set(msa) != {str(i) for i in range(len(names))}
+        or len({len(s) for s in msa.values()}) != 1
+    ):
+        raise TwigError("MAFFT changed IDs or emitted unequal row widths")
+    result = {n: msa[str(i)].upper() for i, n in enumerate(names)}
+    if any(result[n].replace("-", "") != proteins[n] for n in names):
+        raise TwigError("MAFFT changed submitted residues")
+    return result
+
+
+def _project(coding, msa):
+    """Project residues through the original triplets, retaining a submitted terminal stop."""
+    result = {}
+    has_stop = any(_translate(s).endswith("*") for s in coding.values())
+    for n, s in coding.items():
+        protein = _translate(s)
+        stop = protein.endswith("*")
+        if msa[n].replace("-", "") != protein.removesuffix("*"):
+            raise TwigError(f"Translation or projection changed for {n}")
+        codons = iter(s[i : i + 3] for i in range(0, len(s) - 3 * stop, 3))
+        projected = "".join("---" if aa == "-" else next(codons) for aa in msa[n])
+        if has_stop:
+            projected += s[-3:] if stop else "---"
+        if projected.replace("-", "") != s:
+            raise TwigError(f"Codon projection lost bases for {n}")
+        result[n] = projected
+    return result
+
+
+def _evidence_rows(path):
+    if not path:
+        return {}
+    data = json.loads(path.read_text())
+    if data.get("method") != "homolog-blocks" or not isinstance(
+        data.get("sequences"), dict
+    ):
+        raise TwigError("Expected homolog-blocks evidence with per-copy checksums")
+    return data["sequences"]
+
+
+def _screen(records, evidence, selectors, *, reports=None):
+    from twig.seqlab.align_cds import _split_records_by_selectors
+
+    if reports is None:
+        reports = _evidence_rows(evidence)
+    nominated = dict(_split_records_by_selectors(list(records.items()), selectors)[1])
+    out = {}
+    for name, seq in records.items():
+        aa = _translate(seq)
+        flags = []
+        if (
+            set(seq) - set("ACGT")
+            or len(seq) % 3
+            or not aa.rstrip("*")
+            or "*" in aa[:-1]
+        ):
+            flags.append("ambiguous_partial_or_internal_stop")
+        if name in nominated:
+            flags.append("user_designated_uncertain")
+        if evidence:
+            row = reports.get(name)
+            key = hashlib.sha256(seq.encode()).hexdigest()
+            if not row or row.get("trimmed_cds_sha256") != key:
+                raise TwigError(f"Unverified pretrim evidence for {name}")
+            flags.extend(
+                f
+                for f in row["flags"]
+                if f
+                in {
+                    "alternative_frame_hit",
+                    "insufficient_peer_taxa",
+                    "low_independent_coverage",
+                    "unassessed_terminal_extension",
+                    "internal_below_peer_quorum",
+                    "internal_stop",
+                    "partial_terminal_codon",
+                    "protected_disputed_fragment",
+                }
+            )
+        out[name] = list(dict.fromkeys(flags))
+    return out
+
+
+def _shared_backbone(msa, taxa):
+    """Require a shared stretch represented by three distinct samples in every backbone row."""
+    occupancy = [
+        len({taxa[n] for n in msa if taxa[n] and msa[n][i] != "-"})
+        for i in range(len(next(iter(msa.values()))))
+    ]
+    return all(
+        sum(aa != "-" and count >= 3 for aa, count in zip(s, occupancy)) >= 25
+        for s in msa.values()
+    )
+
+
+def _align_experimental(args):
+    from twig.seqlab.align_cds import (
+        _BackboneChanged,
+        _align_to_backbone,
+        _load_seq_lr_selectors,
+        _write_fasta_records,
+        call_macse_align,
+    )
+
+    source_sha = digest_file(args.input)
+    records = {n: s.upper() for n, s in _unique_fasta(args.input)}
+    if not records or any(
+        not s or set(s) - set("ACGTRYSWKMBDHVN") for s in records.values()
+    ):
+        raise TwigError("Expected nonempty unaligned DNA CDS")
+    if args.max_refine_iter != -1:
+        raise TwigError("--max-refine-iter applies only to the macse engine")
+    evidence = getattr(args, "pre_evidence", None)
+    evidence_sha = digest_file(evidence) if evidence else None
+    selectors = _load_seq_lr_selectors(args.seq_lr or [])
+    rows = _evidence_rows(evidence)
+    flags = _screen(records, evidence, selectors, reports=rows)
+    clean = {n: s for n, s in records.items() if not flags[n]}
+    unsure = {n: s for n, s in records.items() if flags[n]}
+    if args.engine == "mafft-protein" and unsure:
+        raise TwigError(
+            f"{len(unsure)} uncertain CDSs require hybrid or macse: {next(iter(unsure))}"
+        )
+    with TemporaryDirectory(dir=args.outpath.parent, prefix=".twig-engine-") as temp:
+        work = Path(temp)
+        aligned = work / "result.fa"
+        # Tokens outside the prepared sample-scoped convention require a verified taxon map
+        # before they can contribute an independent vote for a hybrid backbone.
+        taxa = {
+            n: rows.get(n, {}).get("taxon") or (n.split("__")[0] if "__" in n else "")
+            for n in clean
+        }
+        fallback = None
+        if len(clean) < 2 or (
+            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < 3
+        ):
+            fallback = "too_few_independent_backbone_copies"
+        else:
+            msa = _protein_msa(
+                {n: _translate(s).removesuffix("*") for n, s in clean.items()}, work
+            )
+            if args.engine == "hybrid" and not _shared_backbone(msa, taxa):
+                fallback = "insufficient_shared_backbone"
+        if fallback and args.engine == "mafft-protein":
+            raise TwigError("At least two intact coding sequences are required")
+        if not fallback:
+            projected = _project(clean, msa)
+            if not unsure:
+                _write_fasta_records(list(projected.items()), aligned)
+            else:
+                # Enrichment uses first tokens internally. Opaque IDs protect descriptions;
+                # restore the full originals and original row order after validation.
+                ids = {n: f"copy{i}" for i, n in enumerate(records)}
+                backbone = _write_fasta_records(
+                    [(ids[n], s) for n, s in projected.items()], work / "backbone.fa"
+                )
+                placement = copy(args)
+                placement.input = _write_fasta_records(
+                    [(ids[n], s) for n, s in unsure.items()], work / "add.fa"
+                )
+                placement.outpath = work / "enriched.fa"
+                placement.seq_lr = [".*"]
+                try:
+                    _align_to_backbone(
+                        placement, backbone, True, False, stage_snapshot=False
+                    )
+                except _BackboneChanged:
+                    fallback = "enrichment_changed_backbone"
+                else:
+                    enriched = dict(_unique_fasta(placement.outpath))
+                    if set(enriched) != set(ids.values()):
+                        fallback = "enrichment_did_not_retain_all_copies"
+                    else:
+                        _write_fasta_records(
+                            [(n, enriched[ids[n]]) for n in records], aligned
+                        )
+                    capture_artifact(
+                        placement.outpath.with_suffix(".fa.additions.tsv"),
+                        "hybrid_additions",
+                    )
+        if fallback:
+            call_macse_align(args.input, aligned, -1, args.verbose)
+        observed = dict(_unique_fasta(aligned))
+        if set(observed) != set(records) or any(
+            observed[n].replace("-", "").replace("!", "").upper() != s
+            for n, s in records.items()
+        ):
+            raise TwigError(
+                "Alignment engine changed copy identity or nucleotide content"
+            )
+        if digest_file(args.input) != source_sha or (
+            evidence and digest_file(evidence) != evidence_sha
+        ):
+            raise TwigError("CDS or pretrim evidence changed during alignment")
+        receipt = dict(
+            requested=args.engine,
+            used="macse"
+            if fallback
+            else ("mafft+enrichAlignment" if unsure else "mafft-protein"),
+            fallback=fallback,
+            flags=flags,
+            reliability_selectors=selectors,
+            pre_evidence_sha256=evidence_sha,
+            input_sha256=source_sha,
+            output_sha256=digest_file(aligned),
+            internal_ids={f"copy{i}": n for i, n in enumerate(records)}
+            if unsure
+            else {},
+        )
+        path = Path(str(args.outpath) + ".engine.json")
+        _atomic_json(path, receipt)
+        capture_artifact(path, "alignment_engine_decisions")
+        aligned.replace(args.outpath)
+        record_stage(args.outpath, "alignment")

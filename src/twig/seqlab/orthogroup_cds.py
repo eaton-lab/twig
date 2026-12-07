@@ -232,6 +232,9 @@ def _write_bucket(index, bucket, groups, *, root, with_parents, parent_types=Non
                 group, *row = line.rstrip(b"\n").split(b"\t")
                 records[group.decode()].append(row)
         for group, rows in sorted(records.items()):
+            # FASTA and manifest order carry no biological meaning. Stable input
+            # order also makes guide-tree and isoform tie breaking reproducible.
+            rows.sort(key=lambda row: (row[0], row[1]))
             members, occupancy = groups[group]
             _require(
                 len(rows) == members
@@ -637,7 +640,11 @@ def _export(
     groups, receipt = _read_groups(
         results, members, unassigned_path, infer_unassigned, aliases
     )
-    _require(groups, f"No assigned groups in {results}")
+    _require(
+        groups
+        or (receipt["group_source"] == "membership_tsv" and any(members.values())),
+        f"No protein dispositions in {results}",
+    )
     wanted, mapped, unassigned = _join_map(
         mapping, taxa, mapping_pin, members, infer_unassigned
     )
@@ -653,7 +660,7 @@ def _export(
 
     # Round-robin groups by size for the export batches. Slurm scheduling can
     # rebalance these using pilot timings without changing any OG paths.
-    num_buckets = min(num_buckets, len(groups))
+    num_buckets = min(num_buckets, max(1, len(groups)))
     assignments = {
         name: index % num_buckets
         for index, name in enumerate(sorted(groups, key=lambda g: (-groups[g][0], g)))

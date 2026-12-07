@@ -1,0 +1,86 @@
+"""Common terminal layout for Twig command help."""
+
+from argparse import (
+    SUPPRESS,
+    Action,
+    ArgumentParser,
+    RawDescriptionHelpFormatter,
+    _SubParsersAction,
+)
+from pathlib import Path
+from shutil import get_terminal_size
+
+
+class TwigHelpFormatter(RawDescriptionHelpFormatter):
+    """Align option descriptions to the terminal while preserving example blocks."""
+
+    def __init__(self, prog: str):
+        width = min(140, get_terminal_size(fallback=(110, 24)).columns)
+        super().__init__(prog, width=width, max_help_position=min(38, width * 2 // 5))
+
+    def add_argument(self, action: Action) -> None:
+        """Lay out command names in the same two columns as other options.
+
+        Parameters
+        ----------
+        action : argparse.Action
+            Argument or command registry supplied by argparse.
+
+        Returns
+        -------
+        None
+            Adds the visible actions to the current help section.
+        """
+        # Flatten only the display: usage and parsing still see the command registry.
+        if isinstance(action, _SubParsersAction) and action.help is not SUPPRESS:
+            self.add_arguments(action._get_subactions())
+        else:
+            super().add_argument(action)
+
+    def _get_default_metavar_for_optional(self, action):
+        # Keep long option names from consuming the description column twice.
+        labels = {Path: "PATH", int: "N", float: "VALUE"}
+        return labels.get(
+            action.type, super()._get_default_metavar_for_optional(action)
+        )
+
+    def _format_action_invocation(self, action):
+        if not action.option_strings:
+            return super()._format_action_invocation(action)
+        flags = ", ".join(action.option_strings)
+        if action.nargs == 0:
+            return flags
+        value = self._format_args(
+            action, self._get_default_metavar_for_optional(action)
+        )
+        return f"{flags} {value}"
+
+
+def command_parser(parent, name: str, summary: str, **kwargs) -> ArgumentParser:
+    """Build the same help page standalone or within the Twig CLI.
+
+    Parameters
+    ----------
+    parent : argparse._SubParsersAction or None
+        Registry for this command, or None for a standalone parser.
+    name : str
+        Command name within the registry.
+    summary : str
+        Description shown in both the parent command list and this command.
+    **kwargs
+        Additional argparse settings, such as usage or example text.
+
+    Returns
+    -------
+    ArgumentParser
+        Configured parser ready for argument registration.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command name is already registered.
+    """
+    kwargs.update(description=summary, formatter_class=TwigHelpFormatter)
+    if parent is None:
+        return ArgumentParser(prog=f"twig {name}", **kwargs)
+    return parent.add_parser(name, help=summary, **kwargs)

@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from twig.cli.subcommands import (
@@ -13,7 +14,9 @@ from twig.cli.subcommands import (
 from twig.seqlab.align_cds import run_align_cds
 from twig.seqlab.align_post import run_align_post
 from twig.seqlab.align_pre import run_align_pre
+from twig.seqlab.align_settings import _argv
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
+from twig.seqlab.shared_core import _write_core
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
 
@@ -99,9 +102,43 @@ def _load_panel(args, *, all_eligible=False):
     return panel, policy, post_options, _sha256(selection)
 
 
-def _align_steps(cds, parents, pre, aligned, post, overrides, post_options):
-    """Execute the same default stages in production and calibration layouts."""
-    pre_options = ["-i", cds, "-o", pre]
+def _align_steps(
+    cds,
+    parents,
+    pre,
+    aligned,
+    post,
+    overrides,
+    post_options,
+    *,
+    revision=False,
+    settings=None,
+    cache=None,
+    core_policy=None,
+    checkpoints=None,
+):
+    """Execute the alignment stages for production, calibration, or locus revision."""
+    settings = settings or {}
+    pre_options = ["-i", cds, "-o", pre, *_argv(settings.get("align-pre", {}))]
+    if settings.get("align-pre", {}).get("trim-method") == "homolog-blocks":
+        prepared = cds.parent.parent.parent
+        if (
+            cds.parent.parent.name == "orthogroups"
+            and (prepared / "prepare.json").is_file()
+        ):
+            pre_options.extend(
+                [
+                    "--prepared",
+                    prepared,
+                    "--reference-cache",
+                    pre.parents[2] / ".twig-reference-cache",
+                ]
+            )
+        if settings["align-pre"].get("fragment-policy") == "reviewed":
+            pre_options.extend(["--hit-cache", pre.parents[2] / ".twig-hit-cache"])
+    if revision:
+        pre_options.append("--keep")
+        post_options = [*post_options, "--keep"]
     for flag, value in overrides.items():
         pre_options.extend(["--" + flag.replace("_", "-"), value])
     if parents:
@@ -112,7 +149,7 @@ def _align_steps(cds, parents, pre, aligned, post, overrides, post_options):
             "align-cds",
             run_align_cds,
             get_parser_align_cds,
-            ["-i", pre, "-o", aligned],
+            ["-i", pre, "-o", aligned, *_argv(settings.get("align-cds", {}))],
             aligned,
             aligned,
         ),
@@ -120,13 +157,45 @@ def _align_steps(cds, parents, pre, aligned, post, overrides, post_options):
             "align-post",
             run_align_post,
             get_parser_align_post,
-            ["-i", aligned, "-o", post, *post_options],
+            [
+                "-i",
+                aligned,
+                "-o",
+                post,
+                *post_options,
+                *_argv(settings.get("align-post", {})),
+            ],
             post.with_suffix(".nt.fa"),
             post,
         ),
     )
     stages = {}
+    prefix_key = ()
     for name, operation, parser, options, expected, prefix in jobs:
+        if checkpoints is not None:
+            restored = checkpoints.restore(name, expected, prefix)
+            if restored is not None:
+                stages[name] = restored
+                continue
+        # Cache only within one family, keyed by every upstream scientific option.
+        # Each consumer retains its own path and the original execution receipt.
+        prefix_key += ((name, tuple(sorted(settings.get(name, {}).items()))),)
+        if cache is not None and prefix_key in cache:
+            source, receipt = cache[prefix_key]
+            if source.is_file():
+                expected.symlink_to(os.path.relpath(source, expected.parent))
+            stages[name] = dict(receipt, reused_from=str(source), seconds=0.0)
+            if receipt["status"] != "completed":
+                break
+            continue
+        if (
+            name == "align-cds"
+            and settings.get(name, {}).get("engine", "macse") != "macse"
+            and settings.get("align-pre", {}).get("trim-method") == "homolog-blocks"
+        ):
+            options.extend(
+                ["--pre-evidence", str(pre.resolve()) + ".homolog-blocks.json"]
+            )
         status = stages[name] = _run_stage(operation, parser, options, expected, prefix)
         if (
             name == "align-pre"
@@ -136,6 +205,28 @@ def _align_steps(cds, parents, pre, aligned, post, overrides, post_options):
             # align-pre can legitimately export an empty FASTA with the
             # default of zero required copies. There is nothing to align.
             status.update(status="rejected", reason="no_sequences_after_pretrim")
+        if (
+            name == "align-pre"
+            and status["status"] == "completed"
+            and core_policy is not None
+        ):
+            _write_core(pre, core_policy)
+        if checkpoints is not None:
+            checkpoints.save(name, expected, prefix, status)
+        if (
+            cache is not None
+            and name != "align-post"
+            and status["status"] in {"completed", "rejected"}
+        ):
+            cache[prefix_key] = (expected, status)
+        # Revision also accepts an empty intermediate as a terminal observation.
+        if (
+            revision
+            and name != "align-post"
+            and status["status"] == "completed"
+            and not expected.read_text().strip()
+        ):
+            break
         if status["status"] != "completed":
             break
     return stages

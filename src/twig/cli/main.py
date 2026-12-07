@@ -10,7 +10,8 @@ twig [subcommand]
 
 from typing import Optional
 import os
-from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from argparse import ArgumentParser
+from .help import TwigHelpFormatter
 from textwrap import dedent
 from loguru import logger
 import importlib
@@ -40,6 +41,7 @@ DISPATCH = {
     "prepare": "..seqlab",
     "align-calibrate": "..seqlab",
     "align-roles": "..seqlab",
+    "review": "..review",
     "align-rescue": "..seqlab",
     "align-cds": "..seqlab",
     "align-post": "..seqlab",
@@ -47,6 +49,7 @@ DISPATCH = {
     "csubst": "..seqlab",
     "diamond-bl": "..seqlab",
     "diamond-pw": "..seqlab",
+    "families": "..seqlab",
     "filter-concat": "..seqlab",
     "format-fasta": "..synteny",
     "format-gff": "..synteny",
@@ -57,6 +60,8 @@ DISPATCH = {
     # "macse-align": "..seqlab",
     # "macse-refine": "..seqlab",
     "partition-cds": "..seqlab",
+    "tree-root": "..treelab",
+    "tree-infer": "..treelab",
     "tree-filter": "..treelab",
     "tree-rooter": "..treelab",
     "tree-skeleton": "..treelab",
@@ -67,51 +72,44 @@ def setup_parsers() -> ArgumentParser:
     """Setup and return an ArgumentParser w/ subcommands."""
     parser = ArgumentParser(
         "twig",
-        usage="twig [subcommand] --help",
-        formatter_class=lambda prog: RawDescriptionHelpFormatter(prog, width=120, max_help_position=120),
-        description=dedent("""
-            -----------------------------------------------------
-            |  %(prog)s: tree-based workflows for integrative genomics |
-            -----------------------------------------------------
-            """),
-        epilog=dedent(r"""
-            Tutorials
-            ---------
-            # genome file formatting
-            https://eaton-lab.org/twig/formatting
+        usage="twig COMMAND [options]",
+        formatter_class=TwigHelpFormatter,
+        description="Tree-based workflows for comparative genomics.",
+        epilog=dedent("""\
+            Getting started
+              twig diamond-pw --help    Search protein FASTAs by sample
+              twig families --help      Cluster a completed search
+              twig prepare --help       Prepare CDS and isoform maps for alignment
 
-            # gene orthogroup analysis
-            https://eaton-lab.org/twig/orthology
-
-            # gene synteny analysis
-            https://eaton-lab.org/twig/synteny
-
-            # sequence rate/convergence/etc analysis
-            https://eaton-lab.org/twig/evolution
-        """)
+            Tutorials: https://eaton-lab.org/twig/
+        """),
     )
-    parser.add_argument("-v", "--version", action='version', version=f"twig {VERSION}")
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version=f"twig {VERSION}",
+        help="Show the installed Twig version and exit",
+    )
     return parser
 
 
 def main(cmd: Optional[str] = None) -> int:
-    """Command line tool.
-
-    """
+    """Command line tool."""
     # in cli pin numpy to single-threading
     for k in THREAD_ENV_VARS:
-        os.environ.setdefault(k, '1')
+        os.environ.setdefault(k, "1")
 
     # load parser and attach subparsers
     parser = setup_parsers()
     subparsers = parser.add_subparsers(
-        prog="%(prog)s", required=True,
-        title="subcommands",
+        prog=parser.prog,
+        required=True,
+        title="Commands",
         dest="subcommand",
-        metavar="--------------",
-        help="-----------------------------------------------------",
+        metavar="COMMAND",
     )
-    for method in DISPATCH:
+    for method in sorted(DISPATCH):
         meth = method.replace("-", "_")
         subparser = getattr(subcommands, f"get_parser_{meth}")
         subparser(subparsers)
@@ -143,4 +141,4 @@ def main(cmd: Optional[str] = None) -> int:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

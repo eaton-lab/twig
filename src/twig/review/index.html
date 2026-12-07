@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   Twig &middot; Family review
+  </title>
+  <link href="/review.css" rel="stylesheet"/>
+  <script defer src="/tree-view.js"></script>
+  <script defer src="/review.js"></script>
+ </head>
+ <body>
+  <header>
+   <strong>
+    Twig
+   </strong>
+   <span>
+    Family review
+   </span>
+   <span id="session"></span>
+  </header>
+  <div id="notice" role="status"></div>
+  <section id="liveProject" hidden aria-label="Alignment review">
+    <div class="section-head"><h1>Alignment review</h1><button id="refreshLive">Refresh</button></div>
+    <p id="liveCounts" aria-live="polite"></p>
+    <p>Select a row to inspect a family. In the Gene tree column, select <strong>Completed</strong> to open its tree.</p>
+    <div class="tools">
+      <label>Show <select id="liveFilter"><option value="all">All families</option><option value="baseline">Ready for inference</option><option value="hold">Held</option><option value="awaiting">Awaiting alignment</option><option value="running">Alignment running</option><option value="weak_core">Weak shared core</option><option value="terminal">Disputed coding ends</option><option value="tree">With trees</option></select></label>
+      <label>Find family <input id="liveSearch" type="search"></label>
+      <button id="publishTrees">Publish tree inputs</button>
+    </div>
+    <p id="liveRowStatus" role="status" hidden></p>
+    <div id="liveRows" class="scroll"></div>
+    <div class="tools" id="pages"><button id="prevPage">Previous</button><span id="pageNumber"></span><button id="nextPage">Next</button></div>
+    <label id="batchLabel" hidden>Published inputs <select id="batches"></select></label>
+    <output id="published" hidden></output>
+    <details><summary>Attach an existing tree-infer run</summary>
+      <label>Directory on the server <input id="treePath" type="text"></label> <button id="addTrees">Watch directory</button>
+    </details>
+  </section>
+  <main id="reviewDetail">
+   <aside>
+    <h2>
+     Families
+    </h2>
+    <label>
+     Queue
+     <select id="filter">
+      <option value="exceptions">
+       Exceptions
+      </option>
+      <option value="all">
+       All families
+      </option>
+      <option value="automatic">
+       Automatic
+      </option>
+     </select>
+    </label>
+    <label>
+     Find a family
+     <input id="search" type="search"/>
+    </label>
+    <nav id="queue" aria-label="Family queue"></nav>
+   </aside>
+   <article hidden="" id="family">
+    <h1 id="title"></h1>
+    <div hidden id="familyGate">
+      <p id="gateStatus"></p>
+      <div class="tools"><label>Reason <input id="gateReason" type="text"></label>
+        <button id="gateButton">Hold from inference</button>
+        <button id="backToList">Back to alignment review</button></div>
+    </div>
+    <p id="summary"></p>
+    <section id="overview" aria-labelledby="routing">
+      <h2 id="routing"></h2>
+      <p id="guidance"></p>
+      <div id="flags"></div>
+      <details><summary>How to review a family</summary>
+        <p>Start with a flagged pair, a tree tip, or a row in the reference table. The gene tree and alignment follow your selection. Clear selection returns to the family overview.</p>
+        <p>Reference and alignment checks can finish before tree inference. A matching tree-infer result adds the gene tree. A species tree and bootstrap replicates also enable discordance screening in a configured evidence session.</p>
+        <p>Use Decisions to record a reason for inclusion in the full-family alignment export, a named ortholog lineage, or codon eligibility. Each scope has its own decisions.</p>
+      </details>
+    </section>
+    <div class="tools picker">
+      <label>Inspect transcript <select id="copy"></select></label>
+      <button type="button" id="clear">Clear selection</button>
+    </div>
+    <section id="treePanel" aria-labelledby="treeHeading">
+      <div class="section-head"><h2 id="treeHeading" tabindex="-1">Gene tree</h2><button id="expand">Full screen</button></div>
+      <p id="treeStatus"></p>
+      <div id="treeBody">
+        <div class="tools">
+          <label>View <select id="view"><option value="rooted">Reconciliation root</option><option value="original">Original inference</option><option value="preview">Membership preview</option></select></label>
+          <label>Branches <select id="layout"><option value="topology">Topology</option><option value="length">Substitutions per site</option></select></label>
+          <label>Zoom <select id="zoom"><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
+        </div>
+        <p id="rootInfo"></p>
+        <div class="plot" id="gene" tabindex="0"></div>
+        <div class="tools"><button id="originalEdge">Inspect original parent edge</button><output id="edge"></output></div>
+        <details id="rootDetails"><summary>Minimal-DLC root edges</summary><div id="scores"></div></details>
+      </div>
+      <details id="speciesPanel"><summary>Compare with the species tree</summary>
+        <p id="outgroup"></p><div class="plot" id="species"></div><output id="speciesEdge"></output>
+        <h3>Matched representative comparisons</h3><div id="trials"></div>
+        <details><summary>All tested choices and conflicting splits</summary><div id="allTrials"></div></details>
+      </details>
+    </section>
+    <section id="references">
+      <h2>Reference placements</h2><p id="ref"></p>
+      <p>Select a transcript to inspect its genomic coordinates and competing protein hits. Chromosome and gene overlaps come from the genomic alignment; protein matches are scored separately.</p>
+      <div class="tools"><label>Sort by <select id="placementSort">
+        <option value="taxon">Taxon</option><option value="chrom">Reference chromosome</option><option value="gene">Reference gene</option><option value="coverage">Reference protein coverage, highest first</option>
+      </select></label></div>
+      <div class="roster scroll" id="placement"></div>
+      <div id="placementFocus" hidden><h3 id="placementTitle"></h3><p>Genomic coordinates are zero-based, with the end excluded.</p><div id="coords"></div>
+        <details><summary>Competing protein hits</summary><div id="hits"></div></details></div>
+    </section>
+    <section id="codons"><h2>Codon alignment</h2>
+      <div id="isoformComparison" aria-label="Isoform comparison" tabindex="-1" hidden></div>
+      <p id="alnHelp"></p><div id="baseLegend" aria-label="Nucleotide colors"></div>
+      <div class="tools"><button id="prevCodons">Previous codons</button><span id="codonRange"></span><button id="nextCodons">Next codons</button></div>
+      <div id="alignment" tabindex="0"></div>
+      <section id="terminalPanel" aria-labelledby="terminalTitle">
+        <h3 id="terminalTitle">Disputed coding ends</h3>
+        <div id="terminalEvidence"></div>
+      </section>
+      <div id="pairPanel" hidden><label>Compare with <select id="peer"></select></label><p id="pair"></p></div>
+      <div id="sequenceFocus" hidden><div id="transcriptStatus" class="tools"></div><details id="sequenceDetails"><summary>Last available sequence and trimming evidence</summary>
+        <p id="sequenceSource"></p><pre id="archiveSeq"></pre><div id="markers"></div>
+      </details></div>
+    </section>
+    <section id="decisions">
+     <h2>
+      Decisions
+     </h2>
+     <p>For a full-family decision, check the transcript below, enter your reason and save. This changes only the selected copy’s membership in the next export.</p>
+     <p id="prior"></p>
+     <div class="tools">
+      <label>
+       Scope
+       <select id="scope">
+        <option value="full">
+         Full-family alignment
+        </option>
+        <option value="lineage">
+         Named ortholog lineage
+        </option>
+        <option value="selection">
+         Codon selection
+        </option>
+       </select>
+      </label>
+      <label id="valueLabel">
+       Decision
+       <select id="value"></select>
+      </label>
+     </div>
+     <div hidden="" id="lineage">
+      <label>
+       Saved lineage
+       <select id="saved"></select>
+      </label>
+      <label>
+       Lineage name
+       <input autocomplete="off" id="name" maxlength="80"/>
+      </label>
+      <label>
+       Start from tested representatives
+       <select id="combo"></select>
+      </label>
+      <div id="members"></div>
+      <label>
+       Outgroup representative
+       <select id="root"></select>
+      </label>
+     </div>
+     <div class="tools">
+      <button id="preview">
+       Preview membership
+      </button>
+      <span id="previewStatus"></span>
+     </div>
+     <label>
+      Reason
+      <textarea id="reason" placeholder="What evidence supports this choice?" rows="2"></textarea>
+     </label>
+     <button id="save" type="button">
+      Save decision
+     </button>
+     <details>
+      <summary>
+       Decision history
+      </summary>
+      <div id="history"></div>
+     </details>
+    </section>
+    <details>
+     <summary>
+      Worksheet evidence (read-only)
+     </summary>
+     <p>Twig creates a family row for each family routed to review. Transcript rows show the evidence that nominated a particular copy. Your saved edits appear in Decision history.</p>
+     <div id="exceptions"></div>
+    </details>
+   </article>
+   <nav id="contents" aria-label="On this page" hidden>
+     <strong>On this page</strong>
+     <a href="#overview">Family overview</a>
+     <a href="#treePanel">Gene tree</a>
+     <a href="#references">Reference placements</a>
+     <a href="#codons">Codon alignment</a>
+     <a href="#decisions">Decisions</a>
+   </nav>
+  </main>
+ </body>
+</html>

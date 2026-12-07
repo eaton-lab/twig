@@ -306,9 +306,8 @@ Outputs use the shared v2 evidence recorder under `runs/<run_id>/`:
 This command does not export corrected CDS, revise MACSE alignments, or select
 sequences for downstream analyses. `analysis_eligibility` is unchanged and
 `alignment_participation=not_linked` until actual alignment provenance is joined.
-Use [locus-summary](locus-summary.md) to join actual alignment provenance without
-changing these contextual records. The [alignment-revision plan](plans/homolog-recovery-locus-validation.md#downstream-deliverables-and-implementation-order)
-defines the additional tests required before automatic revision.
+Use [locus-summary](locus-summary.md) to join actual alignment provenance.
+Use [locus-revise](locus-revise.md) to test and review alternative models.
 
 ## Reviewed DNA/RNA evidence
 

@@ -126,7 +126,8 @@ def test_resume_verified_artifacts_and_timeout_retry(tmp_path, monkeypatch):
     source.write_text(">A__x\nATG\n>B__y\nATG\n")
     calls = []
 
-    def fake(argv, cwd, env, stream, timeout):
+    def fake(argv, cwd, env, stream, timeout, *, pass_fds=()):
+        assert not pass_fds
         calls.append(timeout)
         if len(calls) == 1:
             raise subprocess.TimeoutExpired(argv, timeout)

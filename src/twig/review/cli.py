@@ -4,7 +4,7 @@ import getpass
 import socket
 from pathlib import Path
 
-from twig.cli.help import command_parser
+from twig.cli.help import _command_outline, command_parser
 
 
 def get_parser_review(parsers):
@@ -28,13 +28,19 @@ def get_parser_review(parsers):
     parser = command_parser(
         parsers, "review", "Review copy membership and export versioned tree handoffs"
     )
-    parser.usage = "twig review --align DIR [DIR ...] -o DIR [options] | twig review ACTION [options]"
-    parser.description = (
-        "Open or resume a private, live alignment and gene-tree review. "
-        "Finished families appear as twig align writes their receipts. "
-        "Hold families or publish checked inputs for tree-infer from the browser."
+    parser.usage = (
+        "twig review -i DIR [DIR ...] -o DIR [options] | twig review ACTION [options]"
     )
+    parser.description = _command_outline(
+        "review alignments and gene trees",
+        "Start once twig align creates its output directory. Finished "
+        "families appear in the browser as their receipts are published.",
+        "Ready families can proceed with advisory copy flags. Inspect a flag "
+        "or hold a family with a reason. Publish tree inputs when ready.",
+    )
+    parser.epilog = "Examples\n  twig review \\\n    -i aligned-profile-05/ \\\n    -o review-profile-05/ \\\n    --ssh-host brain\n\nGuide\n  https://eaton-lab.org/twig/align-review/"
     parser.add_argument(
+        "-i",
         "--align",
         nargs="+",
         type=Path,

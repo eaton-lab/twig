@@ -49,7 +49,7 @@ the alternatives.
 
 ## Audit inputs and review flagged copies
 
-Run `twig prepare --samples samples.tsv -o input-review`. Check CDS links in
+Follow the [input audit example](prepare.md#audit-inputs-before-exporting-families) to create `input-review/`. Check CDS links in
 `id-link-review.tsv` and CDS–protein agreement and transcript extraction in
 `translation-qc.tsv`. Then follow the [orthofamily workflow](protein-families.md),
 which uses eight *Pedicularis* vouchers with Corset parent maps.

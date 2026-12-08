@@ -72,7 +72,10 @@ def test_competing_exon_and_frameshift_protect_query(tmp_path):
 
 
 def test_cli_and_profile_validation(tmp_path):
-    assert get_parser_align_pre().get_default("trim_method") == "macse"
+    assert (
+        align_settings._read_settings(None)["align-pre"]["trim-method"]
+        == "homolog-blocks"
+    )
     assert (
         len(align_settings._grid(["align-pre.trim-method=macse,homolog-blocks"])) == 2
     )

@@ -5,10 +5,62 @@ isoform parents. It can audit a [sample manifest](data-guide.md) on its own or
 export per-family CDS FASTAs and an alignment work list. Use a new output
 directory for each invocation.
 
+`-i` or `--samples` takes a TSV with one row per taxon. Paths can be absolute or relative to the TSV. `-g` or `--groups` supplies family assignments. `-o` names the new directory Twig will create. Progress goes to standard error and the final JSON summary goes to standard output.
+
+## Worked example — 200 families from 50 plant genomes
+
+Start after `twig diamond-pw` has searched the proteins in `inputs/samples.tsv` and `twig families` has clustered the hits into `families/memberships.tsv`. For `prepare`, reuse that sample manifest. In this example each of its 50 rows supplies `taxon`, `pep`, `cds`, `gff` and `genome`. The GFF lets Twig link alternative transcripts to the same parent gene. The genome path and checksum register the assembly for later locus checks. The membership table already accounts for unassigned proteins. [Run the protein search with `twig diamond-pw`](diamond-pw.md) · [Cluster the hits with `twig families`](families.md)
+
+The example follows 8,503 protein–CDS pairs across 200 families from 50 public plant genomes, including *Orobanche*, *Cuscuta* and *Striga*. The families contain 16–50 taxa and 22–68 submitted proteins. Each selected family contains at least three parasitic taxa, three nonparasitic outgroups and ten other taxa. Each taxon counts once per family, however many copies it contributes. Run the command below from the project directory containing `inputs/` and `families/`. [Download the coverage map](examples/public-200/coverage.tsv)
+
+??? info "Get the example inputs"
+
+    If you have your own Twig family results, use those directly. To reproduce the counts on this page, save the release roster, record table, coverage map and builder in one directory. Obtain the matching CDS, PEP, GFF and genome files, then create a tab-separated `sources.tsv` with columns `taxon`, `cds`, `pep`, `gff` and `genome`. Paths may be absolute or relative to this TSV. Use the taxon labels from the roster. [50 releases and providers](examples/public-200/releases.tsv) · [Coverage map](examples/public-200/coverage.tsv) · [Record identifiers and checksums](examples/public-200/records.tsv.gz) · [Example builder](examples/public-200/rebuild.py)
+
+    ```bash
+    python rebuild.py \
+      --sources sources.tsv \
+      --records records.tsv.gz \
+      -o example/
+
+    cd example/
+    ```
+
+    The builder verifies the selected sequences and the exact GFF and genome files by SHA-256. It creates the CDS and PEP subsets, `inputs/samples.tsv`, `families/memberships.tsv` and `coverage.tsv`. The sample rows point at your existing assemblies and GFFs. The table preserves the historical OrthoFinder assignments in Twig's three-column format so that family IDs match the calibration results. Rebuilding this fixed panel skips reclustering. In a fresh Twig run, keep the `twig-families.json` receipt beside the membership table so `prepare` can also verify the searched protein inventory.
+
+    Each selected protein matched its archived search record by source ID and amino-acid sequence, allowing a terminal stop. The record table lists the original CDS and protein identifiers for each pair. For a compact teaching panel we required proteins of at most 450 residues, represented all 50 taxa, then favored smaller qualifying families. Across the 50-taxon projection, 1,319 source families met the coverage rule and had at most 80 submitted proteins before the sequence-match and length checks. The 200 selected families illustrate this workflow on relatively short proteins.
+
+### Run and interpret prepare
+
+```bash
+twig prepare \
+  -i inputs/samples.tsv \
+  -g families/memberships.tsv \
+  --min-taxa-map coverage.tsv \
+  --workers 12 \
+  -o prepared/ \
+  > prepare.stdout.json 2> prepare.log
+```
+
+The following lines summarize `prepare.log`. It also reports parent resolution for each sample.
+
+```text
+[prepare] Checking sequence identities for 50 samples.
+[prepare] Matched 8503/8503 CDS links. Parent maps available for 50/50 samples.
+[prepare] Exporting family CDS and checking taxon coverage.
+[prepare] 200/200 families eligible. See orthogroups/selection/eligible.tsv.
+```
+
+Read `translation-qc.tsv` to check whether the linked proteins agree with their CDS translations. All 8,503 proteins agreed with their translations and resolved to 7,861 annotated parent loci. In 149 of 200 families, at least one taxon contributed multiple transcripts of the same gene. The GFF identifies those alternatives for isoform selection in alignment. A parent map can contain unresolved rows. Inspect `isoform-parents/unresolved.tsv` for their identifiers and reasons. `locus-references.tsv` lists the genome and GFF used for each sample. Supplying a genome and a GFF makes them available for locus review. A coordinate audit requires `twig locus-validate` and its validation receipt. [Genome and GFF validation](locus-validation.md)
+
+All 200 families met the three coverage minimums on input. Calibration checks the same map on the copies surviving each profile. [Continue with align-calibrate](align-calibrate.md#worked-example-200-families)
+
 ## Audit inputs before exporting families
 
 ```bash
-twig prepare --samples samples.tsv -o input-review
+twig prepare \
+  --samples samples.tsv \
+  -o input-review/
 ```
 
 Read `input-review/id-link-review.tsv` for missing or ambiguous CDS links.
@@ -26,8 +78,12 @@ aligning the families.
 ## Export CDS for a native family run
 
 ```bash
-twig prepare --samples samples.tsv --groups families/memberships.tsv \
-  --min-taxa 6 --workers 4 -o prepared
+twig prepare \
+  --samples samples.tsv \
+  --groups families/memberships.tsv \
+  --min-taxa 6 \
+  --workers 4 \
+  -o prepared/
 ```
 
 The native table already includes unassigned proteins. Keep it with
@@ -55,27 +111,15 @@ at once. Each row gives a minimum for its comma-separated sample labels.
 `@others` expands to the manifest labels omitted from all explicitly named
 sets. Every row must pass.
 
-The 16-genome example requires *Orobanche alba*, at least one of two outgroups,
-and at least four of the remaining samples. Save the rules as `coverage.tsv`
-in the genome project directory.
+The worked example uses three disjoint sets drawn from the 50-sample roster. The observed median counts distinct taxa in the submitted sequences of each of the 200 families.
 
-```tsv
-group	min_taxa	taxa
-focal	1	Orobanche_alba
-outgroups	1	Amborella_trichopoda,Arabidopsis_thaliana
-background	4	@others
-```
+| Group | Minimum per family | Observed median | Group membership |
+| --- | ---: | ---: | --- |
+| Parasites | 3 | 6 | The 11 named parasitic *Castilleja*, *Cuscuta*, *Orobanche*, *Phelipanche*, *Phtheirospermum* and *Striga* taxa. |
+| Outgroups | 3 | 5 | Ten named nonparasitic comparison taxa outside Lamiales and Solanales, including *Amborella*, *Arabidopsis* and rice. |
+| Background | 10 | 19 | `@others`, the other 29 roster taxa. |
 
-```bash
-twig prepare --samples samples.tsv --groups families/memberships.tsv \
-  --min-taxa-map coverage.tsv --workers 4 -o prepared-genomes
-```
-
-For that benchmark, the `pair-fit` run used archived Moto DIAMOND hits and
-the CDS handoff ran on brain. Preparation produced 28,626 family FASTAs
-that matched the archived exports byte for byte, and 9,075 families met
-the coverage rules. The counts and rule expansion are recorded in
-`orthogroups/selection/receipt.json`.
+The minimum is sixteen distinct taxa. For example, a family with twenty surviving taxa can still fail if only two are named parasites. Twig records the names of the failed groups in its coverage results. These groups define study sampling requirements and do not root any trees. [Exact labels and thresholds](examples/public-200/coverage.tsv)
 
 ## Use existing OrthoFinder memberships
 
@@ -85,10 +129,11 @@ membership and unassigned tables under `Orthogroups/`. Twig recognizes the
 also supply the two tables explicitly.
 
 ```bash
-twig prepare --samples samples.tsv \
+twig prepare \
+  --samples samples.tsv \
   --groups Results/Orthogroups/MCL_Orthogroups.tsv \
   --unassigned Results/Orthogroups/MCL_Orthogroups_UnassignedGenes.tsv \
-  -o prepared-orthofinder
+  -o prepared-orthofinder/
 ```
 
 If you have only the grouped MCL table, use `--infer-unassigned` and supply the
@@ -106,7 +151,7 @@ complete submitted PEP inventory for every sample.
 | `orthogroups/selection/` | `eligible.tsv`, `below-min-taxa.tsv`, and `receipt.json` for the coverage decisions. |
 
 Pass the whole output directory to `twig align-calibrate --prepared` or
-`twig align --prepared`. [Continue the workflow](protein-families.md#calibrate-and-align)
+`twig align --prepared`. [Compare the alignment profiles](align-calibrate.md)
 
 ## Register a reference for later review
 
@@ -122,8 +167,12 @@ and PEP FASTA IDs. You may supply just the exceptional links when the remaining
 records match through their GFF attributes. [Reference ID map format](locus-validation.md)
 
 ```bash
-twig prepare --samples samples.tsv --groups families/memberships.tsv \
-  --min-taxa 6 --external-reference reference.tsv -o prepared-with-reference
+twig prepare \
+  --samples samples.tsv \
+  --groups families/memberships.tsv \
+  --min-taxa 6 \
+  --external-reference reference.tsv \
+  -o prepared-with-reference/
 ```
 
 The reference supplies protein and genomic placements for later locus review.
@@ -133,8 +182,8 @@ status in `reference-id-links.tsv`. A successful run records the counts and
 the table's checksum in `prepare.json` under `external_reference.id_links`.
 Genomic extraction, translation and placement are checked during locus review.
 To display external placements, run `twig locus-revise --reference-baseline`
-on the aligned families and pass its output directory to the viewer using
-`twig review serve --placements`. You can review the alignment and inferred
+on the aligned families and pass its output directory to `twig review` with
+`--placements`. You can review the alignment and inferred
 tree before producing any placements.
 Family membership and coverage come from the study's `samples.tsv`.
 [Pre-tree review with reference placements](align-review.md#review-copies-over-ssh)

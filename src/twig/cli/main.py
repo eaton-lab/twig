@@ -10,8 +10,8 @@ twig [subcommand]
 
 from typing import Optional
 import os
-from argparse import ArgumentParser
-from .help import TwigHelpFormatter
+from argparse import SUPPRESS, ArgumentParser
+from .help import WorkflowHelpFormatter
 from textwrap import dedent
 from loguru import logger
 import importlib
@@ -34,6 +34,7 @@ DISPATCH = {
     "locus-export": "..locus",
     "locus-summary": "..locus",
     "locus-revise": "..locus",
+    "hgt-evidence": "..hgt",
     "homolog-recover": "..locus",
     "align": "..seqlab",
     "align-pre": "..seqlab",
@@ -73,7 +74,7 @@ def setup_parsers() -> ArgumentParser:
     parser = ArgumentParser(
         "twig",
         usage="twig COMMAND [options]",
-        formatter_class=TwigHelpFormatter,
+        formatter_class=WorkflowHelpFormatter,
         description="Tree-based workflows for comparative genomics.",
         epilog=dedent("""\
             Getting started
@@ -105,7 +106,7 @@ def main(cmd: Optional[str] = None) -> int:
     subparsers = parser.add_subparsers(
         prog=parser.prog,
         required=True,
-        title="Commands",
+        title=SUPPRESS,
         dest="subcommand",
         metavar="COMMAND",
     )

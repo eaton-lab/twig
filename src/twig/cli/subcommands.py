@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 
-from textwrap import dedent, fill
+from textwrap import dedent
 from pathlib import Path
 from tempfile import gettempdir
 from argparse import ArgumentParser
 
-from twig.cli.help import TwigHelpFormatter, command_parser
+from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
 
 TMPDIR = gettempdir()
 
@@ -1170,41 +1170,47 @@ def get_parser_genome_table(parser: ArgumentParser | None = None) -> ArgumentPar
 
 
 def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser:
-    """Return a parser for relabel tool."""
-    KWARGS = dict(
-        prog="align-pre",
+    """Configure fragment trimming and isoform selection for one CDS family.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Optional registry for the Twig CLI.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser with direct pretrim, evidence and parent-grouping options.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    parser = command_parser(
+        parser,
+        "align-pre",
+        "Trim weakly supported CDS fragments and choose isoform representatives.",
         usage="twig align-pre -i CDS -o OUT.nt.fa [options]",
-        help="trim/filter CDS and prune isoforms before alignment",
-        formatter_class=TwigHelpFormatter,
-        description=dedent("""
-            -------------------------------------------------------------------
-            | align-pre: trim/filter CDS and prune isoforms
-            -------------------------------------------------------------------
-            | Trims CDSs and selects one representative per isoform parent.
-            | MACSE is the default. The experimental homolog-blocks method
-            | uses independent taxa to locate homologous coding intervals.
-            -------------------------------------------------------------------
-        """),
-        epilog=dedent("""
+        epilog=dedent(r"""
             Examples
             --------
-            $ twig align-pre -i CDS -o OUT.nt.fa
-            $ twig align-pre -i CDS -o trial.nt.fa --trim-method homolog-blocks
+              twig align-pre -i input.cds.fa -o pre.nt.fa
+              twig align-pre -i input.cds.fa -o trial.nt.fa \
+                --trim-method homolog-blocks --fragment-policy reviewed \
                 --isoform-parent-map parents.tsv --prepared prepared
-            $ twig align-pre -i CDS -o OUT.nt.fa -x '_' 2
-            $ twig align-pre -i CDS -o OUT.nt.fa -X isoform_rules.tsv -d '_' -di 0
-            $ twig align-pre -i CDS -o OUT.nt.fa -hf 0.3 -hi 0.8 -hc 10
-            $ twig align-pre -i CDS -o OUT.nt.fa -A -e '^outgroup_'
+
+            Guide
+              https://eaton-lab.org/twig/macse-prep/
         """),
     )
-
-    # create parser or connect as subparser to cli parser
-    if parser:
-        KWARGS["name"] = KWARGS.pop("prog")
-        parser = parser.add_parser(**KWARGS)
-    else:
-        KWARGS.pop("help")
-        parser = ArgumentParser(**KWARGS)
+    parser.description = _command_outline(
+        "align-pre: trim CDS and choose isoform representatives",
+        "Run on one family after twig prepare and before twig align-cds. "
+        "For a full run, twig align calls this step for each eligible family.",
+        "Homolog-blocks uses evidence from other taxa to trim poorly supported "
+        "sequence. For MACSE pretrimming, use --trim-method macse.",
+    )
 
     io = parser.add_argument_group("Input/Output")
     io.add_argument(
@@ -1244,43 +1250,43 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
     trim.add_argument(
         "--trim-method",
         choices=("macse", "homolog-blocks"),
-        default="macse",
-        help="fragment trimmer [%(default)s]; homolog-blocks is experimental",
+        default=None,
+        help="Fragment trimmer (default: homolog-blocks). Homolog-blocks uses DIAMOND hits from other taxa.",
     )
     trim.add_argument(
         "--prepared",
         type=Path,
         metavar="DIR",
-        help="prepared reference and sample metadata for homolog-blocks",
+        help="Optional sample and external reference evidence for homolog-blocks.",
     )
     trim.add_argument(
         "--fragment-policy",
         choices=["original", "reviewed"],
-        default="original",
-        help="experimental homolog-block masks: original or reviewed internal intervals",
+        default=None,
+        help="Homolog-blocks mask policy (default: reviewed). Reviewed keeps only original internal masks supported by fragment review. Terminal proposals are advisory.",
     )
     trim.add_argument(
         "--hit-cache",
         type=Path,
         metavar="DIR",
-        help="reuse verified DIAMOND tracebacks for identical queries and databases",
+        help="Reuse verified DIAMOND tracebacks for homolog-blocks [off by default].",
     )
     trim.add_argument(
         "--reuse-identical-cds",
         action="store_true",
-        help="test MACSE trimming once per identical CDS within each mapped parent",
+        help="Trim each identical CDS once per sample and mapped parent [off by default]. Requires MACSE trimming and --isoform-parent-map.",
     )
     trim.add_argument(
         "--reference-cache",
         type=Path,
         metavar="DIR",
-        help="shared DIAMOND reference index directory for homolog-blocks",
+        help="DIAMOND reference index directory for homolog-blocks [default: .twig-reference-cache beside the output].",
     )
     trim.add_argument(
         "-A",
         "--skip-macse-trim",
         action="store_true",
-        help="skip MACSE trimming; use existing .trim_info if available",
+        help="Skip MACSE trimming and use existing .trim_info if available [off by default].",
     )
     trim.add_argument(
         "-hf",
@@ -1304,7 +1310,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         type=int,
         metavar="int",
         default=3,
-        help="min sequence count meeting homology thresholds [%(default)s]",
+        help="Homology quorum (distinct peer taxa with homolog-blocks) [%(default)s].",
     )
     trim.add_argument(
         "-ti",
@@ -1312,7 +1318,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         type=int,
         metavar="int",
         default=50,
-        help="trim short internal low-homology fragments below this length [%(default)s]",
+        help="Minimum internal low-homology interval length in nt [%(default)s].",
     )
     trim.add_argument(
         "-te",
@@ -1320,7 +1326,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         type=int,
         metavar="int",
         default=50,
-        help="trim short edge low-homology fragments below this length [%(default)s]",
+        help="Minimum terminal low-homology interval length in nt [%(default)s].",
     )
     trim.add_argument(
         "-mm",
@@ -1328,7 +1334,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         type=int,
         metavar="int",
         default=6,
-        help="amino-acid MEM length used by MACSE homology scoring [%(default)s]",
+        help="Amino-acid anchor length for homology evidence [%(default)s].",
     )
 
     pruning = parser.add_argument_group("Isoform Pruning and Scope")
@@ -1439,45 +1445,44 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     argparse.ArgumentError
         If already registered.
     """
+    from twig.seqlab.align_settings import _PRESETS
+
     parser = command_parser(
         parser,
         "align",
         "Align coding sequences by family and record which copies pass filtering.",
-        usage="twig align --prepared DIR -o DIR [options]",
-        epilog=dedent("""
+        usage="twig align -i DIR -o DIR [options]",
+        epilog=dedent(r"""
             Examples
             --------
-            $ twig align --prepared prepared -o baseline --workers 4
-            $ twig align --prepared prepared -o pilot --groups OG0000012 OG0000134
-            $ twig align --prepared prepared -o baseline --workers 4 --resume
+              twig align -i prepared/ -o baseline/
+              twig align -i prepared/ -o legacy/ --preset macse
+              twig align -i prepared/ -o tuned/ \
+                --settings calibration/settings/profile-02.json
+
+            To use calibration results, read preferred_profile in
+            calibration/recommendation.json. Resolve that path inside the
+            calibration directory and use a new directory for -o.
+
+            Workflow and profile settings
+              https://eaton-lab.org/twig/align/
         """),
     )
-    parser.description = dedent("""
-        -------------------------------------------------------------------
-        | align coding sequences across gene families                     |
-        -------------------------------------------------------------------
-        | Start with the output of twig prepare. Twig reads the coding    |
-        | sequences (CDS) for each eligible family and runs three stages. |
-        | Use --groups to select particular families or --workers to      |
-        | process several families at once.                               |
-        |                                                                 |
-        | First, align-pre trims regions with weak homology and uses the  |
-        | prepared isoform parent maps, when present, to choose one       |
-        | representative per group. Next, align-cds uses MACSE to align   |
-        | coding sequences while accounting for frameshifts and stop      |
-        | codons. Finally, align-post trims and filters the alignment.    |
-        | Twig then rechecks taxon coverage among the retained copies.    |
-        |                                                                 |
-        | The twig-pre, twig-align and twig-post directories preserve the |
-        | stages for each family. Read families.tsv for family outcomes   |
-        | and copies.tsv to see which copies were retained or excluded.   |
-        | Families that still meet the coverage rule from twig prepare    |
-        | are listed in gene-trees/input-manifest.tsv for tree inference. |
-        -------------------------------------------------------------------
-    """)
+    parser.description = _command_outline(
+        "align coding sequences across gene families",
+        "Run after twig prepare and optional twig align-calibrate. "
+        "Pass the alignments to twig review before tree inference.",
+        "The default hybrid preset uses reviewed homolog-blocks to trim CDS, "
+        "MAFFT for intact copies, and MACSE for uncertain copies or "
+        "families with an inadequate backbone. Twig uses trimAl and "
+        "rechecks taxon coverage.",
+        "Inspect families.tsv and copies.tsv for alignment outcomes.",
+    )
     io = parser.add_argument_group("Input and output")
+    scientific = parser.add_argument_group("Alignment profile")
     runtime = parser.add_argument_group("Execution")
     io.add_argument(
+        "-i",
         "--prepared",
         type=Path,
         required=True,
@@ -1489,7 +1494,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--output",
         type=Path,
         required=True,
-        help="Write alignments and per-copy decisions here.",
+        help="New directory for alignments and per-copy decisions.",
         metavar="DIR",
     )
     io.add_argument(
@@ -1498,13 +1503,19 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Eligible group IDs (default: all eligible)",
         metavar="ID",
     )
-    io.add_argument(
+    profile = scientific.add_mutually_exclusive_group()
+    profile.add_argument(
+        "--preset",
+        choices=tuple(_PRESETS),
+        help="Use the hybrid preset (default) or MACSE pretrim and joint MACSE.",
+    )
+    profile.add_argument(
         "--settings",
         type=Path,
         metavar="JSON",
-        help="Use a saved scientific settings profile from align-calibrate.",
+        help="Replay a calibration profile or supply a custom settings JSON.",
     )
-    io.add_argument(
+    scientific.add_argument(
         "--shared-core-warning",
         action="store_true",
         help="Report guide overlap before codon alignment (advisory only, requires MAFFT).",
@@ -1543,16 +1554,61 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
     argparse.ArgumentError
         If the command is already registered.
     """
-    description = (
-        "Compare scientific settings across all three family alignment stages."
+    from twig.seqlab.align_settings import _PRESETS
+
+    parser = command_parser(
+        parser,
+        "align-calibrate",
+        "Compare scientific settings across all three family alignment stages.",
+        usage="twig align-calibrate (-i DIR -o DIR | --rank-only DIR) [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+              twig align-calibrate \
+                -i prepared/ \
+                --workers 4 \
+                -o calibration/
+
+              twig align-calibrate \
+                -i prepared/ \
+                --vary align-cds.engine=hybrid,macse \
+                --vary align-post.trimal-algorithm=automated1,gappyout \
+                -o grid/
+
+              twig align \
+                --prepared prepared/ \
+                --settings calibration/settings/profile-01.json \
+                -o aligned/
+
+            The example selects profile-01.json explicitly. To use the ranked
+            recommendation, take preferred_profile from recommendation.json
+            and resolve it inside the calibration directory.
+
+            Calibration and profile settings
+              https://eaton-lab.org/twig/align-calibrate/
+        """),
     )
-    parser = command_parser(parser, "align-calibrate", description)
+    parser.description = _command_outline(
+        "align-calibrate: compare settings on an alignment panel",
+        "Run optionally after twig prepare and before twig align. "
+        "Test settings on a sample of eligible families.",
+        "By default, tune homolog-blocks quorum, hybrid backbone sites "
+        "and trimAl filtering. See setting-usage.tsv for family counts.",
+        "Use --vary to test settings within each engine. Read "
+        "recommendation.json for the overall and per-engine winners, "
+        "their coverage scores and estimated serial stage times.",
+    )
     io = parser.add_argument_group("Input and output")
     sampling = parser.add_argument_group("Family sampling")
-    trials = parser.add_argument_group("Alignment trials")
+    trials = parser.add_argument_group("Alignment profiles")
+    runtime = parser.add_argument_group("Execution")
     source = io.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--prepared", type=Path, metavar="DIR", help="Completed twig prepare directory."
+        "-i",
+        "--prepared",
+        type=Path,
+        metavar="DIR",
+        help="Completed twig prepare directory.",
     )
     source.add_argument(
         "--rank-only",
@@ -1585,43 +1641,30 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         default=3000,
         help="maximum CDS length in an automatically sampled group",
     )
+    trials.add_argument(
+        "--preset",
+        choices=tuple(_PRESETS),
+        help="Tune hybrid [default] or opt into MACSE trimming and joint alignment.",
+    )
     search = trials.add_mutually_exclusive_group()
     search.add_argument(
         "--vary",
         action="append",
         metavar="STAGE.OPTION=V1,V2",
-        help="Repeat for multiple axes. Test all combinations in the order supplied.",
-    )
-    from twig.seqlab.align_settings import _OPTIONS
-
-    parser.epilog = (
-        "Settings available for --vary\n"
-        + "\n".join(
-            fill(
-                f"  {stage}: " + ", ".join(names),
-                width=88,
-                subsequent_indent="    ",
-                break_on_hyphens=False,
-            )
-            for stage, (_, names) in _OPTIONS.items()
-        )
-        + "\n\nExample\n  twig align-calibrate --prepared prepared -o calibration "
-        + "--vary align-pre.mem-length=6,5 --vary align-post.trimal-algorithm=automated1,gappyout"
-        + "\n  twig align --prepared prepared --settings calibration/settings/profile-01.json -o aligned"
-        + "\n\nRead comparison.tsv and recommendation.json before choosing a profile."
+        help="Replace the default grid. Repeat for axes to test in combination.",
     )
     search.add_argument(
         "--mem-lengths",
         type=int,
         nargs="+",
         metavar="N",
-        help="candidate anchor lengths, starting with the reference (default: 6 5)",
+        help="MACSE pretrim anchor lengths, starting with the reference.",
     )
     search.add_argument(
         "--pretrim-grid",
         type=Path,
         metavar="TSV",
-        help="Named settings TSV. First row is the reference. Blank cells use Twig defaults.",
+        help="MACSE pretrim settings TSV. First row is the reference. Blank cells use MACSE defaults.",
     )
     trials.add_argument(
         "--shared-codon-weight",
@@ -1630,7 +1673,7 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         metavar="0..1",
         help="Recommendation weight for shared codons versus occupancy [%(default)s].",
     )
-    trials.add_argument(
+    runtime.add_argument(
         "--workers",
         type=int,
         default=1,
@@ -1888,6 +1931,27 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         metavar="int",
         default=-1,
         help="maximum MACSE refinement iterations (-1 uses MACSE default) [%(default)s]",
+    )
+    align.add_argument(
+        "--backbone-min-taxa",
+        type=int,
+        default=3,
+        metavar="N",
+        help="Hybrid: minimum independent backbone taxa [%(default)s].",
+    )
+    align.add_argument(
+        "--backbone-min-sites",
+        type=int,
+        default=25,
+        metavar="N",
+        help="Hybrid: supported amino-acid positions required per row [%(default)s].",
+    )
+    align.add_argument(
+        "--fallback-max-refine-iter",
+        type=int,
+        default=-1,
+        metavar="N",
+        help="Hybrid: joint MACSE fallback refinement limit (-1: MACSE default).",
     )
     align.add_argument(
         "--engine",
@@ -3099,8 +3163,8 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         parser,
         "prepare",
         description,
-        usage="%(prog)s --samples TSV -o DIR [options]",
-        epilog=dedent("""\
+        usage="%(prog)s -i TSV -o DIR [options]",
+        epilog=dedent(r"""
             Sample manifest
               Supply taxon and the available cds, pep, gff or genome paths.
               Use source_kind=transcriptome for assemblies of expressed transcripts.
@@ -3113,15 +3177,34 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               Twig memberships.tsv already includes unassigned proteins.
               For separate OrthoFinder tables, pass both --groups and --unassigned.
 
-            Example
-              twig prepare --samples samples.tsv --groups families/memberships.tsv -o cds
+            Examples
+              twig prepare \
+                -i samples.tsv \
+                -o input-review/
+
+              twig prepare \
+                -i samples.tsv \
+                -g families/memberships.tsv \
+                -o prepared/
+
+            Input guide and worked example
+              https://eaton-lab.org/twig/prepare/
         """),
+    )
+    parser.description = _command_outline(
+        "prepare: link proteins to CDS and export families",
+        "Start with one manifest row per sample. Check which coding sequence "
+        "matches each protein and recover isoform parents from the supplied annotations.",
+        "Supply family memberships to write a CDS FASTA per family. Use the "
+        "eligible work list to start align-calibrate or align. Omit memberships "
+        "to review identity and translation evidence first.",
     )
     io = parser.add_argument_group("Samples and output")
     groups = parser.add_argument_group("Family membership")
     rules = parser.add_argument_group("Taxon coverage")
     runtime = parser.add_argument_group("Execution")
     io.add_argument(
+        "-i",
         "--samples",
         type=Path,
         required=True,
@@ -3135,6 +3218,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Single reference sample TSV. Check GFF, CDS and PEP ID links for locus review.",
     )
     groups.add_argument(
+        "-g",
         "--groups",
         type=Path,
         metavar="PATH",
@@ -3325,5 +3409,28 @@ def get_parser_review(parser):
         If the command was previously registered.
     """
     from twig.review.cli import get_parser_review as register
+
+    return register(parser)
+
+
+def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure comparative genomic neighborhood evidence collection.
+
+    Args
+    ----
+    parser : ArgumentParser, optional
+        Parent subparser registry or None for standalone parsing.
+
+    Returns
+    -------
+    ArgumentParser
+        Parser for the neighborhood comparison.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command has already been registered.
+    """
+    from twig.hgt.cli import get_parser_hgt_evidence as register
 
     return register(parser)

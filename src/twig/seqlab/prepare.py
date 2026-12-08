@@ -5,6 +5,7 @@ import gzip
 import io
 import json
 import shutil
+import sys
 from argparse import Namespace
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, wait
@@ -376,6 +377,11 @@ def _prepare(args):
     sample_path = args.samples.resolve(strict=True)
     sample_pin = _sha256(sample_path)
     samples = _read_samples(sample_path)
+    print(
+        f"[prepare] Checking sequence identities for {len(samples)} samples.",
+        file=sys.stderr,
+        flush=True,
+    )
     source_states = {
         path: _file_state(path)
         for files, _ in samples.values()
@@ -544,7 +550,21 @@ def _prepare(args):
                 "review": "id-link-review.tsv",
                 "by_sample": inferred,
             }
+        if generated:
+            matched = sum(counts.get("matched", 0) for counts in inferred.values())
+            total = sum(sum(counts.values()) for counts in inferred.values())
+            print(
+                f"[prepare] Matched {matched}/{total} CDS links. "
+                f"Parent maps available for {len(parent_paths)}/{len(samples)} samples.",
+                file=sys.stderr,
+                flush=True,
+            )
         if args.groups is not None:
+            print(
+                "[prepare] Exporting family CDS and checking taxon coverage.",
+                file=sys.stderr,
+                flush=True,
+            )
             receipt["orthogroups"] = _group_inputs(
                 args, samples, links, root, pins, parent_paths, generated, execute
             )
@@ -614,6 +634,14 @@ def run_prepare(args: Namespace) -> None:
         receipt = _prepare(args)
     except (KeyError, OSError, ValueError) as error:
         raise TwigError(str(error)) from error
+    if groups := receipt.get("orthogroups"):
+        selection = groups["selection"]
+        print(
+            f"[prepare] {selection['eligible']}/{groups['groups']} families eligible. "
+            "See orthogroups/selection/eligible.tsv.",
+            file=sys.stderr,
+            flush=True,
+        )
     print(
         json.dumps(
             {

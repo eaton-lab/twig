@@ -1,5 +1,35 @@
 # Choose reviewed alignments for gene trees
 
+## Worked example — 200 profile-05 alignments
+
+Start in the same project directory as the [standalone alignment run](align.md). Supply the alignment project root, which contains the family and copy receipts as well as the FASTAs. Run on brain:
+
+```bash
+twig review \
+  --align aligned-profile-05/ \
+  -o review-profile-05/ \
+  --ssh-host brain \
+  --port 8896
+```
+
+The server prints `ssh -N -L 8896:127.0.0.1:8896 brain` and a private browser URL. Run the SSH command on your workstation and open that URL. Once all family receipts were indexed, the browser reported:
+
+```text
+200 ready for inference · 0 held · 0 awaiting alignment · 0 aligning · 0 with trees
+```
+
+**No family required a decision before inference.** All 200 met the project's taxon-coverage rule and had at least four retained tips. Of 7,842 retained sequences, 1,688 had advisory flags. Disputed coding ends appeared in 195 families. Of these, 51 also contained a copy nominated by the alignment screen. The five families with no flags were OG0011266, OG0011659, OG0011849, OG0012099 and OG0012397. [Initial decisions and reasons for every family](examples/public-200/profile-05-review.tsv)
+
+| Find family | What to inspect |
+| --- | --- |
+| OG0011855 | Joint MACSE fallback recovered coverage. Twenty of its 43 retained copies have flags. Inspect the nominated copies and disputed ends before considering a membership change. |
+| OG0011511 | Disputed coding ends affect 37 of 45 retained copies. Inspect the terminal intervals against the shared coding region before interpreting those ends. |
+| OG0011266 | All 48 sequences passed without an advisory flag. The baseline can go directly into the tree handoff. |
+
+Select a family row to see its evidence. Keep the baseline to carry its reviewed alignment forward, or record a hold and reason when the evidence warrants it. **Publish tree inputs** freezes the current decisions and shows the command for inference. **Awaiting** in the gene-tree column means a matching tree has yet to be attached.
+
+## Reviewing a running project
+
 Open a review as soon as `twig align` has created its run directory on the server.
 
 ```bash

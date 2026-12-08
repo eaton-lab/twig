@@ -13,6 +13,20 @@ from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
+_HYBRID_DEFAULTS = {
+    "backbone-min-taxa": 3,
+    "backbone-min-sites": 25,
+    "fallback-max-refine-iter": -1,
+}
+
+
+def _hybrid_settings(args):
+    return {
+        key: getattr(args, key.replace("-", "_"), default)
+        for key, default in _HYBRID_DEFAULTS.items()
+    }
+
+
 def _protein_msa(proteins, work):
     """Use opaque identifiers so MAFFT cannot truncate or reinterpret a source header."""
     from twig.seqlab.align_cds import _write_fasta_records
@@ -118,14 +132,15 @@ def _screen(records, evidence, selectors, *, reports=None):
     return out
 
 
-def _shared_backbone(msa, taxa):
-    """Require a shared stretch represented by three distinct samples in every backbone row."""
+def _shared_backbone(msa, taxa, min_taxa, min_sites):
+    """Count occupied positions supported by enough distinct taxa in every row."""
     occupancy = [
         len({taxa[n] for n in msa if taxa[n] and msa[n][i] != "-"})
         for i in range(len(next(iter(msa.values()))))
     ]
     return all(
-        sum(aa != "-" and count >= 3 for aa, count in zip(s, occupancy)) >= 25
+        sum(aa != "-" and count >= min_taxa for aa, count in zip(s, occupancy))
+        >= min_sites
         for s in msa.values()
     )
 
@@ -150,6 +165,14 @@ def _align_experimental(args):
     evidence = getattr(args, "pre_evidence", None)
     evidence_sha = digest_file(evidence) if evidence else None
     selectors = _load_seq_lr_selectors(args.seq_lr or [])
+    settings = _hybrid_settings(args)
+    min_taxa = settings["backbone-min-taxa"]
+    min_sites = settings["backbone-min-sites"]
+    fallback_limit = settings["fallback-max-refine-iter"]
+    if min_taxa < 2 or min_sites < 1 or fallback_limit < -1:
+        raise TwigError(
+            "Hybrid requires at least two backbone taxa, one shared position, and fallback refinement >= -1"
+        )
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
     clean = {n: s for n, s in records.items() if not flags[n]}
@@ -169,14 +192,16 @@ def _align_experimental(args):
         }
         fallback = None
         if len(clean) < 2 or (
-            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < 3
+            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < min_taxa
         ):
             fallback = "too_few_independent_backbone_copies"
         else:
             msa = _protein_msa(
                 {n: _translate(s).removesuffix("*") for n, s in clean.items()}, work
             )
-            if args.engine == "hybrid" and not _shared_backbone(msa, taxa):
+            if args.engine == "hybrid" and not _shared_backbone(
+                msa, taxa, min_taxa, min_sites
+            ):
                 fallback = "insufficient_shared_backbone"
         if fallback and args.engine == "mafft-protein":
             raise TwigError("At least two intact coding sequences are required")
@@ -197,6 +222,7 @@ def _align_experimental(args):
                 )
                 placement.outpath = work / "enriched.fa"
                 placement.seq_lr = [".*"]
+                placement._source_names = {v: k for k, v in ids.items()}
                 try:
                     _align_to_backbone(
                         placement, backbone, True, False, stage_snapshot=False
@@ -216,7 +242,7 @@ def _align_experimental(args):
                         "hybrid_additions",
                     )
         if fallback:
-            call_macse_align(args.input, aligned, -1, args.verbose)
+            call_macse_align(args.input, aligned, fallback_limit, args.verbose)
         observed = dict(_unique_fasta(aligned))
         if set(observed) != set(records) or any(
             observed[n].replace("-", "").replace("!", "").upper() != s
@@ -231,6 +257,11 @@ def _align_experimental(args):
             raise TwigError("CDS or pretrim evidence changed during alignment")
         receipt = dict(
             requested=args.engine,
+            hybrid_settings=settings,
+            backbone_taxon_check=args.engine == "hybrid" and len(clean) >= 2,
+            backbone_site_check=args.engine == "hybrid"
+            and fallback != "too_few_independent_backbone_copies",
+            fallback_refinement=fallback_limit if fallback else None,
             used="macse"
             if fallback
             else ("mafft+enrichAlignment" if unsure else "mafft-protein"),

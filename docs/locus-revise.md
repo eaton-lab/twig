@@ -147,8 +147,12 @@ different identifiers. It points to a TSV with `transcript_id`, `cds_id` and
 `protein_id`. This review currently supports nuclear genetic code 1.
 
 ```bash
-twig prepare --samples vouchers.tsv --groups families.tsv \
-  --external-reference reference.tsv --min-taxa 6 -o prepared
+twig prepare \
+  --samples vouchers.tsv \
+  --groups families.tsv \
+  --external-reference reference.tsv \
+  --min-taxa 6 \
+  -o prepared/
 twig align --prepared prepared --groups OG0000012 OG0000134 -o baseline
 twig locus-revise --reference-baseline baseline --threads 4 -o reference-review
 ```

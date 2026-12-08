@@ -1,11 +1,17 @@
 """Exercise the public help entry point and presentation across terminal widths."""
 
+import csv
+import gzip
+import re
+import shlex
 from argparse import _SubParsersAction
+from collections import Counter, defaultdict
+from pathlib import Path
 
 import pytest
 
 from twig.cli import subcommands
-from twig.cli.help import TwigHelpFormatter
+from twig.cli.help import WORKFLOW_COMMANDS, TwigHelpFormatter
 from twig.cli.main import DISPATCH, main, setup_parsers
 
 
@@ -32,6 +38,10 @@ def test_every_command_documents_its_options():
     [
         ("families", "Family clustering"),
         ("prepare", "Family membership"),
+        ("align", "Alignment profile"),
+        ("align-calibrate", "Alignment profiles"),
+        ("align-pre", "Fragment trimming"),
+        ("review", "Optional biological evidence"),
         ("review serve", "SSH connection"),
         ("format-fasta", "Sequence labels"),
     ],
@@ -53,6 +63,16 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
         assert "inventory.tsv" in help_text and "search.json" in help_text
     if command == "prepare":
         assert "--unassigned TSV" in options and "@others" in options
+    if command in {"prepare", "align", "align-calibrate", "align-pre", "review"}:
+        description = help_text.split("\n\n", 1)[1].split("\n\noptions:", 1)[0]
+        lines = description.splitlines()
+        assert lines[0] == lines[2] == lines[-1] == "-" * 67
+        assert all(
+            line.startswith("| ") and line.endswith(" |") and len(line) == 67
+            for line in [lines[1], *lines[3:-1]]
+        )
+        assert "https://eaton-lab.org/twig/" in help_text
+        assert '"schema_version"' not in help_text
 
 
 def test_top_level_command_list(monkeypatch, capsys):
@@ -60,6 +80,143 @@ def test_top_level_command_list(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exit_info:
         main("--help")
     assert exit_info.value.code == 0
-    rows = capsys.readouterr().out.split("Commands:\n", 1)[1].split("\n\n", 1)[0]
-    assert [line.split()[0] for line in rows.splitlines()] == sorted(DISPATCH)
-    assert all(len(line.split()) > 1 for line in rows.splitlines())
+    core, extra = (
+        capsys.readouterr()
+        .out.split("Core workflow:\n", 1)[1]
+        .split("Supplemental tools:\n", 1)
+    )
+    assert [line.split()[0] for line in core.splitlines() if line.strip()] == list(
+        WORKFLOW_COMMANDS
+    )
+    tools = extra.split("\n\n", 1)[0].splitlines()
+    assert [line.split()[0] for line in tools] == sorted(
+        set(DISPATCH) - set(WORKFLOW_COMMANDS)
+    )
+    assert all(len(line.split()) > 1 for line in tools)
+
+
+def test_public_worked_commands_cover_the_shipped_panel():
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    options = {}
+    for name in ("prepare", "align-calibrate"):
+        section = (docs / f"{name}.md").read_text().split("## Worked example", 1)[1]
+        command = re.search(rf"^```bash\ntwig {name} (.*?)\n```", section, re.M | re.S)
+        assert command
+        args = []
+        for line in command[1].splitlines():
+            words = shlex.split(line.removesuffix("\\"))
+            if words and words[0].startswith("-"):
+                assert sum(word.startswith("-") for word in words) == 1
+                args.extend(words)
+        parser = getattr(subcommands, "get_parser_" + name.replace("-", "_"))()
+        options[name] = parser.parse_args(args)
+    assert options["prepare"].output == options["align-calibrate"].prepared
+    copies, taxa = Counter(), defaultdict(set)
+    with gzip.open(docs / "examples/public-200/records.tsv.gz", "rt") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            copies[row["orthogroup"]] += 1
+            taxa[row["orthogroup"]].add(row["taxon"])
+    assert len(set.union(*taxa.values())) == 50
+    assert len(copies) == options["align-calibrate"].sample_size == 200
+    assert max(copies.values()) <= options["align-calibrate"].max_members
+    root = docs / "examples/public-200"
+    with (root / options["prepare"].min_taxa_map).open() as f:
+        rules = list(csv.DictReader(f, delimiter="\t"))
+    assert options["prepare"].min_taxa is None
+    assert [r["min_taxa"] for r in rules] == ["3", "3", "10"]
+    named = {t for r in rules if r["taxa"] != "@others" for t in r["taxa"].split(",")}
+    all_taxa = set.union(*taxa.values())
+    assert named <= all_taxa
+    for rule in rules:
+        members = (
+            all_taxa - named
+            if rule["taxa"] == "@others"
+            else set(rule["taxa"].split(","))
+        )
+        assert all(
+            len(present & members) >= int(rule["min_taxa"]) for present in taxa.values()
+        )
+    assert options["align-calibrate"].vary == [
+        "align-cds.engine=hybrid,macse",
+        "align-post.trimal-algorithm=automated1,gappyout",
+    ]
+
+
+def test_public_calibration_receipts_match_prepared_families():
+    import json
+
+    root = Path(__file__).resolve().parents[1] / "docs/examples/public-200"
+    with gzip.open(root / "records.tsv.gz", "rt") as f:
+        expected = {r["orthogroup"] for r in csv.DictReader(f, delimiter="\t")}
+    with (root / "outcomes.tsv").open() as f:
+        outcomes = list(csv.DictReader(f, delimiter="\t"))
+    ranking = json.loads((root / "recommendation.json").read_text())
+    matched = json.loads((root / "matched-ranking.json").read_text())
+    profiles = [r["setting"] for r in ranking["ranking"]]
+    pairs = {(r["orthogroup"], r["profile"]) for r in outcomes}
+    assert len(outcomes) == len(pairs) == len(expected) * len(profiles)
+    assert pairs == {(g, s) for g in expected for s in profiles}
+    exclusions = {
+        r["orthogroup"]
+        for r in outcomes
+        if r["stage_status"] == "failed" or int(r["changed_aligned_copies"] or 0)
+    }
+    assert sorted(exclusions) == matched["excluded_families"]
+    assert len(expected - exclusions) == matched["families"]
+    for r in outcomes:
+        if r["coverage"] == "eligible":
+            assert int(r["parasites"]) >= 3
+            assert int(r["outgroups"]) >= 3
+            assert int(r["background"]) >= 10
+
+
+def test_public_align_command_replays_documented_profile():
+    page = Path(__file__).resolve().parents[1] / "docs/align.md"
+    block = page.read_text().split("```bash\ntwig align ", 1)[1].split("  >", 1)[0]
+    words = shlex.split(block.replace("\\\n", " "))
+    args = subcommands.get_parser_align().parse_args(words)
+    assert args.prepared == Path("prepared")
+    assert args.output == Path("aligned-profile-05")
+    assert args.settings == Path("calibration-hybrid-grid/settings/profile-05.json")
+    assert args.workers == 12
+
+
+def test_public_hybrid_summary_matches_current_grid_and_usage():
+    root = Path(__file__).resolve().parents[1] / "docs/examples/public-200"
+    parser = subcommands.get_parser_align_calibrate()
+    from twig.seqlab.align_calibrate import _load_settings
+
+    profiles, _ = _load_settings(parser.parse_args(["-i", "prepared/", "-o", "cal/"]))
+    with (root / "hybrid-profiles.tsv").open() as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    with (root / "hybrid-setting-usage.tsv").open() as stream:
+        usage = {
+            (r["profile"], r["setting"]): r
+            for r in csv.DictReader(stream, delimiter="\t")
+        }
+    assert [r["profile"] for r in rows] == list(profiles)
+    for row in rows:
+        profile = profiles[row["profile"]]
+        assert profile["align-post"]["trimal-algorithm"] == row["trimal"]
+        assert profile["align-pre"]["min-homology-coverage"] == int(row["peer_taxa"])
+        assert profile["align-cds"]["backbone-min-sites"] == int(row["backbone_sites"])
+        count = int(row["families"])
+        assert count == 200
+        assert (
+            sum(
+                int(row[engine])
+                for engine in ("protein_projection", "macse_addition", "joint_fallback")
+            )
+            == count
+        )
+        for stage, options in profile.items():
+            for key, value in options.items():
+                u = usage[row["profile"], f"{stage}.{key}"]
+                assert u["value"] == str(value)
+                assert (
+                    sum(int(u[k]) for k in ("exercised", "inactive", "unassessed"))
+                    == count
+                )
+        assert int(
+            usage[row["profile"], "align-cds.fallback-max-refine-iter"]["exercised"]
+        ) == int(row["joint_fallback"])

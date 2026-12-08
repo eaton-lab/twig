@@ -16,6 +16,7 @@ from typing import Sequence
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab.protein_alignment import _HYBRID_DEFAULTS, _hybrid_settings
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
 from twig.utils.provenance import (
@@ -85,6 +86,35 @@ def _write_fasta_records(records: Sequence[tuple[str, str]], outpath: Path) -> P
     return outpath
 
 
+_MASK = str.maketrans(dict.fromkeys("RYSWKMBDHV", "N"))
+
+
+def _masked_file(records, path):
+    return _write_fasta_records(
+        [(h, s.upper().translate(_MASK)) for h, s in records], path
+    )
+
+
+def _restore_bases(name, source, aligned):
+    """Project the original calls only after matching the submitted MACSE input."""
+    source = source.upper().replace("-", "").replace("!", "")
+    expected = source.translate(_MASK)
+    observed = aligned.upper().replace("-", "").replace("!", "")
+    if expected != observed:
+        pos = next(
+            (i for i, (a, b) in enumerate(zip(expected, observed)) if a != b),
+            min(len(expected), len(observed)),
+        )
+        raise TwigError(
+            f"MACSE changed input bases for {name} at CDS position {pos+1}: expected {expected[pos:pos+1] or '<end>'}, observed {observed[pos:pos+1] or '<end>'}"
+        )
+    if expected == source:
+        return aligned
+    # Alignment gaps and MACSE frame markers consume no source nucleotide.
+    bases = iter(source)
+    return "".join(base if base in "-!" else next(bases) for base in aligned)
+
+
 def _get_tmp_aa_path(outpath: Path) -> Path:
     """Return the temporary amino-acid path MACSE writes alongside the CDS output."""
     return Path(f"{outpath}.tmp.aa.fa")
@@ -152,33 +182,46 @@ def call_macse_align(
     Raises:
         TwigError: If the MACSE subprocess exits with a non-zero return code.
     """
-    cmd = build_macse_align_cmd(
-        cds_fasta=cds_fasta,
-        outpath=outpath,
-        max_iter=max_iter,
-        seq_lr_fasta=seq_lr_fasta,
-    )
-    logger.debug(" ".join(cmd))
-    if verbose:
+    with TemporaryDirectory(prefix=".twig-joint-", dir=outpath.parent) as work:
+        tmp = Path(work)
+        source = {}
+        paths = []
+        for index, path in enumerate((cds_fasta, seq_lr_fasta)):
+            if path is None:
+                continue
+            records = _parse_fasta_records(path)
+            for header, sequence in records:
+                name = header.split()[0]
+                if name in source:
+                    raise TwigError(f"Repeated MACSE input ID: {name}")
+                source[name] = sequence.upper()
+            paths.append(_masked_file(records, tmp / f"input{index}.fa"))
+        nt = tmp / "aligned.nt.fa"
+        cmd = build_macse_align_cmd(
+            paths[0], nt, max_iter, paths[1] if len(paths) > 1 else None
+        )
+        logger.debug(" ".join(cmd))
         proc = run_command(
             cmd,
             stdout=subprocess.PIPE,
-            stderr=sys.stderr,
+            stderr=sys.stderr if verbose else subprocess.PIPE,
             text=True,
             check=False,
         )
-    else:
-        proc = run_command(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
-    if proc.returncode:
-        raise TwigError((proc.stderr or "") + (proc.stdout or ""))
+        if proc.returncode or not nt.is_file():
+            raise TwigError(
+                (proc.stderr or "") + (proc.stdout or "") or "Missing MACSE alignment"
+            )
+        output = _parse_fasta_records(nt)
+        if {h.split()[0] for h, _ in output} != source.keys():
+            raise TwigError("MACSE alignment IDs differ from the submitted CDS")
+        restored = [
+            (h, _restore_bases(h, source[h.split()[0]], seq)) for h, seq in output
+        ]
+        if restored != output:
+            _write_fasta_records(restored, nt)
+        nt.replace(outpath)
     record_stage(outpath, "alignment")
-    _get_tmp_aa_path(outpath).unlink(missing_ok=True)
     return proc.returncode
 
 
@@ -302,15 +345,15 @@ def _align_to_backbone(
             tmp / "aligned.aa.fa",
             tmp / "tested.csv",
         )
-        command = [BIN_MACSE, "-prog", "enrichAlignment", "-align", str(backbone_path)]
-        reliable_file = _write_fasta_records(
-            reliable or less_reliable, tmp / "reliable.fa"
+        masked_backbone = {n: s.translate(_MASK) for n, s in backbone.items()}
+        backend_path = _write_fasta_records(
+            list(masked_backbone.items()), tmp / "backbone.fa"
         )
+        command = [BIN_MACSE, "-prog", "enrichAlignment", "-align", str(backend_path)]
+        reliable_file = _masked_file(reliable or less_reliable, tmp / "reliable.fa")
         command.extend(["-seq", str(reliable_file)])
         if reliable and less_reliable:
-            less_reliable_file = _write_fasta_records(
-                less_reliable, tmp / "less-reliable.fa"
-            )
+            less_reliable_file = _masked_file(less_reliable, tmp / "less-reliable.fa")
             command.extend(["-seq_lr", str(less_reliable_file)])
         elif less_reliable:
             # MACSE 2.07 requires a nonempty -seq for enrichment. With all
@@ -339,9 +382,21 @@ def _align_to_backbone(
             )
         aligned = _profile_records(nt, aligned=True)
         outcomes = _profile_outcomes(tested, additions)
+        changed = False
+        source_names = getattr(args, "_source_names", {})
+        for name in additions.keys() & aligned.keys():
+            restored = _restore_bases(
+                source_names.get(name, name), additions[name], aligned[name]
+            )
+            changed |= restored != aligned[name]
+            aligned[name] = restored
         try:
             positions, marker_restorations = _verify_profile(
-                backbone, additions, aligned, outcomes, allow_insertions or project
+                masked_backbone,
+                additions,
+                aligned,
+                outcomes,
+                allow_insertions or project,
             )
         except _BackboneChanged as exc:
             # Enrichment runs in scratch space. Preserve both sides of the
@@ -357,6 +412,12 @@ def _align_to_backbone(
             for pos, (original, _) in replacements.items():
                 sequence[pos : pos + 3] = original
             aligned[name] = "".join(sequence)
+        for name in backbone:
+            if backbone[name] != masked_backbone[name]:
+                aligned[name] = _restore_bases(
+                    source_names.get(name, name), backbone[name], aligned[name]
+                )
+                changed = True
         projected_out = []
         if project:
             aligned = {
@@ -371,7 +432,7 @@ def _align_to_backbone(
             for name in projected_out:
                 aligned.pop(name)
             nt = _write_fasta_records(list(aligned.items()), tmp / "projected.nt.fa")
-        elif marker_restorations:
+        elif marker_restorations or changed:
             nt = _write_fasta_records(list(aligned.items()), tmp / "restored.nt.fa")
 
         report = tmp / receipt.name
@@ -482,8 +543,14 @@ def run_align_cds(args) -> int:
     if args.outpath.exists() and not args.force:
         if receipt.is_file() or engine != "macse":
             saved = json.loads(receipt.read_text()) if receipt.is_file() else {}
+            # Legacy receipts predate configurable routing and used fixed defaults.
+            # A receipt reporting route checks requires the matching settings too.
+            original_settings = saved.get("hybrid_settings")
+            if original_settings is None and "backbone_site_check" not in saved:
+                original_settings = _HYBRID_DEFAULTS
             if (
-                saved.get("requested") != engine
+                (engine == "hybrid" and original_settings != _hybrid_settings(args))
+                or saved.get("requested") != engine
                 or saved.get("input_sha256") != digest_file(args.input)
                 or saved.get("output_sha256") != digest_file(args.outpath)
                 or saved.get("pre_evidence_sha256")
@@ -492,7 +559,7 @@ def run_align_cds(args) -> int:
                 != _load_seq_lr_selectors(args.seq_lr or [])
             ):
                 raise TwigError(
-                    "Existing alignment has different engine, inputs or evidence; choose a new output or --force"
+                    "Existing alignment has different engine, settings, inputs or evidence; choose a new output or --force"
                 )
         record_event("workflow", "skip", reason="existing_output_unvalidated")
         logger.warning(

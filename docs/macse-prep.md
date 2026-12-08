@@ -17,9 +17,11 @@ twig align-post -i run/aligned.nt.fa -o run/filtered
 
 The last step produces `filtered.nt.fa` and `filtered.aa.fa`. For multiple
 prepared families, `twig align` runs the same stages and takes a `--workers`
-option to distribute families across cores.
+option to distribute families across cores. Its default preset uses reviewed
+homolog-blocks followed by hybrid codon alignment. Use `twig align --preset
+macse` for MACSE pretrimming and joint MACSE.
 
-By default `align-pre` uses MACSE's `trimNonHomologousFragments` to find
+With `--trim-method macse`, `align-pre` uses MACSE's `trimNonHomologousFragments` to find
 homologous translated fragments. Use `--mem-length` to set the amino-acid
 anchor length. The homology settings distinguish coverage across the whole CDS
 from coverage between internal anchors. Twig can also filter by retained CDS
@@ -29,7 +31,7 @@ parent map.
 
 ## Compare fragment trimmers
 
-MACSE is the default trimming method. The experimental `homolog-blocks` method
+A direct `twig align-pre` run defaults to `homolog-blocks` with reviewed fragment decisions. This method
 works on unaligned CDSs in the standard nuclear genetic code. Both methods use
 the same parent map to choose one isoform per locus and keep distinct loci
 separate. Give each method its own output prefix.
@@ -43,7 +45,7 @@ twig align-pre -i "$family/input.cds.fa" --isoform-parent-map "$family/isoform-p
     -o trial/pre.nt.fa
 ```
 
-The experimental method searches the three forward translations of each
+Homolog-blocks searches the three forward translations of each
 distinct CDS against the family's distinct annotated-frame proteins using
 DIAMOND. For each query it scores up to eight of the best-supported other
 taxa (more when the requested quorum exceeds eight) and keeps evidence from
@@ -126,4 +128,4 @@ The reviewed policy masks whole codons where the original mask overlaps an inter
 
 Inspect `pre.fa.fragment-review.tsv` for input coordinates and masked base counts. The JSON sidecar `pre.fa.homolog-blocks.json` also records the original mask, the applied mask, tested local windows and their evidence, and a digest of each trimmed CDS. Supply this sidecar to a subsequent experimental alignment. The cache stores DIAMOND tracebacks, including empty searches, by peptide, database identity, executable and search options. Twig recalculates taxon votes and isoform decisions for the current family. A different family database invalidates its cached queries. The reviewed policy pins query-indexed DIAMOND seeding for the external proteome and double-indexed seeding within the family, in both cached and uncached searches. The original policy uses DIAMOND’s automatic algorithm unless an explicit cache is requested. A composed alignment or calibration using the reviewed policy shares a traceback cache in its output directory.
 
-For an explicit MACSE sensitivity test, `--reuse-identical-cds --isoform-parent-map isoform-parents.tsv` trims each exact CDS once per mapped sample and parent and restores the original records before selection. The alias crosswalk and trim-score evidence are retained. Removing duplicate observations can change the evidence available to MACSE, the retained intervals, and the selected representatives. Use full-input MACSE for a baseline.
+For an explicit MACSE sensitivity test, `--trim-method macse --reuse-identical-cds --isoform-parent-map isoform-parents.tsv` trims each exact CDS once per mapped sample and parent and restores the original records before selection. The alias crosswalk and trim-score evidence are retained. Removing duplicate observations can change the evidence available to MACSE, the retained intervals, and the selected representatives. Use full-input MACSE for a baseline.

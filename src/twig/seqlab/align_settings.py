@@ -5,6 +5,7 @@ import math
 from copy import deepcopy
 from functools import lru_cache
 from itertools import product
+from shlex import quote
 
 from twig.cli.subcommands import (
     get_parser_align_cds,
@@ -12,6 +13,15 @@ from twig.cli.subcommands import (
     get_parser_align_pre,
 )
 from twig.utils import TwigError
+
+_DEFAULT_PRESET = "hybrid"
+_PRESETS = {
+    "hybrid": {
+        "align-pre": {"trim-method": "homolog-blocks", "fragment-policy": "reviewed"},
+        "align-cds": {"engine": "hybrid"},
+    },
+    "macse": {},
+}
 
 # Only scalar scientific options belong here. Paths, parent maps and coverage
 # rules are bound to the prepared family, and execution limits belong to the run.
@@ -33,7 +43,16 @@ _OPTIONS = {
             "skip-macse-trim",
         ),
     ),
-    "align-cds": (get_parser_align_cds, ("max-refine-iter", "engine")),
+    "align-cds": (
+        get_parser_align_cds,
+        (
+            "max-refine-iter",
+            "engine",
+            "backbone-min-taxa",
+            "backbone-min-sites",
+            "fallback-max-refine-iter",
+        ),
+    ),
     "align-post": (
         get_parser_align_post,
         (
@@ -59,6 +78,10 @@ def _defaults():
         defaults[stage] = {
             key: parser.get_default(key.replace("-", "_")) for key in names
         }
+    # Schema 1 profiles and the explicit MACSE preset retain their historical defaults.
+    defaults["align-pre"].update(
+        {"trim-method": "macse", "fragment-policy": "original"}
+    )
     return defaults
 
 
@@ -83,6 +106,9 @@ def _value(stage, key, raw, *, cli=False):
                 "mem-length": 1,
                 "min-homology-coverage": 1,
                 "max-refine-iter": -1,
+                "fallback-max-refine-iter": -1,
+                "backbone-min-taxa": 2,
+                "backbone-min-sites": 1,
             }.get(key, 0)
             if value < minimum:
                 raise ValueError
@@ -106,22 +132,33 @@ def _value(stage, key, raw, *, cli=False):
     return value
 
 
-def _resolve(stages):
+def _resolve(stages, *, preset="macse"):
     if not isinstance(stages, dict):
         raise TwigError("Expected a JSON object of stage settings")
     result = deepcopy(_defaults())
+    for stage, options in _PRESETS[preset].items():
+        result[stage].update(options)
     for stage, options in stages.items():
         if stage not in result or not isinstance(options, dict):
             raise TwigError(f"Invalid stage or settings object: {stage}")
         result[stage].update(
             {key: _value(stage, key, raw) for key, raw in options.items()}
         )
+    pre = result["align-pre"]
+    if pre["trim-method"] == "macse" and "fragment-policy" not in stages.get(
+        "align-pre", {}
+    ):
+        # Only homolog-blocks uses the preset's reviewed fragment policy.
+        pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     return result
 
 
-def _read_settings(path):
+def _read_settings(path, *, preset=_DEFAULT_PRESET):
     if path is None:
-        return _resolve({})
+        return _resolve({}, preset=preset)
+    profile_hint = "Pass one profile JSON from the calibration's settings/ directory."
+    if path.is_dir():
+        raise TwigError(f"{path} is a directory. {profile_hint}")
 
     def unique(pairs):
         result = {}
@@ -135,6 +172,21 @@ def _read_settings(path):
         doc = json.loads(path.read_text(), object_pairs_hook=unique)
     except (ValueError, OSError) as exc:
         raise TwigError(f"Cannot read alignment profile {path}: {exc}") from exc
+    if isinstance(doc, dict) and "preferred_profile" in doc:
+        preferred = doc["preferred_profile"]
+        if isinstance(preferred, str) and preferred:
+            profile = quote(str(path.parent / preferred))
+            raise TwigError(
+                f"{path} is a calibration recommendation. "
+                f"To use its first-ranked profile, pass --settings {profile}."
+            )
+        raise TwigError(f"{path} recommends no profile. {profile_hint}")
+    if isinstance(doc, dict) and {"reference_setting", "settings"} <= doc.keys():
+        raise TwigError(
+            f"{path} describes the calibration run. "
+            f"Read preferred_profile in {path.parent / 'recommendation.json'}. "
+            f"{profile_hint}"
+        )
     if (
         not isinstance(doc, dict)
         or set(doc) != {"schema_version", "stages"}
@@ -142,10 +194,11 @@ def _read_settings(path):
         or doc["schema_version"] != 1
     ):
         raise TwigError("Expected alignment settings with schema_version 1 and stages")
+    # Schema 1 partial profiles keep their original MACSE defaults.
     return _resolve(doc["stages"])
 
 
-def _grid(axes):
+def _grid(axes, *, preset=_DEFAULT_PRESET):
     """Expand axes in submission order so the first combination is the reference."""
     values = {}
     for axis in axes:
@@ -159,10 +212,10 @@ def _grid(axes):
         values[stage, key] = choices
     settings = {}
     for i, combination in enumerate(product(*values.values()), 1):
-        resolved = _resolve({})
+        stages = {}
         for (stage, key), value in zip(values, combination, strict=True):
-            resolved[stage][key] = value
-        settings[f"profile-{i:02}"] = resolved
+            stages.setdefault(stage, {})[key] = value
+        settings[f"profile-{i:02}"] = _resolve(stages, preset=preset)
     return settings
 
 

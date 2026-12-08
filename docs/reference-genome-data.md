@@ -27,7 +27,7 @@ Arabidopsis_thaliana	genome	inputs/arth.pep.fa.gz	inputs/arth.cds.fa.gz	inputs/a
 
 1. Run `twig diamond-pw --samples samples.tsv --check-only` to check the
    protein IDs. Twig can scope the same accession separately in two samples.
-2. Run `twig prepare --samples samples.tsv -o input-review`. Inspect
+2. Follow the [input audit example](prepare.md#audit-inputs-before-exporting-families) to create `input-review/`. Inspect
    `input-review/id-link-review.tsv` for missing or ambiguous CDS links and
    `input-review/translation-qc.tsv` for CDS–protein disagreements, terminal
    partial codons, and internal stops. Resolve ambiguous pairs against the
@@ -44,4 +44,4 @@ Arabidopsis_thaliana	genome	inputs/arth.pep.fa.gz	inputs/arth.cds.fa.gz	inputs/a
 
 Once the sample inputs are ready, run the [orthofamily workflow](protein-families.md).
 For studies that require a focal species and outgroups in every alignment, see
-the [16-genome coverage example](prepare.md#require-coverage-in-particular-taxon-sets).
+the [public-panel coverage example](prepare.md#require-coverage-in-particular-taxon-sets).

@@ -698,7 +698,12 @@ def run_align_pre(args):
     """
     set_log_level(args.log_level)  # , args.log_file)
 
-    method = getattr(args, "trim_method", "macse")
+    method = getattr(args, "trim_method", "macse") or (
+        "macse" if args.skip_macse_trim else "homolog-blocks"
+    )
+    args.trim_method = method
+    if getattr(args, "fragment_policy", None) is None:
+        args.fragment_policy = "reviewed" if method == "homolog-blocks" else "original"
     dedup = getattr(args, "reuse_identical_cds", False)
     if method != "homolog-blocks" and (
         getattr(args, "hit_cache", None)

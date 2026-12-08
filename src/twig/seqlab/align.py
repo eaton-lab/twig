@@ -19,7 +19,7 @@ from uuid import uuid4
 from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_checkpoint import _Checkpoints
 from twig.seqlab.alignment_publication import _publish
-from twig.seqlab.align_settings import _read_settings
+from twig.seqlab.align_settings import _DEFAULT_PRESET, _read_settings
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError
@@ -225,9 +225,22 @@ def run_align(args: Namespace) -> None:
     if args.workers < 1 or (args.timeout is not None and args.timeout < 1):
         raise TwigError("Worker count and timeout must be positive")
     panel, policy, post_options, selection_sha256 = _load_panel(args, all_eligible=True)
-    settings = _read_settings(getattr(args, "settings", None))
+    settings = _read_settings(
+        getattr(args, "settings", None),
+        preset=getattr(args, "preset", None) or _DEFAULT_PRESET,
+    )
     root = args.output.resolve()
-    root.mkdir(exist_ok=args.resume)
+    if (root / "calibration.json").is_file():
+        raise TwigError(
+            f"{root} is a calibration directory. Choose a new directory with -o "
+            "for the full alignment."
+        )
+    try:
+        root.mkdir(exist_ok=args.resume)
+    except FileExistsError as exc:
+        raise TwigError(
+            f"Output already exists: {root}. Choose a new directory with -o."
+        ) from exc
     with (root / ".align.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -301,6 +314,12 @@ def run_align(args: Namespace) -> None:
             dict(signature=signature, workers=args.workers, timeout=args.timeout),
         )
         (root / "gene-trees").mkdir(exist_ok=True)
+        print(
+            f"[align] {len(panel)} families, {args.workers} workers, "
+            f"engine={settings['align-cds'].get('engine', 'macse')}.",
+            file=sys.stderr,
+            flush=True,
+        )
         with TemporaryDirectory(prefix=".summaries-", dir=root) as temporary:
             failures = _run_panel(
                 panel,
@@ -397,6 +416,12 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
             if family[1] not in {"completed", "rejected"}:
                 failures.append(family[0])
     _publish(root, scratch, alignments)
+    print(
+        f"[align] {len(alignments)}/{len(panel)} families eligible for tree inference; "
+        f"{len(failures)} failed or timed out. See families.tsv.",
+        file=sys.stderr,
+        flush=True,
+    )
     return failures
 
 

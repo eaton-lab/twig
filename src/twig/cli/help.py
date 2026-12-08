@@ -9,6 +9,20 @@ from argparse import (
 )
 from pathlib import Path
 from shutil import get_terminal_size
+from textwrap import fill
+
+
+def _command_outline(title: str, *paragraphs: str) -> str:
+    """Wrap a short command description in Twig's 67-column outline."""
+    width = 63
+    border = "-" * (width + 4)
+    body = "\n\n".join(
+        fill(paragraph, width=width, break_on_hyphens=False) for paragraph in paragraphs
+    )
+    lines = [border, f"| {title:<{width}} |", border]
+    lines.extend(f"| {line:<{width}} |" for line in body.splitlines())
+    lines.append(border)
+    return "\n".join(lines)
 
 
 class TwigHelpFormatter(RawDescriptionHelpFormatter):
@@ -54,6 +68,53 @@ class TwigHelpFormatter(RawDescriptionHelpFormatter):
             action, self._get_default_metavar_for_optional(action)
         )
         return f"{flags} {value}"
+
+
+# Display order follows the handoffs between commands.
+WORKFLOW_COMMANDS = (
+    "diamond-pw",
+    "families",
+    "prepare",
+    "align-calibrate",
+    "align",
+    "review",
+    "locus-revise",
+    "tree-infer",
+    "tree-root",
+)
+
+
+class WorkflowHelpFormatter(TwigHelpFormatter):
+    """Group the top-level command index while retaining argparse dispatch."""
+
+    def add_argument(self, action: Action) -> None:
+        """List main workflow commands in order and other tools alphabetically.
+
+        Parameters
+        ----------
+        action : argparse.Action
+            Argument or command registry supplied by argparse.
+
+        Returns
+        -------
+        None
+            Updates the help display.
+
+        Raises
+        ------
+        KeyError
+            If a designated workflow command is missing from the registry.
+        """
+        if not isinstance(action, _SubParsersAction) or action.help is SUPPRESS:
+            return super().add_argument(action)
+        commands = {item.dest: item for item in action._get_subactions()}
+        for heading, names in (
+            ("Core workflow", WORKFLOW_COMMANDS),
+            ("Supplemental tools", sorted(commands.keys() - set(WORKFLOW_COMMANDS))),
+        ):
+            self.start_section(heading)
+            self.add_arguments(commands[name] for name in names)
+            self.end_section()
 
 
 def command_parser(parent, name: str, summary: str, **kwargs) -> ArgumentParser:

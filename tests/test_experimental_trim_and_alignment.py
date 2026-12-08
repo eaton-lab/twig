@@ -167,7 +167,7 @@ def test_defaults_and_controlled_no_loss_fallback(tmp_path, monkeypatch):
     defs = get_parser_align_pre().parse_args(
         ["-i", str(src), "-o", str(tmp_path / "pre")]
     )
-    assert defs.fragment_policy == "original" and not defs.reuse_identical_cds
+    assert defs.fragment_policy is None and not defs.reuse_identical_cds
     args.engine = "hybrid"
     monkeypatch.setattr(
         align_cds,
@@ -221,6 +221,9 @@ def test_hybrid_keeps_original_names_provenance_and_verifies_reuse(
         for s in event_file.read_text().splitlines()
     )
     assert align_cds.run_align_cds(args) == 0
+    args.backbone_min_sites += 1
+    with pytest.raises(TwigError, match="Existing alignment"):
+        align_cds.run_align_cds(args)
     args.engine = "macse"
     with pytest.raises(TwigError, match="different engine"):
         align_cds.run_align_cds(args)
@@ -276,7 +279,10 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
     )
     calls = []
 
-    def joint(original, dest, *args):
+    args.fallback_max_refine_iter = 7
+
+    def joint(original, dest, max_iter, verbose):
+        assert max_iter == 7
         calls.append(original)
         assert original == source
         dest.write_text(
@@ -296,6 +302,8 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
     _align_experimental(args)
     receipt = json.loads(Path(str(output) + ".engine.json").read_text())
     assert calls == [source]
+    assert receipt["fallback_refinement"] == 7
+    assert receipt["backbone_site_check"] and receipt["backbone_taxon_check"]
     assert (receipt["used"], receipt["fallback"]) == (
         "macse",
         "enrichment_changed_backbone",
@@ -308,3 +316,13 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
     with pytest.raises(TwigError, match="mismatched copy IDs"):
         _align_experimental(args)
     assert calls == [source]
+
+
+def test_hybrid_backbone_counts_taxa_per_position_and_positions_per_row():
+    from twig.seqlab.protein_alignment import _shared_backbone
+
+    msa = {"a": "M-FF", "a2": "M-FF", "b": "M-FF", "c": "-QFF"}
+    taxa = {"a": "A", "a2": "A", "b": "B", "c": "C"}
+    assert _shared_backbone(msa, taxa, 3, 2)
+    assert not _shared_backbone(msa, taxa, 3, 3)
+    assert not _shared_backbone(msa, taxa, 4, 1)

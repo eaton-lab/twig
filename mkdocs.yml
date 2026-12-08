@@ -1,5 +1,5 @@
 site_name: twig
-site_url: https://eaton-lab/twig
+site_url: https://eaton-lab.org/twig/
 theme:
   name: material
   features:
@@ -17,6 +17,7 @@ markdown_extensions:
 
 nav:
   - index.md
+  - releases.md
   - installation.md
   - Orthofamily inference and analysis:
     - protein-families.md
@@ -27,8 +28,11 @@ nav:
     - diamond-pw.md
     - families.md
     - prepare.md
+    - align-calibrate.md
+    - align.md
     - align-review.md
     - tree-infer.md
+  - hgt-evidence.md
   - locus-validation.md
   - locus-summary.md
   - locus-read-evidence.md

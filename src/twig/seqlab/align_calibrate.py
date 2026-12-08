@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 from argparse import Namespace
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import redirect_stderr, redirect_stdout
 from functools import partial
 from multiprocessing import get_context
+from pathlib import Path
 
-from twig.cli.subcommands import (
-    get_parser_align_pre,
-)
+from twig.cli.subcommands import get_parser_align_pre
 from twig.seqlab.align_post import parse_fasta_to_dict
-from twig.seqlab.align_settings import _grid, _read_settings, _resolve
+from twig.seqlab.align_settings import _DEFAULT_PRESET, _grid, _read_settings, _resolve
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
-from twig.utils import TwigError
+from twig.utils import TwigError, set_log_level
 
 _DNA = set("ACGT")
 _INT_SETTINGS = {
@@ -31,8 +32,22 @@ _FRACTION_SETTINGS = {"min_homology_full", "min_homology_internal"}
 
 def _load_settings(args):
     """Resolve all three stages for a directional grid or legacy pretrim panel."""
+    preset = getattr(args, "preset", None)
+    if args.mem_lengths or args.pretrim_grid:
+        if preset == "hybrid":
+            raise TwigError("MACSE pretrim options require --preset macse")
+        preset = "macse"
+    preset = preset or _DEFAULT_PRESET
+    metadata = {"preset": preset}
     if getattr(args, "vary", None):
-        return _grid(args.vary), {"vary": args.vary}
+        return _grid(args.vary, preset=preset), {**metadata, "vary": args.vary}
+    if preset == "hybrid":
+        axes = [
+            "align-pre.min-homology-coverage=3,2",
+            "align-cds.backbone-min-sites=25,40",
+            "align-post.trimal-algorithm=automated1,gappyout,strict",
+        ]
+        return _grid(axes, preset=preset), {**metadata, "vary": axes}
     if not args.pretrim_grid:
         mem_lengths = args.mem_lengths or [
             get_parser_align_pre().get_default("mem_length"),
@@ -43,7 +58,7 @@ def _load_settings(args):
         return {
             f"mem-{mem}": _resolve({"align-pre": {"mem-length": mem}})
             for mem in mem_lengths
-        }, {}
+        }, metadata
 
     path = args.pretrim_grid.resolve()
     pin = _sha256(path)
@@ -87,7 +102,11 @@ def _load_settings(args):
             )
     if not settings or _sha256(path) != pin:
         raise TwigError(f"Pretrim grid is empty or changed: {path}")
-    return settings, {"pretrim_grid": str(path), "pretrim_grid_sha256": pin}
+    return settings, {
+        **metadata,
+        "pretrim_grid": str(path),
+        "pretrim_grid_sha256": pin,
+    }
 
 
 def _trial(out, og, cds, parents, setting, settings, post_options, cache):
@@ -96,17 +115,26 @@ def _trial(out, og, cds, parents, setting, settings, post_options, cache):
     pre = destination / "pre.nt.fa"
     aligned = destination / "aligned.nt.fa"
     post = destination / "filtered"
-    stages = _align_steps(
-        cds,
-        parents,
-        pre,
-        aligned,
-        post,
-        {},
-        post_options,
-        settings=settings,
-        cache=cache,
-    )
+    # Each underlying CLI binds its logger to stderr. Keep its diagnostics
+    # beside the family evidence so parallel workers do not interleave output.
+    try:
+        with (destination / "stages.log").open("x") as log, redirect_stderr(
+            log
+        ), redirect_stdout(log):
+            stages = _align_steps(
+                cds,
+                parents,
+                pre,
+                aligned,
+                post,
+                {},
+                post_options,
+                settings=settings,
+                cache=cache,
+            )
+    finally:
+        # The last stage leaves Loguru bound to its stream, including in serial runs.
+        set_log_level("INFO")
     result = {
         "orthogroup": og,
         "setting": setting,
@@ -144,7 +172,7 @@ def _codon_support(retained, input_taxa):
     return shared, occupancy
 
 
-def _recommend(rows, profiles, weight):
+def _recommend(rows, profiles, weight, *, preset="macse"):
     """Rank complete profiles by eligible families, then equal-family utility."""
     by_profile = {name: [] for name in profiles}
     for row in rows:
@@ -161,9 +189,10 @@ def _recommend(rows, profiles, weight):
             group = row["orthogroup"]
             maxima[group] = max(maxima.get(group, 0), row["shared_codons"])
     ranking = []
-    defaults = _resolve({})
+    defaults = _resolve({}, preset=preset)
     for name, subset in by_profile.items():
         eligible = [row for row in subset if row["coverage"] == "eligible"]
+        times = [r.get("estimated_serial_seconds") for r in subset]
         utility = None
         if name in assessable:
             utility = sum(
@@ -174,9 +203,15 @@ def _recommend(rows, profiles, weight):
         ranking.append(
             dict(
                 setting=name,
+                engine=profiles[name].get("align-cds", {}).get("engine", "macse"),
                 evaluable=name in assessable,
                 eligible=len(eligible),
                 mean_utility=round(utility, 8) if utility is not None else None,
+                estimated_serial_seconds=(
+                    round(sum(map(float, times)), 2)
+                    if times and all(t not in (None, "") for t in times)
+                    else None
+                ),
                 default=profiles[name] == defaults,
             )
         )
@@ -193,15 +228,38 @@ def _recommend(rows, profiles, weight):
         and (r["eligible"], r["mean_utility"])
         == (first["eligible"], first["mean_utility"])
     ]
+    # Use the same cross-engine normalization and tie order as the study-wide
+    # ranking. Scoring each engine in isolation changes the shared-codon denominator.
+    by_engine = {}
+    for row in ranking:
+        engine = row["engine"]
+        best = by_engine.setdefault(
+            engine, {"preferred_profile": None, "tied_best": []}
+        )
+        if not row["evaluable"] or not row["eligible"]:
+            continue
+        if best["preferred_profile"] is None:
+            best.update(
+                preferred_profile=f"settings/{row['setting']}.json",
+                eligible=row["eligible"],
+                mean_utility=row["mean_utility"],
+                estimated_serial_seconds=row["estimated_serial_seconds"],
+            )
+        if (row["eligible"], row["mean_utility"]) == (
+            best["eligible"],
+            best["mean_utility"],
+        ):
+            best["tied_best"].append(row["setting"])
     return {
         "preferred_profile": f"settings/{ties[0]}.json" if ties else None,
+        "by_engine": by_engine,
         "tied_best": ties,
         "shared_codon_weight": weight,
         "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. "
         "An ineligible family scores zero. For an eligible family, weight the fraction of its "
         "best shared-codon count across tested eligible profiles, and give the remaining weight "
         "to callable taxon-codon occupancy over all input taxa. A shared codon is callable in "
-        "at least half of input taxa (rounded up, minimum two). Prefer defaults on a score tie, "
+        "at least half of input taxa (rounded up, minimum two). Prefer preset defaults on a score tie, "
         "then grid order. This measures alignment coverage, not independent homology support.",
         "ranking": ranking,
     }
@@ -211,7 +269,11 @@ def _rerank(root, weight):
     """Verify the saved panel and return its ranking at a new weight."""
     try:
         config = json.loads((root / "calibration.json").read_text())
-        profiles = config["settings"]
+        # Earlier schema-1 calibrations omit hybrid routing controls whose
+        # historical values are still the defaults when replayed.
+        profiles = {
+            name: _resolve(profile) for name, profile in config["settings"].items()
+        }
         if not profiles or not config["groups"]:
             raise TwigError("Empty calibration panel")
         for name, profile in profiles.items():
@@ -242,12 +304,90 @@ def _rerank(root, weight):
             r["taxon_codon_occupancy"] = float(r["taxon_codon_occupancy"])
             if r["shared_codons"] < 0 or not 0 <= r["taxon_codon_occupancy"] <= 1:
                 raise ValueError("invalid codon metrics")
+        ranking = _recommend(
+            rows, profiles, weight, preset=config.get("preset", "macse")
+        )
     except (KeyError, TypeError, OSError, ValueError) as exc:
         raise TwigError(f"Cannot rank saved calibration {root}: {exc}") from exc
-    return dict(_recommend(rows, profiles, weight), comparison_sha256=digest)
+    return dict(ranking, comparison_sha256=digest)
 
 
-def _summary(out, results, reference, policy, profiles, weight):
+def _setting_use(stage, key, profile, stages, engine):
+    """Report confirmed applicability, distinguishing incomplete evidence from inactivity."""
+    receipt = stages.get(stage)
+    if receipt is None:
+        return "inactive"
+    if receipt["status"] != "completed":
+        return "unassessed"
+    options = profile[stage]
+    active = True
+    if stage == "align-cds":
+        mode = options["engine"]
+        if key in {
+            "backbone-min-taxa",
+            "backbone-min-sites",
+            "fallback-max-refine-iter",
+        }:
+            if mode != "hybrid":
+                return "inactive"
+            if engine is None:
+                return "unassessed"
+            if key == "fallback-max-refine-iter":
+                active = engine["fallback"] is not None
+            else:
+                flag = (
+                    "backbone_taxon_check"
+                    if key == "backbone-min-taxa"
+                    else "backbone_site_check"
+                )
+                if flag not in engine:
+                    return "unassessed"
+                active = engine[flag]
+        elif key == "max-refine-iter":
+            active = mode == "macse"
+    elif stage == "align-post" and key.startswith("trimal-"):
+        active = not options["skip-trimal"]
+    elif stage == "align-pre":
+        if key == "fragment-policy":
+            active = options["trim-method"] == "homolog-blocks"
+        elif key in {"reuse-identical-cds", "skip-macse-trim"}:
+            active = options["trim-method"] == "macse"
+        elif key.startswith(("min-homology", "min-trim-length")) or key == "mem-length":
+            active = not options["skip-macse-trim"]
+    return "exercised" if active else "inactive"
+
+
+def _write_usage(out, results, profiles):
+    """Count families per profile using the original engine receipt for reused alignments."""
+    counts = Counter()
+    for trial in results:
+        name = trial["setting"]
+        profile = profiles[name]
+        aligned = out / trial["orthogroup"] / name / "aligned.nt.fa"
+        engine_path = Path(str(aligned.resolve()) + ".engine.json")
+        engine = json.loads(engine_path.read_text()) if engine_path.is_file() else None
+        for stage, options in profile.items():
+            for key in options:
+                state = _setting_use(stage, key, profile, trial["stages"], engine)
+                counts[name, stage, key, state] += 1
+    with (out / "setting-usage.tsv").open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        states = ("exercised", "inactive", "unassessed")
+        writer.writerow(("profile", "setting", "value", *states))
+        for name, profile in profiles.items():
+            for stage, options in profile.items():
+                for key, value in options.items():
+                    writer.writerow(
+                        (
+                            name,
+                            f"{stage}.{key}",
+                            value,
+                            *(counts[name, stage, key, s] for s in states),
+                        )
+                    )
+
+
+def _summary(out, results, reference, policy, profiles, weight, preset):
     """Compare alignment occupancy and informative sites alongside every copy."""
     baseline = {}
     comparisons = []
@@ -379,6 +519,13 @@ def _summary(out, results, reference, policy, profiles, weight):
                     executed_seconds=round(
                         sum(stage.get("seconds", 0) for stage in stages.values()), 2
                     ),
+                    estimated_serial_seconds=round(
+                        sum(
+                            stage.get("source_seconds", stage.get("seconds")) or 0
+                            for stage in stages.values()
+                        ),
+                        2,
+                    ),
                     reused_stages=",".join(
                         name for name, stage in stages.items() if "reused_from" in stage
                     ),
@@ -394,7 +541,7 @@ def _summary(out, results, reference, policy, profiles, weight):
         )
         writer.writeheader()
         writer.writerows(comparisons)
-    recommendation = _recommend(comparisons, profiles, weight)
+    recommendation = _recommend(comparisons, profiles, weight, preset=preset)
     recommendation["comparison_sha256"] = _sha256(out / "comparison.tsv")
     (out / "recommendation.json").write_text(
         json.dumps(recommendation, indent=2) + "\n"
@@ -441,6 +588,7 @@ def run_align_calibrate(args: Namespace) -> None:
             or args.mem_lengths
             or args.pretrim_grid
             or args.vary
+            or getattr(args, "preset", None)
         ):
             raise TwigError(
                 "Use --rank-only with an existing calibration and optional --shared-codon-weight"
@@ -457,6 +605,13 @@ def run_align_calibrate(args: Namespace) -> None:
     except (KeyError, OSError, ValueError) as error:
         raise TwigError(str(error)) from error
 
+    if args.sample_size and len(panel) < args.sample_size:
+        print(
+            f"[align-calibrate] Requested {args.sample_size} families; "
+            f"{len(panel)} meet the size and coverage limits.",
+            file=sys.stderr,
+            flush=True,
+        )
     (out / "calibration.json").write_text(
         json.dumps(
             {
@@ -490,28 +645,77 @@ def run_align_calibrate(args: Namespace) -> None:
         for og in sorted(panel, key=lambda g: panel[g][0].stat().st_size, reverse=True)
         for profiles in prefixes.values()
     ]
+    total = len(panel) * len(settings)
+    print(
+        f"[align-calibrate] {len(panel)} families × {len(settings)} profiles "
+        f"({', '.join(settings)}) = {total} trials with {args.workers} workers.",
+        file=sys.stderr,
+        flush=True,
+    )
+    # Count finished trials in arrival order. Sort by panel and profile again
+    # before scoring so process scheduling cannot affect ties or output order.
+    indexed = {}
+    quarter = 0
+
+    def collect(batch):
+        nonlocal quarter
+        for result in batch:
+            indexed[result["orthogroup"], result["setting"]] = result
+        current = len(indexed) * 4 // total
+        if current > quarter:
+            print(
+                f"[align-calibrate] Finished {len(indexed)}/{total} trials.",
+                file=sys.stderr,
+                flush=True,
+            )
+            quarter = current
+
     trial = partial(_prefix_trials, out=out, post_options=post)
     if args.workers == 1:
-        batches = list(map(trial, tasks))
+        for task in tasks:
+            collect(trial(task))
     else:
         with ProcessPoolExecutor(
             max_workers=args.workers, mp_context=get_context("spawn")
         ) as pool:
-            batches = list(pool.map(trial, tasks))
-    indexed = {(r["orthogroup"], r["setting"]): r for batch in batches for r in batch}
+            futures = [pool.submit(trial, task) for task in tasks]
+            for future in as_completed(futures):
+                collect(future.result())
     results = [indexed[og, name] for og in panel for name in settings]
+    _write_usage(out, results, settings)
+    print(
+        f"[align-calibrate] Family counts per setting: {out / 'setting-usage.tsv'}",
+        file=sys.stderr,
+    )
     recommendation = _summary(
-        out, results, next(iter(settings)), policy, settings, weight
+        out,
+        results,
+        next(iter(settings)),
+        policy,
+        settings,
+        weight,
+        grid_source["preset"],
     )
     print(f"Wrote {len(results)} trials for {len(panel)} groups to {out}")
-    if choice := recommendation["preferred_profile"]:
-        print(
-            f"Coverage-ranked profile: {out / choice} (see recommendation.json for ties and criteria)"
-        )
     if any(
         list(r["stages"].values())[-1]["status"] not in {"completed", "rejected"}
         for r in results
     ):
         raise TwigError(
             f"Calibration contains incomplete trials. See {out / 'comparison.tsv'}"
+        )
+    if choice := recommendation["preferred_profile"]:
+        print(
+            f"Coverage-ranked profile: {out / choice}\n"
+            "Pass that profile file to twig align --settings and use a new -o directory. "
+            "See recommendation.json for the ranking and any ties."
+        )
+        for engine, best in recommendation["by_engine"].items():
+            if profile := best["preferred_profile"]:
+                print(
+                    f"Best tested for {engine}: {profile} ({best['eligible']}/{len(panel)} families eligible)"
+                )
+    else:
+        print(
+            "No profile retained an eligible family. See comparison.tsv for coverage and stage outcomes."
         )

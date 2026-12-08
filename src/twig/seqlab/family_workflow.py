@@ -136,6 +136,8 @@ def _align_steps(
             )
         if settings["align-pre"].get("fragment-policy") == "reviewed":
             pre_options.extend(["--hit-cache", pre.parents[2] / ".twig-hit-cache"])
+    if revision and "trim-method" not in settings.get("align-pre", {}):
+        pre_options.extend(["--trim-method", "macse"])
     if revision:
         pre_options.append("--keep")
         post_options = [*post_options, "--keep"]
@@ -184,7 +186,12 @@ def _align_steps(
             source, receipt = cache[prefix_key]
             if source.is_file():
                 expected.symlink_to(os.path.relpath(source, expected.parent))
-            stages[name] = dict(receipt, reused_from=str(source), seconds=0.0)
+            stages[name] = dict(
+                receipt,
+                reused_from=str(source),
+                source_seconds=receipt.get("seconds"),
+                seconds=0.0,
+            )
             if receipt["status"] != "completed":
                 break
             continue

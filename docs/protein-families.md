@@ -6,9 +6,8 @@ codon alignment, review, and gene-tree rooting. Start with a
 manifest. The examples below use one project directory and keep each stage's
 outputs alongside its inputs.
 
-You need DIAMOND and MCL for family inference, MACSE and trimAl for alignment,
-and IQ-TREE for gene-tree inference. Add MAFFT for the alternative alignment
-engines or the shared-core warning. [Install Twig](installation.md)
+You need DIAMOND and MCL for family inference, DIAMOND, MAFFT, MACSE and trimAl
+for default alignment, and IQ-TREE for gene-tree inference. [Install Twig](installation.md)
 
 ## Search proteins, infer families, and export CDS
 
@@ -21,8 +20,12 @@ starting the search.
 twig diamond-pw --samples samples.tsv --check-only
 twig diamond-pw --samples samples.tsv -o search --jobs 4 --threads 8
 twig families --search search -o families --scoring pair-fit --inflation 1.2 --threads 12
-twig prepare --samples samples.tsv --groups families/memberships.tsv \
-  --min-taxa 6 --workers 4 -o prepared
+twig prepare \
+  --samples samples.tsv \
+  --groups families/memberships.tsv \
+  --min-taxa 6 \
+  --workers 4 \
+  -o prepared/
 ```
 
 1. [`twig diamond-pw`](diamond-pw.md) writes the completed `search/`
@@ -40,13 +43,52 @@ use a [coverage map](prepare.md#require-coverage-in-particular-taxon-sets).
 
 ## Calibrate and align
 
-Optionally try alternative pretrim settings on a reproducible subset of
-eligible families. The pilot compared six- and five-amino-acid anchors
-through pretrim, MACSE codon alignment, and post-filtering.
+For a complete run on 50 public plant genomes, see the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes), the [200-family hybrid calibration](align-calibrate.md#default-hybrid-grid-on-200-families), and the [alignment run using the selected profile](align.md).
+
+By default, `twig align` uses reviewed homolog-blocks for pretrimming, hybrid
+codon alignment, and trimAl for post-filtering. Hybrid aligns clean CDSs by
+translating them, aligning the proteins with MAFFT, and projecting the original
+codons back into that alignment. MACSE places uncertain copies or aligns the
+whole family when a suitable backbone or valid placement is unavailable.
+
+The default calibration tests 12 hybrid profiles varying trimming quorum, shared backbone length and post-filtering. To compare the two alignment engines instead, select them explicitly. Both profiles below use the same homolog-blocks pretrim.
 
 ```bash
-twig align-calibrate --prepared prepared --sample-size 24 --seed 2026 \
-  --mem-lengths 6 5 --workers 4 -o calibration-24-verified
+twig align-calibrate \
+  --prepared prepared/ \
+  --sample-size 24 \
+  --seed 2026 \
+  --workers 4 \
+  --vary align-cds.engine=hybrid,macse \
+  -o engine-calibration/
+```
+
+Open `engine-calibration/recommendation.json` and read `preferred_profile`, a path relative to that directory. In `setting-usage.tsv`, check how many families exercised each setting. For example, if the recommendation names `settings/profile-01.json`, replay it with
+
+```bash
+twig align \
+  --prepared prepared/ \
+  --settings engine-calibration/settings/profile-01.json \
+  --workers 4 \
+  -o alignments/
+```
+
+If `preferred_profile` is null, inspect `comparison.tsv` and the trial
+logs before choosing a profile. The files passed to `--settings` live
+under `settings/`. `calibration.json` records the run configuration,
+and `recommendation.json` records the ranking.
+
+The earlier pilot on brain compared six- and five-amino-acid MACSE anchors
+with joint MACSE codon alignment:
+
+```bash
+twig align-calibrate \
+  --prepared prepared/ \
+  --sample-size 24 \
+  --seed 2026 \
+  --mem-lengths 6 5 \
+  --workers 4 \
+  -o calibration-24-verified/
 ```
 
 The pilot completed all 48 trials. All 24 sampled families retained every
@@ -59,10 +101,53 @@ To compare settings across stages, repeat `--vary STAGE.OPTION=VALUE1,VALUE2`
 for each parameter to test. Twig writes reusable JSON profiles under
 `settings/` and records its coverage-based ranking in `recommendation.json`.
 Read the comparisons before choosing a profile. Pass the chosen file to
-`twig align --settings` to apply it. Without a profile, `twig align` uses the
-standard settings, including a six-amino-acid pretrim anchor and joint MACSE.
+`twig align --settings` to apply it. Use `twig align --preset macse` to run
+MACSE pretrim and joint MACSE together. Omitted keys in hand-written schema 1
+JSON profiles still use the original MACSE defaults. Calibrated profiles save
+the complete settings.
 [Fragment trimming](macse-prep.md#compare-fragment-trimmers) ·
 [Codon alignment engines](macse-align.md#comparing-an-intact-protein-alignment-with-joint-macse)
+
+### Alignment profiles
+
+Use `--preset hybrid` for reviewed homolog-blocks, hybrid codon alignment,
+and trimAl. Use `--preset macse` for MACSE pretrim with a six-amino-acid
+anchor and joint MACSE. Both presets use the prepared isoform parents and
+recheck taxon coverage after post-filtering.
+
+For finer control, pass one JSON file with `twig align --settings FILE`.
+Use the long flag names without `--` under the relevant stage. For example,
+save this as `profile.json` to compare joint MACSE with a hybrid run while
+keeping reviewed homolog-blocks pretrim.
+
+```json
+{
+  "schema_version": 1,
+  "stages": {
+    "align-pre": {
+      "trim-method": "homolog-blocks",
+      "fragment-policy": "reviewed"
+    },
+    "align-cds": {
+      "engine": "macse"
+    }
+  }
+}
+```
+
+Schema 1 fills omitted keys from the original MACSE preset. Calibration saves
+all effective settings in each JSON file, so replaying a saved profile also
+replays its settings for unchanged stages.
+
+| Stage | Profile options |
+| --- | --- |
+| `align-pre` | `trim-method`, `fragment-policy`, `reuse-identical-cds`, `skip-macse-trim`, `mem-length`, `min-homology-full`, `min-homology-internal`, `min-homology-coverage`, `min-trim-length-homology-internal`, `min-trim-length-homology-external`, `min-retained-seqs`, `min-retained-nt-length` |
+| `align-cds` | `engine`, `backbone-min-taxa`, `backbone-min-sites`, `fallback-max-refine-iter`, `max-refine-iter` |
+| `align-post` | `edge-min-coverage`, `edge-window-size`, `trimal-algorithm`, `trimal-res-overlap`, `trimal-seq-overlap`, `skip-trimal`, `min-pair-overlap`, `min-retained-seqs`, `min-retained-nt-length` |
+
+The same option names work in a calibration grid as `STAGE.OPTION=VALUE`.
+Use `true` or `false` for switches. Vary `mem-length` with MACSE
+pretrimming and `max-refine-iter` with the joint MACSE engine.
 
 To compare settings from several stages together, repeat `--vary`. The first
 value on each axis defines the comparison profile. This example tests eight
@@ -70,11 +155,16 @@ combinations on the same families. A family reuses its pretrim and raw codon
 alignment whenever the corresponding upstream settings match.
 
 ```bash
-twig align-calibrate --prepared prepared --sample-size 24 --seed 2026 \
+twig align-calibrate \
+  --prepared prepared/ \
+  --sample-size 24 \
+  --seed 2026 \
+  --preset macse \
   --vary align-pre.mem-length=6,5 \
   --vary align-cds.max-refine-iter=-1,10 \
   --vary align-post.trimal-algorithm=automated1,gappyout \
-  --workers 4 -o calibration
+  --workers 4 \
+  -o calibration/
 ```
 
 Read `comparison.tsv` for outcomes, copy changes relative to the first profile,
@@ -100,7 +190,8 @@ eligible family's score averages two quantities by default.
 An ineligible family contributes zero. `--shared-codon-weight` controls the
 first quantity's weight on a scale of 0 to 1 (default 0.5). A value of 0 gives
 all secondary weight to occupancy. A value of 1 gives it all to shared codons.
-Tied settings are listed together, with the current default first when present.
+Tied settings are listed together, with the selected preset's defaults first
+when present.
 The ranking describes the selected panel. Inspect changed representatives and
 independent homolog evidence before adopting a profile for a larger dataset.
 Higher occupancy can result from trimming genuine extensions, and extra callable
@@ -110,30 +201,34 @@ To change the weighting after the run, read the saved table again. The command
 prints a new ranking and leaves the original recommendation in place.
 
 ```bash
-twig align-calibrate --rank-only calibration --shared-codon-weight 0.75
+twig align-calibrate \
+  --rank-only calibration/ \
+  --shared-codon-weight 0.75
 ```
 
-Choose a profile explicitly. For example, to use the first tested combination
-throughout the prepared dataset, run
+To tune the hybrid workflow, vary options while keeping its engine fixed.
+For example, compare two trimAl algorithms using the default hybrid preset.
 
 ```bash
-twig align --prepared prepared --settings calibration/settings/profile-01.json \
-  --workers 4 -o alignments
+twig align-calibrate \
+  --prepared prepared/ \
+  -o hybrid-trim-calibration/ \
+  --preset hybrid \
+  --vary align-post.trimal-algorithm=automated1,gappyout
 ```
 
-Omit `--settings` to use the stage defaults. `--resume` checks the effective
-settings, the prepared inputs and the software fingerprint. Use a separate
-output directory to compare a different profile.
+Omit `--settings` and `--preset` to use the hybrid preset. `--resume` checks the
+effective settings, the prepared inputs and the software fingerprint. Use a
+separate output directory to compare a different profile.
 
-Twig pretrims the CDS, chooses eligible isoform representatives within each
-sample and family, aligns with MACSE, and trims and filters the result. It
-rechecks taxon coverage after filtering. Inspect `alignments/families.tsv`
+Twig selects eligible isoform representatives within each sample and family
+and rechecks taxon coverage after filtering. Inspect `alignments/families.tsv`
 for family outcomes and `alignments/copies.tsv` for retained and excluded
 copies.
 
 Use `--shared-core-warning` to flag families whose copies cover different
 regions in a quick protein alignment. The flag is advisory. To compare
-joint MACSE with the opt-in hybrid engine, run the same families in separate
+hybrid with joint MACSE, run the same families in separate
 directories and inspect copy membership and supported tree splits. Both
 engines retained the same copies in the 14 natural families of the December
 alignment-engine pilot, and nine of the paired trees differed in topology.

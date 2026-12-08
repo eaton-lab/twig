@@ -17,7 +17,8 @@ gene trees as inputs.
 - [Follow the workflow](protein-families.md) from protein searches through
   reviewed alignments and rooted gene trees.
 - See the command guides for [`twig diamond-pw`](diamond-pw.md),
-  [`twig families`](families.md), and [`twig prepare`](prepare.md).
+  [`twig families`](families.md), [`twig prepare`](prepare.md), and
+  [`twig align-calibrate`](align-calibrate.md).
 
 ## Subcommands
 Use the `-h` flag to view the subcommands available in `twig`.
@@ -26,33 +27,7 @@ Use the `-h` flag to view the subcommands available in `twig`.
 twig -h
 ```
 
-```literal
------------------------------------------------------
-|  twig: tree-based workflows for integrative genomics |
------------------------------------------------------
-
-options:
-  -h, --help         show this help message and exit
-  -v, --version      show program's version number and exit
-
-subcommands:
-  --------------     -----------------------------------------------------
-    csubst           run csubst in wrapper
-    diamond-bl       search blastp hits of one protein fasta to another
-    diamond-pw       write .tsv blast hits for all pairs of fasta sequence files
-    format-fasta     format fasta to sort/filter/subset/relabel/modify sequences
-    format-gff       format gff to filter and relabel genes and scaffolds
-    genome-table     write table with chrom/scaff [names lengths ngenes]
-    filter-concat    filter loci and genes, concatenate down or right, convert .fa/.phy/.nex
-    macse-prep       prepare CDS for macse alignment (trim,filter,iso-collapse)
-    macse-align      run macse alignment (CDS/AA)
-    macse-refine     trim/filter/convert alignments
-    partition-cds    write a partition file for phylogenetic inference
-    tree-filter      filter and relabel a set of trees for downstream analyses
-    tree-root        Score all root edges against an independently rooted species tree
-    tree-rooter      Re-root gene trees by outgroup, species tree, and/or MAD
-    tree-skeleton    Force gene tree to match species tree topology
-```
+The **Core workflow** section follows the handoffs from protein search and family assignment through alignment, review, and gene-tree inference and rooting. **Supplemental tools** lists individual stages, data-formatting utilities, and specialized analyses. For example, `prepare` resolves isoform parents during the normal workflow, and `isoform-map` exposes the mapping operation on its own. For rooting, `tree-root` evaluates reconciliation with a rooted species tree. `tree-rooter` handles explicit outgroups and minimal ancestor deviation.
 
 ## Calling subcommands
 

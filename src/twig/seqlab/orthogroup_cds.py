@@ -93,7 +93,15 @@ def _membership(table, assignments, groups, unassigned=False, aliases=None):
                 members += len(ids)
                 for protein in ids:
                     if aliases is not None:
-                        protein = aliases[taxon].get(protein, "")
+                        if protein not in aliases[taxon]:
+                            raise ValueError(
+                                f"{table}:{reader.line_num}: {group} protein {protein!r} "
+                                f"is absent from the {taxon} inventory. Check the exact "
+                                "PEP release and submitted identifiers. If OrthoFinder "
+                                "rewrote punctuation, reconcile the searched FASTA IDs "
+                                "before exporting this family."
+                            )
+                        protein = aliases[taxon][protein]
                     _require(
                         protein.startswith(taxon + "__")
                         and not any(char.isspace() for char in protein)

@@ -3,7 +3,9 @@
 import csv
 import gzip
 import hashlib
+import io
 import json
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
@@ -11,7 +13,7 @@ from unittest.mock import patch
 
 from twig.cli.main import main as twig
 from twig.seqlab import align_calibrate
-from twig.seqlab.orthogroup_cds import _build
+from twig.seqlab.orthogroup_cds import _build, _membership
 
 
 class TestGroupCDS(TestCase):
@@ -80,6 +82,18 @@ class TestGroupCDS(TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Will not overwrite"):
             _build(self.handoff, self.results, self.output, 2)
+
+    def test_unresolved_membership_names_the_submitted_token_and_table_row(self):
+        self.groups.write_text(self.header + "OG0000010\tgene_1\t\n")
+        with self.assertRaisesRegex(
+            ValueError, r"Orthogroups.tsv:2: OG0000010 protein 'gene_1'.*Plant_B"
+        ):
+            _membership(
+                self.groups,
+                {"Plant_A": {}, "Plant_B": {}},
+                {},
+                aliases={"Plant_A": {}, "Plant_B": {"gene:1": "Plant_B__gene_3a1"}},
+            )
 
     def test_audited_parent_sidecars(self):
         directory = self.root / "parents"
@@ -201,13 +215,15 @@ class TestGroupCDS(TestCase):
         self.assertTrue((self.output / "orthogroups/OG0000020/input.cds.fa").exists())
 
     def test_calibration_uses_eligible_groups_and_reports_excluded_copies(self):
-        self.assertEqual(
-            twig(
-                f"prepare --samples {self._sequence_inputs(include_pep=False)} "
-                f"--groups {self.results} --min-taxa 2 -o {self.output}"
-            ),
-            0,
-        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = twig(
+                f"prepare -i {self._sequence_inputs(include_pep=False)} "
+                f"-g {self.results} --min-taxa 2 -o {self.output}"
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["orthogroups"], 2)
+        self.assertIn("1/2 families eligible", stderr.getvalue())
         calibration = self.root / "calibration"
         grid = self.root / "grid.tsv"
         grid.write_text(
@@ -230,10 +246,12 @@ class TestGroupCDS(TestCase):
                 "stages": {"align-post": {"status": "completed"}},
             }
 
-        with patch.object(align_calibrate, "_trial", side_effect=mock_trial) as trials:
+        with patch.object(
+            align_calibrate, "_trial", side_effect=mock_trial
+        ) as trials, redirect_stderr(stderr):
             self.assertEqual(
                 twig(
-                    f"align-calibrate --prepared {self.output} --sample-size 1 "
+                    f"align-calibrate -i {self.output} --sample-size 1 "
                     f"--pretrim-grid {grid} -o {calibration}"
                 ),
                 0,
@@ -256,6 +274,7 @@ class TestGroupCDS(TestCase):
                     }
                 ),
             )
+        self.assertIn("Finished 2/2 trials.", stderr.getvalue())
         saved = json.loads((calibration / "recommendation.json").read_text())
         self.assertEqual(align_calibrate._rerank(calibration, 0.5), saved)
         self.assertEqual(

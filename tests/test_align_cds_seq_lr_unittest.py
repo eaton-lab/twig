@@ -86,6 +86,7 @@ class TestAlignCdsSeqLr(unittest.TestCase):
 
             def fake_run(cmd, **kwargs):
                 captured["cmd"] = cmd
+                Path(cmd[cmd.index("-out_NT") + 1]).write_text(input_fasta.read_text())
                 return CompletedProcess(cmd, 0, stdout="", stderr="")
 
             with mock.patch.object(align_cds, "BIN_MACSE", str(fake_macse)):
@@ -141,6 +142,7 @@ class TestAlignCdsSeqLr(unittest.TestCase):
                 captured["less_reliable_text"] = less_reliable_path.read_text()
                 captured["reliable_path"] = str(reliable_path)
                 captured["less_reliable_path"] = str(less_reliable_path)
+                Path(cmd[cmd.index("-out_NT") + 1]).write_text(input_fasta.read_text())
                 return CompletedProcess(cmd, 0, stdout="", stderr="")
 
             with mock.patch.object(align_cds, "BIN_MACSE", str(fake_macse)):
@@ -195,9 +197,9 @@ class TestAlignCdsSeqLr(unittest.TestCase):
             additions = root / "add.fa"
             output = root / "result.fa"
             tool = root / "macse"
-            original = ">a\nATGTAA\n>b\nATGT!G\n"
+            original = ">a\nATGTAA\n>b\nATGK!G\n"
             backbone.write_text(original)
-            additions.write_text(">partial\nATGTAATAA\n>discarded\nATGCCC\n")
+            additions.write_text(">partial\nATGSAATAA\n>discarded\nATGCCC\n")
             tool.touch()
             args = get_parser_align_cds().parse_args(
                 [
@@ -219,7 +221,7 @@ class TestAlignCdsSeqLr(unittest.TestCase):
                 self.assertNotIn("-seq_lr", command)
                 self.assertNotIn("-fixed_alignment_ON", command)
                 Path(command[command.index("-out_NT") + 1]).write_text(
-                    ">a\nATG---TAA\n>b\nATG---!TG\n>partial\nATGTAATAA\n"
+                    ">a\nATG---TAA\n>b\nATG---!NG\n>partial\nATGNAATAA\n"
                 )
                 Path(command[command.index("-out_tested_seq_info") + 1]).write_text(
                     "name;added;FS_inSeq\npartial;yes;0\ndiscarded;no;0\n"
@@ -231,8 +233,8 @@ class TestAlignCdsSeqLr(unittest.TestCase):
             ):
                 self.assertEqual(align_cds.run_align_cds(args), 0)
             self.assertEqual(backbone.read_text(), original)
-            self.assertIn(">b\nATG---T!G", output.read_text())
-            self.assertIn(">partial\nATGTAATAA", output.read_text())
+            self.assertIn(">b\nATG---K!G", output.read_text())
+            self.assertIn(">partial\nATGSAATAA", output.read_text())
             self.assertIn(
                 "discarded\tno", (root / "result.fa.additions.tsv").read_text()
             )
@@ -304,3 +306,39 @@ class TestAlignCdsSeqLr(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_restore_iupac_around_markers_and_gaps():
+    source = "RYSWKMBDHVNACGT"
+    aligned = "--NN!NNNN-NNNNNACGT"
+    assert align_cds._restore_bases("barley", source, aligned) == "--RY!SWKM-BDHVNACGT"
+
+
+def test_restore_rejects_changes_to_submitted_stream():
+    import pytest
+
+    for observed, pos in [("ANG", 3), ("AN", 3), ("ANCA", 4), ("ASC", 2)]:
+        with pytest.raises(TwigError, match=f"barley at CDS position {pos}"):
+            align_cds._restore_bases("barley", "ASC", observed)
+
+
+def test_joint_preserves_iupac_and_rejects_invalid_result(tmp_path, monkeypatch):
+    import pytest
+
+    source = tmp_path / "source.fa"
+    dest = tmp_path / "aligned.fa"
+    source.write_text(">barley\nAKC\n")
+    result = ">barley\nA!!--NC\n"
+
+    def backend(cmd, **kwargs):
+        assert Path(cmd[cmd.index("-seq") + 1]).read_text() == ">barley\nANC\n"
+        Path(cmd[cmd.index("-out_NT") + 1]).write_text(result)
+        return CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(align_cds, "run_command", backend)
+    align_cds.call_macse_align(source, dest, -1, False)
+    assert dest.read_text() == ">barley\nA!!--KC\n"
+    result = ">barley\nTNC\n"
+    with pytest.raises(TwigError, match="barley at CDS position 1"):
+        align_cds.call_macse_align(source, dest, -1, False)
+    assert dest.read_text() == ">barley\nA!!--KC\n"

@@ -19,9 +19,8 @@ An editable install uses the checkout each time a new Python process starts.
 Rerun `python -m pip install -e .` after changing dependency metadata or adding
 a console entry point.
 
-For the full reviewed-tree workflow, install a ToyTree 4 development checkout
-with the active environment's Python. The pilot and release checks used
-`4.0.0.dev1` at commit `cf7ea9b6`. Install that revision before Twig.
+Twig 0.0.6rc1 installs ToyTree from its public Git revision `cf7ea9b6`
+(`4.0.0.dev1`). This requires Git and access to GitHub on the first install.
 `tree-root` uses ToyTree's `root_on_minimal_dlc`, and `tree-infer` needs
 ToyTree's quoted Newick labels to round-trip reviewed IDs that contain
 punctuation such as a colon. Check the active build with

@@ -5,6 +5,7 @@ import inspect
 import json
 import math
 import shutil
+import sys
 from argparse import Namespace
 from collections import defaultdict
 from pathlib import Path
@@ -85,6 +86,32 @@ def _evaluate(tree, species, mapping, weights):
     )
 
 
+def _inferred_ledgers(trees_path, copies_path):
+    """Bind retained protein IDs to the exact inferred tree and source taxon."""
+    trees = _index(
+        _rows(trees_path, "orthogroup status tree tree_sha256 tips"), "orthogroup"
+    )
+    mapping = defaultdict(dict)
+    copies = list(
+        _rows(copies_path, "orthogroup protein_id taxon in_inferred_tree tree_sha256")
+    )
+    seen = set()
+    for r in copies:
+        g, n = r["orthogroup"], r["protein_id"]
+        if (
+            (g, n) in seen
+            or not n
+            or g not in trees
+            or r["in_inferred_tree"] not in ("True", "False")
+            or r["tree_sha256"] != trees[g]["tree_sha256"]
+        ):
+            raise TwigError(f"Inconsistent copy record for {g}/{n}")
+        seen.add((g, n))
+        if r["in_inferred_tree"] == "True":
+            mapping[g][n] = r["taxon"]
+    return trees, copies, mapping
+
+
 def run_tree_root(args: Namespace) -> Path:
     """Score every edge of each completed tree and retain alignment-level evidence.
 
@@ -119,27 +146,7 @@ def run_tree_root(args: Namespace) -> Path:
         str(p): digest_file(p)
         for p in [src / "run.json", trees_path, copies_path, species_path]
     }
-    trees = _index(
-        _rows(trees_path, "orthogroup status tree tree_sha256 tips"), "orthogroup"
-    )
-    mapping = defaultdict(dict)
-    copies = list(
-        _rows(copies_path, "orthogroup protein_id taxon in_inferred_tree tree_sha256")
-    )
-    seen = set()
-    for r in copies:
-        g, n = r["orthogroup"], r["protein_id"]
-        if (
-            (g, n) in seen
-            or not n
-            or g not in trees
-            or r["in_inferred_tree"] not in ("True", "False")
-            or r["tree_sha256"] != trees[g]["tree_sha256"]
-        ):
-            raise TwigError(f"Inconsistent copy record for {g}/{n}")
-        seen.add((g, n))
-        if r["in_inferred_tree"] == "True":
-            mapping[g][n] = r["taxon"]
+    trees, copies, mapping = _inferred_ledgers(trees_path, copies_path)
     if out.exists():
         raise TwigError(f"Choose a new output directory: {out}")
     out.mkdir(parents=True)
@@ -166,6 +173,10 @@ def run_tree_root(args: Namespace) -> Path:
         location = inspect.getsourcefile(inspect.unwrap(implementation))
         meta["root_implementation_sha256"] = (
             digest_file(Path(location)) if location else None
+        )
+        print(
+            f"[tree-root] Checking {len(trees)} families against {species.ntips} species tips; weights={tuple(args.weights)}.",
+            file=sys.stderr,
         )
         summaries = {}
         for g, r in trees.items():
@@ -207,6 +218,11 @@ def run_tree_root(args: Namespace) -> Path:
                 root_evidence=f"{g}/edges.json",
                 rooted_tree_sha256=digest_file(target),
             )
+            if len(summaries) % 50 == 0:
+                print(
+                    f"[tree-root] Verified {len(summaries)} rooted families.",
+                    file=sys.stderr,
+                )
         extras = [
             "root_optima",
             "root_minimum",
@@ -240,4 +256,9 @@ def run_tree_root(args: Namespace) -> Path:
     except Exception as exc:
         _atomic_json(out / "run.json", dict(meta, status="failed", error=str(exc)))
         raise
+    tied = sum(r["root_optima"] > 1 for r in summaries.values())
+    print(
+        f"[tree-root] {len(summaries)} rooted, {len(trees)-len(summaries)} held; {tied} families have tied roots. See run.json.",
+        file=sys.stderr,
+    )
     return out

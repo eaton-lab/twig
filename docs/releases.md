@@ -1,5 +1,13 @@
 # Twig releases
 
+## 0.0.7a1
+
+This alpha adds Slurm array initialization, resumable batches, and automatic
+finalization to the all-pairs search, alignment, and tree inference workflow.
+Live review can save locus, sample, transcript, and codon exclusions while
+alignment is running. Tree inference snapshots completed alignment receipts
+and review decisions at startup.
+
 ## 0.0.6rc1
 
 The [public plant example](prepare.md) follows 200 gene families through preparation, [hybrid calibration](align-calibrate.md), [codon alignment](align.md) and [interactive review](align-review.md). Each step includes the command, its outputs and guidance on interpreting the results.

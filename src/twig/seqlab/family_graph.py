@@ -5,6 +5,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from loguru import logger
 from scipy import sparse
 from scipy.optimize import OptimizeWarning, curve_fit
 
@@ -193,13 +194,30 @@ def _write_graph(search, records, lengths, mode, threads, tmp):
     ntaxa = len(sizes)
     # Limit simultaneous loaded proteomes. No worker materializes a dense
     # protein-by-protein matrix or holds the entire study graph in memory.
-    with ThreadPoolExecutor(min(threads, 4)) as pool:
-        list(
-            pool.map(lambda rec: _save_block(search, rec, lengths, mode, tmp), records)
+    workers = min(threads, 4)
+    total = len(records)
+    logger.info(
+        "Normalizing {:,} directed hit blocks with {} scoring (worker limit: {})",
+        total,
+        mode,
+        workers,
+    )
+    report_every = max(1, (total + 9) // 10)
+    with ThreadPoolExecutor(workers) as pool:
+        blocks = pool.map(
+            lambda rec: _save_block(search, rec, lengths, mode, tmp), records
+        )
+        for count, _ in enumerate(blocks, 1):
+            if count % report_every == 0 and count < total:
+                logger.info("Normalized {:,}/{:,} hit blocks", count, total)
+        logger.info(
+            "Estimating graph cutoffs from reciprocal best hits across {} samples",
+            ntaxa,
         )
         limits = list(
             pool.map(lambda i: _cutoffs(i, ntaxa, sizes, mode, tmp), range(ntaxa))
         )
+        logger.info("Writing sparse MCL graph for {:,} proteins", n)
         list(pool.map(lambda i: _graph_part(i, offsets, limits, tmp), range(ntaxa)))
     graph = tmp / "graph.mci"
     with graph.open("wb") as stream:

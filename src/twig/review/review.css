@@ -306,10 +306,10 @@ output:empty {
   background: #f7f7fa;
   z-index: 1;
 }
-.roster tbody tr.active, .aln-row.active .aln-name {
+.roster tbody tr.active {
   background: #fae8ca;
 }
-.roster tbody tr.peer, .aln-row.peer .aln-name {
+.roster tbody tr.peer {
   background: #e0ebfa;
 }
 .roster td {
@@ -341,7 +341,12 @@ output:empty {
   background: #ecedf0;
 }
 #alignment {
+  --aln-label-width: clamp(130px,30vw,350px);
+  --aln-ruler-height: 1.75rem;
+  --codon-width: 3.55ch;
   max-height: 65vh;
+  overflow-anchor: none;
+  scroll-padding-top: calc(var(--aln-ruler-height) + 24px);
   overflow: auto;
   margin: 8px 0;
   background: white;
@@ -354,27 +359,80 @@ output:empty {
   align-items: stretch;
   border-bottom: 1px solid var(--line);
 }
+#alignment .aln-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: var(--aln-ruler-height);
+  align-items: center;
+  background: #f7f7fa;
+}
+#alignment .aln-ruler-label {
+  align-content: center;
+  align-self: stretch;
+  width: var(--aln-label-width);
+  flex-shrink: 0;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  background: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.aln-scale {
+  position: relative;
+  flex-shrink: 0;
+  height: 1.5em;
+  background: repeating-linear-gradient(to right, #a4a7b0 0 1px, transparent 1px var(--codon-width))
+    left bottom / 100% 4px no-repeat;
+}
+.aln-tick {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+  padding-left: 3px;
+  border-left: 1px solid #777b85;
+  color: var(--muted);
+}
+.aln-tick > span {
+  font-size: 11px;
+}
+#alignment .aln-row.active {
+  position: sticky;
+  top: var(--aln-ruler-height);
+  z-index: 2;
+  background: #fff;
+  box-shadow: 0 1px 0 #a4a7b0;
+}
 #alignment .aln-name {
   cursor: pointer;
   position: sticky;
   left: 0;
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  justify-content: center;
-  width: clamp(190px,30vw,350px);
+  z-index: 1;
+  display: block;
+  width: var(--aln-label-width);
   flex-shrink: 0;
-  padding: 4px 8px;
+  padding: 2px 8px;
+  border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
   background: white;
-  font: 12px/1.35 system-ui,sans-serif;
+  font: 12px/1.5 system-ui,sans-serif;
   text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.aln-name .status {
-  margin-top: 2px;
+#alignment .aln-row.active .aln-name {
+  background: #fae8ca;
+}
+#alignment .aln-row.peer .aln-name {
+  background: #e0ebfa;
+}
+#alignment .aln-name:focus-visible {
+  outline-offset: -2px;
 }
 .bases {
   display: flex;
@@ -382,16 +440,29 @@ output:empty {
   padding: 0 5px;
   font: 14px/1.6 "IBM Plex Mono",monospace;
 }
+.aln-block {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 1.6em;
+}
 .codon {
   display: inline-block;
-  margin-right: 0.55ch;
+  flex: 0 0 var(--codon-width);
   white-space: pre;
 }
-#baseLegend {
+#baseLegend,#membershipLegend {
   display: flex;
-  gap: 6px;
+  gap: 6px 16px;
   flex-wrap: wrap;
-  margin: 8px 0;
+  margin: 6px 0;
+}
+#baseLegend {
+  column-gap: 6px;
+}
+#membershipLegend {
+  font-size: 12px;
+  font-weight: 600;
 }
 .legend-key {
   padding: 1px 5px;

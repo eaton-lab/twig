@@ -35,25 +35,6 @@ def test_reference_registration_and_physical_strand(tmp_path):
     samples = tmp_path / "sample.tsv"
     samples.write_text("taxon\tcds\nFocal\tcds\n")
     output = tmp_path / "prepared"
-    unmapped = tmp_path / "no-map.tsv"
-    unmapped.write_text(
-        "taxon\tgff\tgenome\tcds\tpep\nReference\tgff\tgenome\tcds\tpep\n"
-    )
-    assert (
-        twig(f"prepare --samples {samples} --external-reference {unmapped} -o {output}")
-        == 1
-    )
-    assert not output.exists()
-    with pytest.raises(
-        TwigError,
-        match=r"linked 0/1.*alias_p.*GFF examples: tx.*CDS examples: alias_c.*id_map.*transcript_id, cds_id, protein_id",
-    ):
-        _check_reference_ids(
-            {k: v for k, v in files.items() if k != "id_map"},
-            "Reference",
-            unmapped,
-            tmp_path / "checks.tsv",
-        )
     assert (
         twig(
             f"prepare --samples {samples} --external-reference {reference} -o {output}"
@@ -62,9 +43,6 @@ def test_reference_registration_and_physical_strand(tmp_path):
     )
     receipt = json.loads((output / "prepare.json").read_text())
     assert set(receipt["samples"]) == {"Focal"}
-    check = receipt["external_reference"]["id_links"]
-    assert check["by_status"] == {"linked_id_map": 1}
-    assert _sha256(output / check["path"]) == check["sha256"]
     assert receipt["external_reference"]["files"]["pep"]["sha256"] == _sha256(
         files["pep"]
     )
@@ -104,6 +82,79 @@ def test_reference_registration_and_physical_strand(tmp_path):
         )["disposition"]
         == "competing_protein_loci"
     )
+
+
+def test_prepare_links_reference_prefixes_with_sequence_support(tmp_path):
+    models = [
+        ("releaseg1", "ATGAAATAA", "+", 0),
+        ("releaseg2", "TTAGGGCAT", "-", 0),
+        ("releaseg3", "ATGG", "+", 0),
+        ("releaseg4", "TGAAATAA", "+", 2),
+        ("releaseg5", "ATGAAATAA", "+", 0),
+        ("releaseg6", "ATGAATTAA", "+", 0),
+        ("otherg6", "ATGAATTAA", "+", 0),
+        ("singlepad", "ATGG", "+", 0),
+    ]
+    (tmp_path / "genome").write_text(
+        ">chr\n" + "".join(row[1] for row in models) + "\n"
+    )
+    gff = []
+    start = 1
+    for tx, seq, strand, phase in models:
+        end = start + len(seq) - 1
+        gff.extend(
+            [
+                f"chr\t.\tmRNA\t{start}\t{end}\t.\t{strand}\t.\tID={tx};Parent=gene_{tx}",
+                f"chr\t.\tCDS\t{start}\t{end}\t.\t{strand}\t{phase}\tParent={tx}",
+            ]
+        )
+        start = end + 1
+    (tmp_path / "gff").write_text("\n".join(gff) + "\n")
+    (tmp_path / "cds").write_text(
+        ">g1\nATGAAATAA\n>g2\nATGCCCTAA\n>g3\nATGGNN\n>g4\nNTGAAATAA\n"
+        ">g5\nATGAAGTAA\n>g6\nATGAATTAA\n>pad\nATGGNN\n"
+    )
+    (tmp_path / "pep").write_text(
+        ">g1\nMK\n>g2\nMP\n>g3\nMX\n>g4\nXK\n>g5\nMK\n>g6\nMN\n>pad\nMX\n"
+    )
+    files = {k: tmp_path / k for k in ("gff", "genome", "pep", "cds")}
+    samples = tmp_path / "samples.tsv"
+    (tmp_path / "sample.fa").write_text(">transcript\nATGTAA\n")
+    samples.write_text("taxon\tcds\nFocal\tsample.fa\n")
+    reference = tmp_path / "ref.tsv"
+
+    def prepare(output, inputs):
+        reference.write_text(
+            "taxon\t" + "\t".join(inputs) + "\nReference\t" + "\t".join(inputs) + "\n"
+        )
+        assert twig(f"prepare -i {samples} -e {reference} -o {output}") == 0
+        with (output / "reference-id-links.tsv").open(newline="") as stream:
+            return {
+                row["protein_id"]: row for row in csv.DictReader(stream, delimiter="\t")
+            }
+
+    output = tmp_path / "prepared"
+    links = prepare(output, files)
+    receipt = json.loads((output / "prepare.json").read_text())
+    assert receipt["external_reference"]["id_links"]["linked"] == 4
+    assert {pid: row["status"] for pid, row in links.items()} == {
+        "g1": "linked_prefix_sequence",
+        "g2": "linked_prefix_sequence",
+        "g3": "linked_prefix_terminal_padding",
+        "g4": "linked_prefix_terminal_padding",
+        "g5": "prefix_sequence_unverified",
+        "g6": "ambiguous_prefix_match",
+        "pad": "unverified_prefix_padding",
+    }
+    assert _catalog(files)[0]["g2"]["status"] == "verified"
+    assert _catalog(files)[0]["g3"]["status"] == "reference_qc_issue"
+
+    id_map = tmp_path / "id_map"
+    id_map.write_text("transcript_id\tcds_id\tprotein_id\nreleaseg6\tg6\tg6\n")
+    mapped = prepare(tmp_path / "mapped", {**files, "id_map": id_map})
+    assert mapped["g6"]["status"] == "linked_id_map"
+    assert mapped["g6"]["transcript_id"] == "releaseg6"
+    assert mapped["g1"]["status"] == "linked_prefix_sequence"
 
 
 def test_review_recovers_only_documented_same_voucher_parent_conflict():

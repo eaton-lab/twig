@@ -80,6 +80,7 @@ WORKFLOW_COMMANDS = (
     "review",
     "locus-revise",
     "tree-infer",
+    "species-tree",
     "tree-root",
 )
 

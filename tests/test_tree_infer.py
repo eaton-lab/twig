@@ -83,6 +83,12 @@ def test_public_tree_handoff(tmp_path):
     review, binary, alignment = _fixture(tmp_path)
     out = tmp_path / "out"
     assert main(f"tree-infer --reviewed {review} --iqtree {binary} -o {out}") == 0
+    receipt = json.loads((out / "run.json").read_text())
+    assert receipt["command"] == [
+        "twig", "tree-infer", "--reviewed", str(review), "--iqtree", str(binary), "-o", str(out)
+    ]
+    assert receipt["started_at"].endswith("+00:00")
+    assert receipt["elapsed_seconds"] >= 0
     trees = _read(out / "trees.tsv")
     assert [r["status"] for r in trees] == ["completed", "held"] and not (
         out / "families/OG2"

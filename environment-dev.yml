@@ -17,3 +17,13 @@ dependencies:
   - trimal
   - mafft
   - raxml-ng
+  - wheel
+  - numpy
+  - pandas
+  - scipy
+  - loguru
+  - toyplot
+  - "iqtree>=2,<3"
+  - minimap2
+  - miniprot
+  - samtools

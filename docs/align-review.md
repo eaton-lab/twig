@@ -30,6 +30,8 @@ Select a family row to see its evidence. Keep the baseline to carry its reviewed
 
 ## Reviewing a running project
 
+The session directory stores command and timing details in `review.json` and keeps individual session invocations in `invocations/`. Worksheet, apply, and export runs write `invocation.json` in their output directories.
+
 Open a review as soon as `twig align` has created its run directory on the server.
 
 ```bash
@@ -39,8 +41,8 @@ twig review --align project/alignments -o project/review --ssh-host brain
 Forward the port with the SSH command printed in the terminal, then open the private URL. Run the same review command to resume. The browser refreshes every ten seconds. Each family becomes reviewable when its alignment writer publishes the final checksum receipt. Partially written sequence files never enter the queue. Indexing a large completed backlog can take several refreshes.
 
 1. **Review alignments.** The table shows coverage, copy counts, alignment length, informative sites and flagged copies. Families passing the original taxon rule with at least four retained tips can go straight to inference. Click a family to inspect a flag or record a reason to hold it. Restore the baseline decision to withdraw a manual hold. Flags remain advisory.
-2. **Publish tree inputs.** One click freezes the currently indexed family decisions and alignments under `project/review/published/`. The browser displays a `twig tree-infer` command for that publication. Run it on the server or submit it to your scheduler. Later families can enter a subsequent publication.
-3. **Inspect trees in this session.** The browser watches the publication's `trees/` directory. It attaches a completed fit to the matching family and alignment checksum and verifies the tips when opening the tree. To use a fit elsewhere, choose **Attach an existing tree-infer run** and enter its directory on the server. An edited full-family membership needs a matching publication and fit. Earlier tree files and published inputs remain available.
+2. **Save exclusions.** Hold a locus or exclude a transcript, all copies from a sample in that locus, or a range of codons. Codon ranges are one-based and inclusive. Twig binds them to the reviewed alignment checksum. Saving applies the decision to `exclusions.tsv` in the alignment directory. Run `twig tree-infer` directly on that directory to use the exclusions and all completed, eligible loci. Twig rechecks coverage and the four-tip minimum after exclusions.
+3. **Inspect trees in this session.** Choose **Attach an existing tree-infer run** and enter its directory on the server. Twig associates finished trees with their loci and the exact alignment checksum. **Publish tree inputs** remains available to freeze an explicit handoff and watch its tree output.
 4. **Resume.** Restart with `twig review -o project/review` and set `--reviewer NAME` when handing the session to another analyst. The session retains family holds, copy decisions, watched directories and publications.
 
 Use `--groups OG0016322 OG0000016` to limit the live queue. One or more `--align` paths can share a session when their selected families are disjoint and their coverage rules agree. Optional `--species-tree`, `--outgroup` and `--placements` attach available biological evidence at creation. The full-family tree publication and a copy's codon-selection eligibility are independent decisions.

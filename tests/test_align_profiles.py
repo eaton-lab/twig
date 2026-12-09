@@ -5,9 +5,32 @@ import json
 
 import pytest
 
+from twig.cli.main import main
 from twig.cli.subcommands import get_parser_align_calibrate
 from twig.seqlab import align_calibrate, align_settings, family_workflow
 from twig.utils import TwigError
+
+
+def test_align_controller_does_not_import_stage_backends():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from twig.seqlab.align import run_align
+
+assert callable(run_align)
+for module in ("numpy", "align_pre", "align_cds", "align_post", "shared_core"):
+    name = module if module == "numpy" else f"twig.seqlab.{module}"
+    assert name not in sys.modules, name
+""",
+        ],
+        check=True,
+    )
 
 
 def test_grid_replay_stage_flags_and_cache(tmp_path, monkeypatch):
@@ -157,11 +180,11 @@ def test_calibration_artifacts_point_to_replayable_profile(tmp_path):
     calibration.write_text('{"reference_setting":"hybrid","settings":{}}')
     recommendation = tmp_path / "recommendation.json"
     recommendation.write_text('{"preferred_profile":"settings/joint-macse.json"}')
-    with pytest.raises(TwigError, match="preferred_profile in .*recommendation.json"):
+    with pytest.raises(TwigError, match="recommended profile, pass --settings"):
         align_settings._read_settings(calibration)
-    with pytest.raises(TwigError, match="--settings .*settings/joint-macse.json"):
+    with pytest.raises(TwigError, match="first-ranked profile, pass --settings"):
         align_settings._read_settings(recommendation)
-    with pytest.raises(TwigError, match="is a directory.*one profile JSON"):
+    with pytest.raises(TwigError, match="is a directory.*individual profile JSON"):
         align_settings._read_settings(profiles)
     recommendation.write_text('{"preferred_profile":null}')
     with pytest.raises(TwigError, match="recommends no profile"):
@@ -240,6 +263,7 @@ def test_best_tested_for_each_engine_uses_common_scores_and_preserves_ties():
 
 def test_resume_requires_same_effective_settings(tmp_path, monkeypatch):
     from argparse import Namespace
+
     from twig.seqlab import align
 
     args = Namespace(
@@ -266,7 +290,13 @@ def test_resume_requires_same_effective_settings(tmp_path, monkeypatch):
     mafft = tmp_path / "mafft"
     mafft.write_text("test binary")
     monkeypatch.setattr(align.shutil, "which", lambda _: str(mafft))
+    args._command = ["twig", "align", "-o", str(args.output)]
     align.run_align(args)
+    initial = (args.output / "run.json").read_bytes()
+    original_attempt = json.loads((args.output / "align.json").read_text())
+    assert original_attempt["command"] == args._command
+    assert original_attempt["status"] == "completed"
+    assert original_attempt["elapsed_seconds"] >= 0
     defaults = align_settings._read_settings(None)
     signature = json.loads((args.output / "run.json").read_text())["signature"]
     assert signature["settings"] == defaults
@@ -274,11 +304,267 @@ def test_resume_requires_same_effective_settings(tmp_path, monkeypatch):
     args.settings = tmp_path / "profile.json"
     profile = {"schema_version": 1, "stages": defaults}
     args.settings.write_text(json.dumps(profile))
+    args._command = [*args._command, "--resume"]
     align.run_align(args)
+    assert (args.output / "run.json").read_bytes() == initial
+    resumed = json.loads((args.output / "align.json").read_text())
+    assert resumed["command"] == args._command
+    assert resumed["attempt_id"] != original_attempt["attempt_id"]
+    saved = args.output / "invocations" / (original_attempt["attempt_id"] + ".json")
+    assert json.loads(saved.read_text()) == original_attempt
     defaults["align-pre"]["min-homology-coverage"] = 4
     args.settings.write_text(json.dumps(profile))
     with pytest.raises(TwigError, match="different inputs, settings or executables"):
         align.run_align(args)
+
+
+def test_align_uses_existing_ids_for_ranges_and_prepared_batches(tmp_path, monkeypatch):
+    from twig.cli.subcommands import get_parser_align
+    from twig.seqlab import align
+    from twig.utils.provenance_schema import digest_file
+
+    root = tmp_path / "prepare"
+    selection = root / "orthogroups" / "selection" / "eligible.tsv"
+    selection.parent.mkdir(parents=True)
+    header = "orthogroup\tbatch\tmembers\tmax_cds_bases\tsha256\n"
+    entries = [
+        ("OG0000000", 0),
+        ("OG0000002", 1),
+        ("OG100", 0),
+        ("OG101", 1),
+        ("Custom", 0),
+    ]
+    with selection.open("w") as stream:
+        stream.write(header)
+        for group, batch in entries:
+            cds = selection.parent.parent / group / "input.cds.fa"
+            cds.parent.mkdir()
+            cds.write_text(">A__one\nATGTAA\n")
+            stream.write(f"{group}\t{batch}\t1\t6\t{digest_file(cds)}\n")
+    (root / "prepare.json").write_text(
+        json.dumps(
+            {
+                "orthogroups": {
+                    "selection": {
+                        "min_taxa": 1,
+                        "eligible_sha256": digest_file(selection),
+                    }
+                }
+            }
+        )
+    )
+    mafft = tmp_path / "mafft"
+    mafft.write_text("fixture executable")
+    monkeypatch.setattr(align.shutil, "which", lambda _: str(mafft))
+    results = []
+
+    def record_panel(panel, *args):
+        results.append(tuple(panel))
+        return []
+
+    monkeypatch.setattr(align, "_run_panel", record_panel)
+
+    def run(name, *options):
+        out = tmp_path / name
+        args = get_parser_align().parse_args(
+            ["-i", str(root), "-o", str(out), *options]
+        )
+        align.run_align(args)
+        return json.loads((out / "run.json").read_text())["signature"]["groups"]
+
+    assert run("range", "--group-range", "0:100") == ["OG0000000", "OG0000002", "OG100"]
+    assert run("batch", "--batch", "0") == ["Custom", "OG0000000", "OG100"]
+    assert run("ids", "--groups", "Custom") == ["Custom"]
+    assert results == [
+        ("OG0000000", "OG0000002", "OG100"),
+        ("OG0000000", "OG100", "Custom"),
+        ("Custom",),
+    ]
+    for name, options, error in [
+        ("bad-range", ("--group-range", "100:1"), "start must not exceed"),
+        ("empty-range", ("--group-range", "3:99"), "No eligible groups"),
+        ("bad-batch", ("--batch", "2"), "No eligible groups match batch 2"),
+    ]:
+        with pytest.raises(TwigError, match=error):
+            run(name, *options)
+        assert not (tmp_path / name).exists()
+
+
+def test_alignment_fingerprint_tracks_stages_and_shared_parser_scope(tmp_path):
+    from twig.seqlab.alignment_provenance import _alignment_code
+
+    source = tmp_path / "twig"
+    for name in ("cli", "seqlab", "locus"):
+        (source / name).mkdir(parents=True)
+        (source / name / "__init__.py").touch()
+    parser = source / "cli/subcommands.py"
+    code = (
+        "def get_parser_align_pre(): return 3\n"
+        "def get_parser_align_cds(): return 2\n"
+        "def get_parser_align_post(): return 1\n"
+        "def get_parser_unrelated(): return 1\n"
+    )
+    parser.write_text(code)
+    worker = source / "seqlab/align_pre.py"
+    worker.write_text("from twig.cli.subcommands import get_parser_align_pre\n")
+    unrelated = source / "locus/unrelated.py"
+    unrelated.write_text("version = 1\n")
+    original = _alignment_code(source)
+
+    unrelated.write_text("version = 2\n")
+    parser.write_text(
+        code.replace(
+            "get_parser_unrelated(): return 1", "get_parser_unrelated(): return 2"
+        )
+    )
+    assert _alignment_code(source) == original
+    parser.write_text(
+        code.replace(
+            "get_parser_align_pre(): return 3", "get_parser_align_pre(): return 4"
+        )
+    )
+    assert (
+        _alignment_code(source)["cli/subcommands.py"] != original["cli/subcommands.py"]
+    )
+    worker.write_text("from twig.locus import unrelated\n")
+    assert "locus/unrelated.py" in _alignment_code(source)
+
+
+def test_legacy_alignment_resume_keeps_original_checkpoint_signature(tmp_path):
+    from twig.seqlab.alignment_provenance import (
+        _alignment_code,
+        _resume_signature,
+    )
+    from twig.utils.provenance_schema import digest_file
+
+    source = tmp_path / "twig"
+    (source / "seqlab").mkdir(parents=True)
+    worker = source / "seqlab/align_pre.py"
+    worker.write_text("value = 1\n")
+    saved = {
+        "settings": {"min_sites": 25},
+        "code_and_tools": {
+            "seqlab/align_pre.py": digest_file(worker),
+            "binary:mafft": "bin",
+        },
+    }
+    current = {
+        "settings": saved["settings"],
+        "code_and_tools": {"binary:mafft": "bin"},
+        "alignment_code": _alignment_code(source),
+    }
+    proof = tmp_path / ".align-code.json"
+    with pytest.raises(TwigError, match="--resume-source"):
+        _resume_signature(tmp_path, saved, current, None)
+    assert _resume_signature(tmp_path, saved, current, source) == saved
+    assert proof.is_file()
+    assert _resume_signature(tmp_path, saved, current, None) == saved
+    with pytest.raises(TwigError, match="different inputs, settings or executables"):
+        _resume_signature(
+            tmp_path,
+            saved,
+            {**current, "code_and_tools": {"binary:mafft": "different"}},
+            None,
+        )
+    worker.write_text("value = 2\n")
+    changed = {**current, "alignment_code": _alignment_code(source)}
+    with pytest.raises(TwigError, match="Alignment code differs"):
+        _resume_signature(tmp_path, saved, changed, None)
+    proof.unlink()
+    with pytest.raises(TwigError, match="does not match.*pinned Python files"):
+        _resume_signature(tmp_path, saved, changed, source)
+
+
+@pytest.fixture
+def saved_calibration(tmp_path):
+    from twig.seqlab.orthogroup_cds import _sha256
+
+    root = tmp_path / "calibration"
+    (root / "settings").mkdir(parents=True)
+    profiles = align_settings._grid(
+        ["align-cds.backbone-min-sites=25,40"], preset="hybrid"
+    )
+    for name, profile in profiles.items():
+        (root / "settings" / f"{name}.json").write_text(
+            json.dumps({"schema_version": 1, "stages": profile})
+        )
+    (root / "calibration.json").write_text(json.dumps({"settings": profiles}))
+    table = root / "comparison.tsv"
+    table.write_text("frozen comparison\n")
+    (root / "recommendation.json").write_text(
+        json.dumps(
+            {
+                "preferred_profile": "settings/profile-02.json",
+                "comparison_sha256": _sha256(table),
+            }
+        )
+    )
+    return root, profiles["profile-02"]
+
+
+def test_align_records_calibration_winner(
+    saved_calibration, tmp_path, monkeypatch, capsys
+):
+    from twig.seqlab import align
+    from twig.seqlab.orthogroup_cds import _sha256
+
+    calibration, settings = saved_calibration
+    (tmp_path / "prepare.json").write_text("{}")
+    mafft = tmp_path / "mafft"
+    mafft.write_text("test binary")
+    monkeypatch.setattr(align.shutil, "which", lambda _: str(mafft))
+    monkeypatch.setattr(
+        align, "_load_panel", lambda *_a, **_kw: ({}, {"min_taxa": 6}, [], "pin")
+    )
+    output = tmp_path / "aligned"
+    command = f"align -i {tmp_path} -o {output} --settings"
+    assert main(f"{command} {calibration}") == 0
+    captured = capsys.readouterr()
+    assert " | INFO | Starting family alignment" in captured.err
+    assert "Using recommended calibration profile" in captured.err
+    profile_path = calibration / "settings" / "profile-02.json"
+    receipt = json.loads((output / "run.json").read_text())
+    assert receipt["signature"]["settings"] == settings
+    assert receipt["calibration_profile"]["profile"] == str(profile_path)
+    assert receipt["calibration_profile"]["profile_sha256"] == _sha256(profile_path)
+    assert main(f"{command} {profile_path} --resume") == 0
+    resumed = json.loads((output / "run.json").read_text())
+    assert resumed["calibration_profile"] == receipt["calibration_profile"]
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("missing_recommendation", "Cannot read calibration recommendation"),
+        ("no_winner", "recommends no profile"),
+        ("escape", "must name a JSON file in settings/"),
+        ("missing_profile", "Cannot find recommended profile"),
+        ("modified_profile", "differs from the saved calibration settings"),
+        ("modified_comparison", "checksum differs"),
+    ],
+)
+def test_invalid_calibration_winner(saved_calibration, case, expected):
+    calibration, _ = saved_calibration
+    recommendation = calibration / "recommendation.json"
+    profile = calibration / "settings" / "profile-02.json"
+    if case == "missing_recommendation":
+        recommendation.unlink()
+    elif case in {"no_winner", "escape"}:
+        ranking = json.loads(recommendation.read_text())
+        ranking["preferred_profile"] = (
+            None if case == "no_winner" else "../profile.json"
+        )
+        recommendation.write_text(json.dumps(ranking))
+    elif case == "missing_profile":
+        profile.unlink()
+    elif case == "modified_profile":
+        settings = json.loads(profile.read_text())
+        settings["stages"]["align-cds"]["backbone-min-sites"] = 45
+        profile.write_text(json.dumps(settings))
+    elif case == "modified_comparison":
+        (calibration / "comparison.tsv").write_text("changed")
+    with pytest.raises(TwigError, match=expected):
+        align_settings._calibration_profile(calibration)
 
 
 def test_calibration_keeps_nested_logs_with_the_trial(tmp_path, monkeypatch, capsys):
@@ -316,6 +602,69 @@ def test_calibration_keeps_nested_logs_with_the_trial(tmp_path, monkeypatch, cap
     assert "outer CLI restored" in outer.err
     assert "nested" not in outer.out + outer.err
     assert result["stages"]["align-pre"]["status"] == "rejected"
+
+
+@pytest.mark.parametrize(
+    "outcome,expected_status,exit_code",
+    [
+        ("rejected", "completed", 0),
+        ("failed", "failed", 1),
+        ("interrupt", "interrupted", 1),
+    ],
+)
+def test_calibration_console_and_run_receipt(
+    tmp_path, monkeypatch, capsys, outcome, expected_status, exit_code
+):
+    prepared = tmp_path / "prepared"
+    output = tmp_path / "calibration"
+    source = tmp_path / "input.fa"
+    source.write_text(">A__p\nATGATG\n")
+    receipt_path = output / "calibration.json"
+    monkeypatch.setattr(
+        align_calibrate,
+        "_load_panel",
+        lambda args: ({"OG1": (source, None)}, {"min_taxa": 1}, [], "eligible-pin"),
+    )
+
+    def trial(*args, **kwargs):
+        running = json.loads(receipt_path.read_text())
+        assert running["status"] == "running"
+        assert running["elapsed_seconds"] is None
+        if outcome == "interrupt":
+            raise KeyboardInterrupt
+        return {"align-pre": {"status": outcome}}
+
+    monkeypatch.setattr(align_calibrate, "_align_steps", trial)
+    invocation = (
+        f"align-calibrate -i {prepared} -o {output} "
+        "--sample-size 2 --vary align-cds.backbone-min-sites=25"
+    )
+    assert main(invocation) == exit_code
+    captured = capsys.readouterr()
+    assert " | INFO | Starting alignment calibration" in captured.err
+    assert " | WARNING | Requested 2 families" in captured.err
+    assert "Calibration grid (families × profiles): 1 × 1. Trials: 1." in captured.err
+    assert f"Calibration {expected_status} in " in captured.err
+    saved = receipt_path.read_bytes()
+    receipt = json.loads(saved)
+    assert receipt["command"] == ["twig", *invocation.split()]
+    assert receipt["started_at"].endswith("+00:00")
+    assert receipt["finished_at"] >= receipt["started_at"]
+    assert receipt["elapsed_seconds"] >= 0
+    assert receipt["status"] == expected_status and receipt["trials_planned"] == 1
+    if outcome == "interrupt":
+        assert receipt["trials_recorded"] == 0
+        return
+    assert "Trials recorded: 1/1" in captured.err
+    assert receipt["trials_recorded"] == 1
+    assert receipt["trial_outcomes"] == {outcome: 1}
+    assert (output / "recommendation.json").is_file()
+    if outcome == "rejected":
+        assert main(f"align-calibrate --rank-only {output}") == 0
+        rank = capsys.readouterr()
+        assert json.loads(rank.out)["preferred_profile"] is None
+        assert " | INFO | Ranking saved calibration" in rank.err
+        assert receipt_path.read_bytes() == saved
 
 
 def test_usage_counts_distinct_routes_and_reused_receipts(tmp_path):

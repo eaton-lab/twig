@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "twig"
-version = "0.0.6rc1"
+version = "0.0.7a1"
 requires-python = ">= 3.10"
 dependencies = [
     "toytree @ git+https://github.com/eaton-lab/toytree.git@cf7ea9b6f0be56bfbf19597c6c3ebc4a66009905",

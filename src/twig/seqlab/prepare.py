@@ -15,6 +15,7 @@ from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from twig.cli.receipt import _Invocation
 from twig.locus.reference_ids import _check_reference_ids
 from twig.seqlab.fragment_coordinates import _validated_coordinates
 from twig.seqlab.isoform_map import _build_maps, _open_text, _reader
@@ -352,6 +353,7 @@ def _pin_sample(files, parent_receipt):
 
 
 def _prepare(args):
+    invocation = _Invocation(args)
     output = args.output.absolute()
     if output.exists() or output.is_symlink():
         raise TwigError(f"Output already exists: {output}")
@@ -604,6 +606,7 @@ def _prepare(args):
         for path, state in source_states.items():
             if _file_state(path) != state:
                 raise TwigError(f"Sample file changed during preparation: {path}")
+        receipt.update(invocation.fields())
         _write_json(root / "prepare.json", receipt)
         if output.exists() or output.is_symlink():
             raise TwigError(f"Output already exists: {output}")

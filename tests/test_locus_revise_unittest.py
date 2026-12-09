@@ -404,6 +404,7 @@ class TestRevisionWorker(unittest.TestCase):
         from twig.locus.revise_worker import _main
         from twig.seqlab import align_cds, align_post, align_pre, family_workflow
         from twig.utils.provenance import provenance_workflow, record_event
+        from twig.utils.stages import _run_stage
 
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -438,21 +439,25 @@ class TestRevisionWorker(unittest.TestCase):
             (root / "pre.fa.provenance" / "older").mkdir(parents=True)
             (root / "pre.fa.provenance" / "older" / "manifest.json").write_text("{}")
             cwd = Path.cwd()
+
+            # Substitute only the backend at dispatch so this test still exercises
+            # the production stage parser, status handling and evidence writer.
+            def dispatch(operation, parser, options, expected, prefix):
+                def run(args):
+                    stage(args, operation.__name__.removeprefix("run_"))
+
+                run.__name__ = operation.__name__
+                return _run_stage(
+                    provenance_workflow(run), parser, options, expected, prefix
+                )
+
             try:
                 with ExitStack() as stack:
                     for module in [align_pre, align_cds, align_post]:
                         stack.enter_context(patch.object(module, "BIN_MACSE"))
-                        workflow = module.__name__.rsplit(".", 1)[1]
-
-                        def run(args, w=workflow):
-                            stage(args, w)
-
-                        run.__name__ = "run_" + workflow
-                        stack.enter_context(
-                            patch.object(
-                                family_workflow, run.__name__, provenance_workflow(run)
-                            )
-                        )
+                    stack.enter_context(
+                        patch.object(family_workflow, "_run_stage", dispatch)
+                    )
                     stack.enter_context(patch.object(align_post, "BIN_TRIMAL"))
                     _main(root / "worker.json")
             finally:

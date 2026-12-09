@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from twig.cli.receipt import _Invocation
 from twig.review.overview import _archived_record, _exclusion_events, _overview
 from twig.review.session import (
     _export,
@@ -20,6 +21,7 @@ from twig.review.session import (
 )
 from twig.review.trees import _preview, _tree
 from twig.utils import TwigError
+from twig.utils.provenance_schema import _atomic_json
 
 _STATIC = {
     "index.html": "text/html",
@@ -164,7 +166,7 @@ def _handler(args, data, version, token, live=None):
                             exclusions=_exclusion_events(sources[group], data["pins"])
                             if live
                             else exclusions(group),
-                            state=state.get(group, {}),
+                            state=data["state"] if live else state.get(group, {}),
                             revision=len(history),
                             history=[r for r in history if r["family"] == group],
                         ),
@@ -280,25 +282,46 @@ def run_review(args):
     OSError
         If the session cannot be read, written or served.
     """
-    if args.action in {"worksheet", "apply"}:
-        from twig.seqlab.align_review import run_align_review
+    invocation = _Invocation(args)
+    if args.action in {"worksheet", "apply", "screen", "export"}:
+        if args.action == "export":
+            if args.session is None:
+                raise TwigError("Choose a review directory with -o")
+            args.session = args.session.resolve()
+            output = _export(args)
+        elif args.action == "screen":
+            from twig.treelab.tree_rescue_check import run_tree_rescue_check
 
-        print(run_align_review(args))
-        return
-    if args.action == "screen":
-        from twig.treelab.tree_rescue_check import run_tree_rescue_check
+            output = args.output.resolve()
+            receipt = output.with_suffix(output.suffix + ".json")
+            if receipt.exists() or receipt.is_symlink():
+                raise TwigError(f"Choose a new output TSV: {receipt} already exists")
+            output = run_tree_rescue_check(args)
+        else:
+            from twig.seqlab.align_review import run_align_review
 
-        print(run_tree_rescue_check(args))
+            output = run_align_review(args)
+        receipt = (
+            output.with_suffix(output.suffix + ".json")
+            if args.action == "screen"
+            else output / "invocation.json"
+        )
+        _atomic_json(receipt, {**invocation.fields(), "action": args.action})
+        print(output)
         return
     if args.session is None:
         raise TwigError("Choose a review directory with -o")
     args.session = args.session.resolve()
-    if args.action == "export":
-        print(_export(args))
-        return
     if not args.reviewer.strip():
         raise TwigError("A reviewer name is required")
-    with _writer(args.session):
+    with (
+        _writer(args.session),
+        invocation.record(
+            args.session / "review.json",
+            details={"action": args.action or "live"},
+            history=True,
+        ),
+    ):
         if args.action == "import":
             print(_import(args))
             return

@@ -2,14 +2,16 @@
 
 `twig diamond-pw` runs DIAMOND BLASTP for every ordered pair of samples in a
 [manifest](data-guide.md#the-sample-manifest). It reads the `taxon` and `pep`
-columns. A complete search includes queries in both directions and searches
+columns. Pass the manifest with `-i` or `--samples`. A complete search includes queries in both directions and searches
 within each sample, for a total of **n² directed searches**. Keep within-sample
-searches enabled when passing the result to [`twig families`](families.md).
+searches enabled when passing the result to [`twig families`](protein-families.md).
 
 ## Check protein identities
 
 ```bash
-twig diamond-pw --samples samples.tsv --check-only
+twig diamond-pw \
+  -i samples.tsv \
+  --check-only
 ```
 
 This prints each taxon, its protein count, and its sequence-inventory SHA-256.
@@ -27,7 +29,11 @@ since independent numbering by FASTA order can pair different genes.
 ## Run and resume the search
 
 ```bash
-twig diamond-pw --samples samples.tsv -o search --jobs 4 --threads 8
+twig diamond-pw \
+  -i samples.tsv \
+  -o search/ \
+  --jobs 4 \
+  --threads 8
 ```
 
 Put `diamond` on your PATH or pass its executable path with `--binary`.
@@ -47,11 +53,99 @@ changing search settings or the DIAMOND version.
 
 | Output | Contents |
 | --- | --- |
-| `search.json` | Completion receipt with search settings, inventories, and hit checksums. Published after all pairs finish. |
+| `search.json` | Completion receipt with search settings, inventories, hit checksums, and the publishing invocation. |
+| `attempts/<attempt-id>.json` | Start record and observed outcome for one search invocation. |
 | `inventory.tsv` | Sample and record indexes, scoped protein IDs, source headers, sequence digests, and isoform suffixes. The sequence digests use uppercase residues and include any supplied terminal stop marker. |
 | `hits-I-J.tsv.gz` | Query index, subject index, and bit score for the directed pair. `I` and `J` are sample indexes. The numeric protein IDs are zero-based FASTA record indexes within the corresponding sample. |
 
 Keep the receipt, inventory, and all hit files together for clustering.
+
+## Preview a run
+
+Use `--check-only` to validate the sample manifest and protein IDs and
+print each sample's protein count and inventory digest. It does not
+need DIAMOND or check previously saved search results.
+
+Use `--plan` with the options for the run you intend to submit. It
+queries the DIAMOND version, checks the search settings and any saved
+pair receipts, and reports how many pairs are verified in the output
+directory, reusable from `--extend-from`, or still pending. It also
+reports the requested job and thread counts. It runs no BLASTP
+searches and writes no search outputs or attempt records.
+
+## Run on one Slurm node
+
+Submit one job with one task. Twig runs concurrent DIAMOND searches inside
+that task. Keep jobs times threads at or below the CPUs allocated to the
+task. Choose memory and wall time from a pilot, since concurrent searches
+share the node's memory and disk bandwidth.
+
+Save this user-written example as `diamond-pw.sbatch`. Adjust the resource
+requests for your cluster and make the pinned Twig and DIAMOND executables
+available on the compute node.
+
+```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=twig-diamond-pw
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=32
+#SBATCH --output=diamond-pw-%j.log
+#SBATCH --open-mode=append
+
+set -euo pipefail
+
+manifest="$1"
+search_dir="$2"
+
+exec twig diamond-pw \
+  -i "$manifest" \
+  -o "$search_dir" \
+  --jobs 4 \
+  --threads 8
+```
+
+Submit from a shared project directory. Change the example memory and
+wall-time requests to suit the study and partition.
+
+```bash
+sbatch \
+  --mem=64G \
+  --time=12:00:00 \
+  diamond-pw.sbatch \
+  "$PWD/samples.tsv" \
+  "$PWD/search/"
+```
+
+Use the same submission after a timeout or interruption. A new submission
+gets a new log named by its Slurm job ID. Keep those logs outside the search
+directory. Match the original inputs, search settings, and DIAMOND version.
+You can adjust jobs and threads for the new allocation. Wait for the previous
+writer to stop before resubmitting to the same directory.
+[Slurm batch options](https://slurm.schedmd.com/sbatch.html)
+
+## Review the receipt and attempt history
+
+The completed `search.json` records the publishing invocation's command
+as an argument list, its UTC start time as `started_at`, and its elapsed
+seconds as `elapsed_seconds`. Timing covers the invocation through
+verification of its results, just before writing the completion receipt.
+The receipt identifies the publishing attempt by `attempt_id`.
+
+Search invocations that acquire the destination writer lock and start work
+write `attempts/<attempt-id>.json`. The record captures the command, UTC
+start time, jobs, and threads. After an orderly exit it records a status,
+finish time, elapsed seconds, and pair counts when available. The statuses
+are `completed`, `verified` for a check of a previously completed search,
+`failed`, and `interrupted`. An abrupt stop can leave a record marked
+`running` with null finish time and elapsed seconds. The next search that
+acquires the writer lock marks that record `interrupted` and leaves the
+unknown timing fields null.
+
+A verification-only rerun adds an attempt and preserves the bytes of the
+existing completion receipt. Older completed receipts remain valid and may
+have no command or timing fields. `--plan` and `--check-only` do not
+write attempt records.
 
 ## Extend a completed search
 
@@ -59,9 +153,17 @@ Add rows to a copy of the full manifest and give the expanded search a new
 directory. Preview reuse before submitting the searches.
 
 ```bash
-twig diamond-pw --samples expanded.tsv --extend-from search -o search-v2 --plan
-twig diamond-pw --samples expanded.tsv --extend-from search -o search-v2 \
-  --jobs 4 --threads 8
+twig diamond-pw \
+  -i expanded.tsv \
+  --extend-from search/ \
+  -o search-v2/ \
+  --plan
+twig diamond-pw \
+  -i expanded.tsv \
+  --extend-from search/ \
+  -o search-v2/ \
+  --jobs 4 \
+  --threads 8
 ```
 
 The plan checks inventories and reusable hit checksums, queries the DIAMOND
@@ -76,3 +178,29 @@ adds five. Reused hits take up space in the child as independent
 checksum-verified copies. Resume an interrupted extension with the same
 parent and destination. After it completes, cluster the full new search with
 `twig families`, since new proteins can change existing memberships.
+
+## Run the search as a Slurm array
+
+Initialize a new search directory to freeze the protein inventory, scoring
+settings, and directed pairs. Twig schedules each target proteome in one
+batch so its database can be reused. Use `--batches N` to set the maximum
+number of batches. The default is 64, capped by the number of targets.
+
+```bash
+twig diamond-pw \
+  -i samples.tsv \
+  -o search/ \
+  --jobs 2 \
+  --threads 2 \
+  --slurm-init account=eaton partition=eaton cpus-per-task=4
+
+sbatch search/diamond-pw.sbatch
+```
+
+Twig writes `batches.tsv`, a template, and `logs/` under the output directory.
+If Slurm is available, it validates the template with `sbatch --test-only`.
+The last successful batch verifies all pair files and publishes `search.json`
+for `twig families`. Retry a batch with
+`twig diamond-pw -o search/ --batch ID`. Run
+`twig diamond-pw -o search/ --finalize` to recover a publication interrupted
+after the last batch finished.

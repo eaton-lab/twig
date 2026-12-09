@@ -16,7 +16,12 @@ from tempfile import TemporaryDirectory
 from twig.locus.annotation import _unique_fasta
 from twig.locus.locus_summary import _write_table
 from twig.review.evidence import _build, _check, _digest
-from twig.seqlab.orthogroup_cds import _coverage_counts
+from twig.seqlab.alignment_exclusions import (
+    _codon_range,
+    _coverage,
+    _edited_alignment,
+    _excluded_copies,
+)
 from twig.treelab.tree_infer import _plan
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
@@ -140,6 +145,17 @@ def _validate(data, event):
             root not in members or family["copies"][root]["taxon"] != data["outgroup"]
         ):
             raise TwigError("Select an included transcript of the declared outgroup")
+    elif scope == "sample":
+        if value not in {"exclude", "include"} or key not in {
+            family["copies"][pid]["taxon"] for pid in family["seqs"]
+        }:
+            raise TwigError("Choose an aligned sample and a valid decision")
+    elif scope == "codons":
+        if not isinstance(key, str) or value not in {"exclude", "include"}:
+            raise TwigError("Choose a codon range and a valid decision")
+        # An existing range can still be removed if a realignment is shorter.
+        if value == "exclude" or key not in data.get("state", {}).get("codons", {}):
+            _codon_range(key, len(next(iter(family["seqs"].values()), "")) // 3)
     elif scope in {"full", "selection"}:
         allowed = (
             ("include", "exclude")
@@ -152,7 +168,9 @@ def _validate(data, event):
         raise TwigError("Unknown decision scope")
 
 
-def _save(db, data, version, reviewer, revision, evidence, events, binding=None):
+def _save(
+    db, data, version, reviewer, revision, evidence, events, binding=None, publish=None
+):
     if evidence != version or not reviewer.strip() or not events:
         raise TwigError("Missing decisions, reviewer, or stale evidence version")
     _check(data["pins"])
@@ -188,6 +206,8 @@ def _save(db, data, version, reviewer, revision, evidence, events, binding=None)
                     event["reason"].strip(),
                 ),
             )
+        if publish is not None:
+            publish()
     return current
 
 
@@ -205,21 +225,9 @@ def _state(history):
     return state
 
 
-def _coverage(policy, taxa):
-    if "coverage_groups" in policy:
-        rules = {
-            name: (v["min_taxa"], set(v["taxa"]))
-            for name, v in policy["coverage_groups"].items()
-        }
-        observed, failed = _coverage_counts(taxa, rules)
-        return dict(observed=observed, failed=failed)
-    return dict(
-        observed={"all": len(taxa)},
-        failed=[] if len(taxa) >= policy["min_taxa"] else ["all"],
-    )
-
-
-def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
+def _handoff(
+    out, data, state, scope, lineage=None, *, family_items=None, exclusions=None
+):
     out.mkdir(parents=True)
     alignments = out / "gene-trees" / "alignments"
     alignments.mkdir(parents=True)
@@ -230,6 +238,7 @@ def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
         baseline = item["family"]
         choices = state.get(group, {})
         annotations = choices.get("selection", {})
+        entries = (exclusions or {}).get(group, {}) if scope == "full" else {}
         root = None
         if scope == "lineage":
             entry = choices.get("lineage", {}).get(lineage)
@@ -249,6 +258,7 @@ def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
                 for p in item["seqs"]
                 if choices.get("full", {}).get(p, {}).get("value") != "exclude"
             }
+        members -= _excluded_copies(entries, item["copies"])
         taxa = {item["copies"][p]["taxon"] for p in members}
         check = _coverage(data["policy"], taxa)
         unchanged = scope == "full" and members == item["seqs"].keys()
@@ -262,6 +272,8 @@ def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
                 "below study coverage" if check["failed"] else "fewer than four tips"
             )
         gate = choices.get("inference", {}).get("family", {})
+        if hold := entries.get(("inference", "family")):
+            gate = dict(value="hold", reason=hold["reason"])
         if scope == "full" and gate.get("value") == "hold":
             decision, reason = "hold", gate["reason"]
         held = decision == "hold"
@@ -270,7 +282,18 @@ def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
         # only passing families enter the inference manifest.
         if members:
             path = alignments / f"{group}.nt.fa"
-            if members == item["seqs"].keys():
+            if any(scope == "codons" for scope, _ in entries):
+                raw, _ = _edited_alignment(
+                    Path(baseline["selected_source"]),
+                    baseline["sha256"],
+                    members,
+                    entries,
+                )
+                if raw:
+                    path.write_bytes(raw)
+                else:
+                    held, decision, reason = True, "hold", "all codons excluded"
+            elif members == item["seqs"].keys():
                 shutil.copyfile(baseline["selected_source"], path)
                 if digest_file(path) != baseline["sha256"]:
                     raise TwigError(f"{group}: baseline changed during export")
@@ -336,12 +359,12 @@ def _handoff(out, data, state, scope, lineage=None, *, family_items=None):
     _write_table(
         out / "gene-trees/input-manifest.tsv",
         manifest,
-        "orthogroup alignment_from_project_root sha256 decision".split(),
+        ["orthogroup", "alignment_from_project_root", "sha256", "decision"],
     )
     _write_table(
         out / "families.tsv",
         families,
-        "orthogroup decision reason selected_alignment sha256".split(),
+        ["orthogroup", "decision", "reason", "selected_alignment", "sha256"],
     )
     _write_table(out / "copies.tsv", ledger, list(ledger[0]))
     _write_table(out / "coverage.tsv", checks, list(checks[0]))

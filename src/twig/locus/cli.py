@@ -3,7 +3,7 @@
 from argparse import ArgumentParser
 from pathlib import Path
 
-from twig.cli.help import command_parser
+from twig.cli.help import _command_outline, command_parser
 
 
 def get_parser_locus_summary(parser=None) -> ArgumentParser:
@@ -341,14 +341,82 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         "locus-revise",
         "Compare bounded revision candidates without replacing inputs.",
     )
+    result.description = _command_outline(
+        "twig locus-revise",
+        "For a missing taxon, select an alignment project, families and target "
+        "taxa. Search each target genome and compare its annotated CDS and "
+        "protein-guided projections in separate family alignments. "
+        "Each trial uses the baseline alignment settings and coverage rule.",
+        "Test a coding model or transcript choice in the context of its family. "
+        "Manifest mode runs the alignment stages for the original CDS and each "
+        "eligible replacement. The target must already occur in the family input.",
+        "External-reference mode reuses the completed baseline and realigns "
+        "families with a proposed alternative. Retained-copy review reads saved "
+        "placements only. Inspect the comparison before choosing an alignment "
+        "for a separate twig tree-infer run.",
+    )
+    result.epilog = r"""Examples
+  twig locus-revise \
+    -i aligned-profile-05/ \
+    --groups OG0012322 \
+    --rescue-taxa Lactuca_sativa \
+    -o rescue/
+
+  twig locus-revise \
+    --manifest revision.json \
+    --macse /path/to/macse \
+    --trimal /path/to/trimal \
+    -o revisions/
+
+  twig locus-revise \
+    --reference-baseline aligned/ \
+    -o reference-review/
+
+  twig locus-revise \
+    --retained-copy-review reference-review/ \
+    -o retained-copies/
+
+Guide
+  https://eaton-lab.org/twig/locus-revise/"""
     io = result.add_argument_group("Input and output")
     tools = result.add_argument_group("Executables and cache")
     trial = result.add_argument_group("Revision trials")
     source = io.add_mutually_exclusive_group(required=True)
     source.add_argument(
+        "-i",
+        "--aligned",
+        type=Path,
+        metavar="DIR",
+        help="Completed alignment project for targeted missing-taxon rescue",
+    )
+    targets = result.add_argument_group("Targeted genome search")
+    targets.add_argument(
+        "--groups",
+        nargs="+",
+        metavar="FAMILY",
+        help="Search these families for each rescue taxon",
+    )
+    targets.add_argument(
+        "--rescue-taxa",
+        nargs="+",
+        metavar="TAXON",
+        help="Search these prepared samples for each family",
+    )
+    targets.add_argument(
+        "--targets",
+        type=Path,
+        metavar="TSV",
+        help="Explicit pairs with family and taxon columns",
+    )
+    targets.add_argument(
+        "--miniprot",
+        type=Path,
+        help="Protein-to-genome search executable (default: miniprot on PATH)",
+    )
+    source.add_argument(
         "--manifest",
         type=Path,
-        help="Manifest for bounded genomic revision",
+        help="Cases with an existing family member and its validated source CDS",
         metavar="JSON",
     )
     source.add_argument(
@@ -386,7 +454,10 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         help="minimap2 executable for external reference review",
     )
     tools.add_argument(
-        "--threads", type=int, default=1, help="Reference-search threads [%(default)s]."
+        "--threads",
+        type=int,
+        default=1,
+        help="Threads for genome or external-reference searches (default: %(default)s)",
     )
     tools.add_argument(
         "--tool-resource",
@@ -405,7 +476,7 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         "--cache-mode",
         choices=["reuse", "refresh"],
         default="reuse",
-        help="Policy for cached results [%(default)s].",
+        help="Policy for cached results (default: %(default)s).",
     )
     sensitivity = trial.add_mutually_exclusive_group()
     sensitivity.add_argument(
@@ -425,12 +496,12 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         type=int,
         choices=[0, 1, 2],
         default=2,
-        help="Maximum genomic candidates to test per case [%(default)s].",
+        help="Maximum projected exon chains per case (default: %(default)s)",
     )
     trial.add_argument(
         "--timeout",
         type=int,
         default=600,
-        help="Seconds per alignment trial [%(default)s].",
+        help="Time limit per genome backend or alignment trial, in seconds (default: %(default)s)",
     )
     return result

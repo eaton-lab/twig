@@ -75,7 +75,7 @@ To replay the coverage-ranked profile in your own run directory, use
 ```bash
 twig align \
   -i prepared/ \
-  --settings calibration-hybrid-grid/settings/profile-05.json \
+  --settings calibration-hybrid-grid/ \
   --workers 12 \
   -o aligned-hybrid-grid/
 ```
@@ -106,8 +106,8 @@ twig align-calibrate \
 The log shows the panel size at startup and confirms all trials were accounted for. Twig returned a nonzero exit status because two families had incomplete hybrid alignments. It still wrote the trial records and ranking.
 
 ```text
-[align-calibrate] 200 families × 4 profiles (profile-01, profile-02, profile-03, profile-04) = 800 trials with 24 workers.
-[align-calibrate] Finished 800/800 trials.
+YYYY-MM-DD HH:mm:ss | INFO | Calibration grid (families × profiles): 200 × 4. Trials: 800. Preset: hybrid. Workers: 24.
+YYYY-MM-DD HH:mm:ss | INFO | Trials recorded: 800/800
 ```
 
 Every completed alignment retained at least three parasites, three named outgroups and ten other taxa. Both hybrid settings stopped on the same two families. The coverage column uses the full 200-family panel. To compare utility and time fairly across engines, the last two columns use the 198 families for which every trial completed and every unfiltered alignment preserved the submitted bases.
@@ -132,12 +132,19 @@ Every completed alignment retained at least three parasites, three named outgrou
 
 | File in `calibration/` | Question it answers |
 | --- | --- |
-| `calibration.json` | Which families, profiles, seed and coverage policy were tested? |
+| `calibration.json` | Which families, profiles, seed and coverage policy were tested? Records the command, UTC start and finish times, elapsed seconds, status, and trial counts. |
 | `setting-usage.tsv` | How many families in each profile reached a step using this setting? `exercised` includes reuse of a verified upstream result; it does not imply that changing the value changed the alignment. `inactive` means the route skipped this setting. `unassessed` means the stage or its evidence was incomplete. Each row sums to the panel size. A zero exercised count supplies no evidence for choosing that value. |
 | `comparison.tsv` | Which families retained adequate taxon coverage? How did shared codons, occupancy, informative sites, retained copies and execution time change? |
 | `copies.tsv` and `trials.tsv` | Which copies were lost or gained, and at which stage did a trial finish? |
 | `<family>/<profile>/` | What do the filtered NT and AA alignments look like? Read `stages.log` for tool messages and `trial.json` for execution status and errors. |
 | `recommendation.json` and `settings/` | Which settings ranked first overall and within each engine? Which ties, scores and estimated times support that choice? |
+
+The progress log goes to stderr. Individual alignment stages write to their
+trial's `stages.log`. The `calibration.json` receipt starts with
+`status=running` and null finish time and runtime. On an orderly exit,
+it records `completed`, `failed`, or `interrupted`. A hard stop
+can leave the receipt marked `running` with unknown runtime.
+`--rank-only` reads an existing run and prints the ranking JSON to stdout.
 
 The ranking first considers profiles whose trials finished or reached a documented filter rejection. Within those profiles it maximizes the number of eligible families, then mean family utility. A codon is shared when it is callable in at least half the input taxa, rounded up, with a minimum of two. Utility averages two quantities by default. The first is the fraction of the best shared-codon count for that family across eligible profiles. The second is the fraction of taxon-by-codon cells with callable sequence. An ineligible family contributes zero. Multiple copies from one taxon count once per codon.
 
@@ -145,7 +152,7 @@ Check the alignments where the profiles disagree, especially if extra sites fall
 
 ## Replay or vary settings
 
-Read `preferred_profile` relative to the calibration directory. Here the strict full-panel choice is `settings/profile-04.json`. The earlier standalone replay used that benchmark’s hybrid `settings/profile-02.json`. The [current alignment example](align.md) uses the winner of the subsequent hybrid grid, `calibration-hybrid-grid/settings/profile-05.json`. Profile names are local to each calibration directory. A null value means the panel provides no eligible recommendation. Examine `stage_status` and `coverage` in `comparison.tsv` to distinguish tool failure, filter rejection and insufficient retained taxa.
+Pass the calibration directory to `twig align --settings` to use its saved `preferred_profile`. Pass a specific profile JSON when you want to choose a different profile. Here the strict full-panel choice is `settings/profile-04.json`. The earlier standalone replay used that benchmark’s hybrid `settings/profile-02.json`. The [current alignment example](align.md) uses the winner of the subsequent hybrid grid, `calibration-hybrid-grid/settings/profile-05.json`. Profile names are local to each calibration directory. A null value means the panel provides no eligible recommendation. Examine `stage_status` and `coverage` in `comparison.tsv` to distinguish tool failure, filter rejection and insufficient retained taxa.
 
 ```bash
 # Replay the selected hybrid settings from the matched comparison.

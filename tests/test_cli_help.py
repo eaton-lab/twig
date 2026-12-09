@@ -36,6 +36,7 @@ def test_every_command_documents_its_options():
 @pytest.mark.parametrize(
     "command,section",
     [
+        ("diamond-pw", "DIAMOND search"),
         ("families", "Family clustering"),
         ("prepare", "Family membership"),
         ("align", "Alignment profile"),
@@ -57,13 +58,47 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
     # Legacy banners and shell examples retain their author's line breaks.
     options = help_text.split("options:\n", 1)[1].split("\nExamples", 1)[0]
     assert all(len(line) <= width for line in options.splitlines())
+    if command == "diamond-pw":
+        io = options.split("Input and output:\n", 1)[1].split("\n\n", 1)[0]
+        flags = [
+            line.strip() for line in io.splitlines() if line.lstrip().startswith("-")
+        ]
+        assert flags[0].startswith("-i, --samples TSV")
+        assert flags[1].startswith("-o, --outdir DIR")
+        assert "--more-sensitive" in help_text.split("options:", 1)[0]
+        assert "default: 0.001" in options
+        assert "DIAMOND default: 25" in " ".join(options.split())
     if command == "families":
+        assert "-i, --search" in options
         row = next(line for line in options.splitlines() if "--output" in line)
         assert "-o, --output DIR" in row and "memberships.tsv" in row
         assert "inventory.tsv" in help_text and "search.json" in help_text
+        for default in ("pair-fit", "1.2", "1", "mcl on PATH"):
+            assert f"(default: {default})" in " ".join(options.split())
+        assert "\nExamples\n--------\n" in help_text
+    if command == "align-calibrate":
+        io = options.split("Input and output:\n", 1)[1].split("\n\n", 1)[0]
+        flags = [
+            line.strip().split()[0].rstrip(",")
+            for line in io.splitlines()
+            if line.lstrip().startswith("-")
+        ]
+        assert flags == ["-i", "-o", "--rank-only"]
     if command == "prepare":
+        assert "-e, --external-reference TSV" in options
+        assert "More batches can reduce memory per worker." in " ".join(options.split())
+        assert "--workers controls concurrency." in " ".join(options.split())
         assert "--unassigned TSV" in options and "@others" in options
-    if command in {"prepare", "align", "align-calibrate", "align-pre", "review"}:
+        assert "\nExamples\n--------\n" in help_text
+    if command in {
+        "diamond-pw",
+        "families",
+        "prepare",
+        "align",
+        "align-calibrate",
+        "align-pre",
+        "review",
+    }:
         description = help_text.split("\n\n", 1)[1].split("\n\noptions:", 1)[0]
         lines = description.splitlines()
         assert lines[0] == lines[2] == lines[-1] == "-" * 67
@@ -73,6 +108,45 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
         )
         assert "https://eaton-lab.org/twig/" in help_text
         assert '"schema_version"' not in help_text
+
+
+def test_families_and_prepare_input_aliases():
+    families = subcommands.get_parser_families()
+    for flag in ("-i", "--search", "-s"):
+        assert families.parse_args([flag, "search/", "-o", "families/"]).search == Path(
+            "search/"
+        )
+    prepare = subcommands.get_parser_prepare()
+    for flag in ("-e", "--external-reference"):
+        args = prepare.parse_args(
+            ["-i", "samples.tsv", "-o", "prepared/", flag, "reference.tsv"]
+        )
+        assert args.external_reference == Path("reference.tsv")
+        assert args.batches == 64 and args.workers == 1
+
+
+def test_command_help_registers_only_selected_parser(monkeypatch):
+    def unexpected_parser(*args):
+        pytest.fail("Unrelated parser was registered")
+
+    monkeypatch.setattr(subcommands, "get_parser_families", unexpected_parser)
+    with pytest.raises(SystemExit) as exit_info:
+        main("diamond-pw --help")
+    assert exit_info.value.code == 0
+
+
+@pytest.mark.parametrize("flag", ["-v", "--version"])
+def test_version_skips_command_parser_registration(monkeypatch, capsys, flag):
+    from twig import __version__
+
+    def unexpected_parser(*args):
+        pytest.fail("A command parser was registered for --version")
+
+    monkeypatch.setattr(subcommands, "get_parser_diamond_pw", unexpected_parser)
+    with pytest.raises(SystemExit) as exit_info:
+        main(flag)
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"twig {__version__}\n"
 
 
 def test_top_level_command_list(monkeypatch, capsys):
@@ -177,7 +251,7 @@ def test_public_align_command_replays_documented_profile():
     args = subcommands.get_parser_align().parse_args(words)
     assert args.prepared == Path("prepared")
     assert args.output == Path("aligned-profile-05")
-    assert args.settings == Path("calibration-hybrid-grid/settings/profile-05.json")
+    assert args.settings == Path("calibration-hybrid-grid")
     assert args.workers == 12
 
 

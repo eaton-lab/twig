@@ -487,6 +487,12 @@ def _review(args):
             next(iter(catalog.values())).keys(),
         )
         groups = _queries(prepared, prep, panel, recs, root)
+        print(
+            f"[locus-revise] Placing copies from {len(groups)} families on the "
+            "external reference. Reusing the saved baseline alignments.",
+            file=sys.stderr,
+            flush=True,
+        )
         receipt["tools"] = _search(root, files, args)
         hits = _proteins(root / "hits.tsv", catalog)
         coding = _genome(root / "coding.paf", bins)
@@ -550,6 +556,12 @@ def _review(args):
             )
             alternative_states = {}
             if options and b[1] == "completed":
+                print(
+                    f"[locus-revise] {group}: realigning to test {options[0][4]} "
+                    f"for {options[0][1]}.",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 alt, copies = _trial(
                     group,
                     options[0],
@@ -633,4 +645,10 @@ def _review(args):
     finally:
         _atomic_json(root / "review.json", receipt)
     print(f"Reviewed {len(results)} families in {root}")
+    print(
+        f"[locus-revise] Attempted {receipt['trials']} alternative alignments. "
+        f"Compare candidate retention and coverage in {root / 'comparison.tsv'}. "
+        "Gene-tree inference is a separate step.",
+        file=sys.stderr,
+    )
     return root

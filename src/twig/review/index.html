@@ -120,8 +120,17 @@
     <section id="codons"><h2>Codon alignment</h2>
       <div id="isoformComparison" aria-label="Isoform comparison" tabindex="-1" hidden></div>
       <p id="alnHelp"></p><div id="baseLegend" aria-label="Nucleotide colors"></div>
-      <div class="tools"><button id="prevCodons">Previous codons</button><span id="codonRange"></span><button id="nextCodons">Next codons</button></div>
-      <div id="alignment" tabindex="0"></div>
+      <div id="membershipLegend" role="group" aria-label="Sequence label colors"></div>
+      <div id="alignment" role="region" aria-label="Scrollable codon alignment" tabindex="0"></div>
+      <details id="codonExclusions" hidden>
+        <summary>Codon exclusions for tree inference</summary>
+        <div class="tools">
+          <label>Codon range <input id="codonRangeEdit" placeholder="e.g. 12-16"/></label>
+          <label>Reason <input id="codonExclusionReason"/></label>
+          <button id="excludeCodons">Exclude range</button>
+        </div>
+        <ul id="excludedCodonRanges"></ul>
+      </details>
       <section id="terminalPanel" aria-labelledby="terminalTitle">
         <h3 id="terminalTitle">Disputed coding ends</h3>
         <div id="terminalEvidence"></div>
@@ -135,7 +144,11 @@
      <h2>
       Decisions
      </h2>
-     <p>For a full-family decision, check the transcript below, enter your reason and save. This changes only the selected copy’s membership in the next export.</p>
+     <p>Full-family decisions control whether the selected transcript is used for tree inference.</p>
+     <div class="tools" id="sampleExclusion" hidden>
+      <label>Reason <input id="sampleExclusionReason"/></label>
+      <button id="excludeSample">Exclude selected sample in this locus</button>
+     </div>
      <p id="prior"></p>
      <div class="tools">
       <label>

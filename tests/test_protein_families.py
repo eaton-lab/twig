@@ -6,6 +6,8 @@ import json
 import os
 import random
 import shutil
+import sys
+from datetime import datetime, timezone
 
 import numpy as np
 import pytest
@@ -134,7 +136,42 @@ def test_mcl_rejects_bad_partitions(tmp_path):
             families._read_mcl(path, 3)
 
 
-def test_search_cluster_prepare_real_tools(tmp_path):
+@pytest.mark.parametrize(
+    "output_kind,options,expected",
+    [
+        (
+            "directory",
+            "--threads 10",
+            "Output path {output} already exists. Choose a new output directory.",
+        ),
+        (
+            "symlink",
+            "",
+            "Output path {output} already exists. Choose a new output directory.",
+        ),
+        (None, "--threads 0", "--threads must be at least 1 (got 0)."),
+        (None, "--inflation 1", "--inflation must be greater than 1 (got 1.0)."),
+        (None, "--inflation nan", "--inflation must be finite (got nan)."),
+    ],
+)
+def test_families_validation_errors(tmp_path, capsys, output_kind, options, expected):
+    output = tmp_path / "families"
+    if output_kind == "directory":
+        output.mkdir()
+    elif output_kind == "symlink":
+        output.symlink_to(tmp_path / "missing")
+    assert main(f"families -s {tmp_path / 'search'} -o {output} {options}") == 1
+    captured = capsys.readouterr()
+    assert not captured.out
+    errors = [
+        line.split(" | ERROR | ", 1)[1]
+        for line in captured.err.splitlines()
+        if " | ERROR | " in line
+    ]
+    assert errors == [expected.format(output=output)]
+
+
+def test_search_cluster_prepare_real_tools(tmp_path, capsys, monkeypatch):
     diamond = shutil.which("diamond")
     mcl = os.environ.get("TWIG_TEST_MCL") or shutil.which("mcl")
     if not (diamond and mcl):
@@ -186,12 +223,46 @@ def test_search_cluster_prepare_real_tools(tmp_path):
         assert repaired.readline().count("\t") == 2
     for mode in ("pair-fit", "geometric-rbh"):
         out = tmp_path / mode
-        assert (
-            main(f"families --search {search} --scoring {mode} --mcl {mcl} -o {out}")
-            == 0
-        )
+        capsys.readouterr()
+        invocation = f"families --search {search} --scoring {mode} --mcl {mcl} -o {out}"
+        started = datetime.now(timezone.utc)
+        if mode == "pair-fit":
+            expected_command = ["/env/bin/twig", *invocation.split()]
+            with monkeypatch.context() as patch:
+                patch.setattr(sys, "argv", expected_command)
+                assert main() == 0
+        else:
+            expected_command = ["twig", *invocation.split()]
+            assert main(invocation) == 0
+        finished = datetime.now(timezone.utc)
         groups = out / "memberships.tsv"
+        captured = capsys.readouterr()
+        assert captured.out.splitlines() == [str(groups)]
         metadata = json.loads((out / "twig-families.json").read_text())
+        assert metadata["command"] == expected_command
+        assert started <= datetime.fromisoformat(metadata["started_at"]) <= finished
+        assert (
+            0
+            <= metadata["elapsed_seconds"]
+            <= (finished - started).total_seconds() + 0.001
+        )
+        expected_messages = (
+            "Starting family inference",
+            "Verified 9 proteins across 2 samples",
+            f"Normalizing 4 directed hit blocks with {mode} scoring (worker limit: 1)",
+            "Estimating graph cutoffs",
+            "Writing sparse MCL graph for 9 proteins",
+            "(inflation: 1.2, threads: 1)",
+            "MCL finished",
+            (
+                f"Clustering complete: {metadata['families']} families, "
+                f"{metadata['assigned']} assigned proteins, "
+                f"{metadata['unassigned']} unassigned proteins"
+            ),
+            "Wrote memberships.tsv, unassigned.tsv, twig-families.json and mcl.log",
+        )
+        for message in expected_messages:
+            assert message in captured.err
         assert metadata["inventory_sha256"] == receipt["inventory_sha256"]
         with groups.open() as stream:
             members = list(csv.DictReader(stream, delimiter="\t"))
@@ -201,7 +272,7 @@ def test_search_cluster_prepare_real_tools(tmp_path):
         assert all(
             assigned[f"A__id{i}"] == assigned[f"B__id{i}"] != "" for i in range(4)
         )
-        assert len(set(assigned.values())) == 5
+        assert set(assigned.values()) == {"", "OG1", "OG2", "OG3", "OG4"}
         prepared = tmp_path / (mode + "-prepared")
         assert (
             main(f"prepare --samples {manifest} --groups {groups} -o {prepared}") == 0

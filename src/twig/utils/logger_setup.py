@@ -37,13 +37,10 @@ from loguru import logger
 def formatter(record):
     """Custom formatter that allows for progress bar."""
     end = record["extra"].get("end", "\n")
-    fmessage = (
-        "{time:YYYY-MM-DD HH:mm:ss} | "
-        "<level>{level:<8}</level> <white>|</white> "
-        "<magenta>{file:<20}</magenta> <white>|</white> "
-        "{message}"
+    return (
+        "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
+        "<level>{level}</level> | <level>{message}</level>"
     ) + end
-    return fmessage
 
 
 def color_support():
@@ -111,4 +108,3 @@ def setup_loguru_worker(log_level: str) -> None:
 
 if __name__ == "__main__":
     pass
-

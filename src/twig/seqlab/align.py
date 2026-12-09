@@ -14,15 +14,22 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import monotonic
 from uuid import uuid4
+
+from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_checkpoint import _Checkpoints
 from twig.seqlab.alignment_publication import _publish
-from twig.seqlab.align_settings import _DEFAULT_PRESET, _read_settings
+from twig.seqlab.align_settings import (
+    _DEFAULT_PRESET,
+    _calibration_profile,
+    _read_settings,
+)
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
-from twig.utils import TwigError
+from twig.utils import TwigError, set_log_level
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import _atomic_json
 from twig.utils.stages import _bounded_command
@@ -222,13 +229,77 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
+    from twig.cli.receipt import _Invocation
+    from twig.seqlab.align_selection import _select_align_groups
+    from twig.seqlab.alignment_provenance import _alignment_code, _resume_signature
+
+    from twig.utils.slurm_plan import (
+        _batch_assignments,
+        _batches,
+        _initialize,
+        _slurm_options,
+    )
+
+    slurm_init = getattr(args, "slurm_init", None)
+    finalize = getattr(args, "finalize", False)
+    if finalize or (
+        args.prepared is None
+        and getattr(args, "batch", None) is not None
+        and slurm_init is None
+    ):
+        from twig.seqlab.align_slurm import _align_batch
+
+        if args.prepared is not None or (
+            finalize and getattr(args, "batch", None) is not None
+        ):
+            raise TwigError(
+                "Use -o alone with --finalize, or -o with --batch for a Slurm worker"
+            )
+        set_log_level("INFO")
+        return _align_batch(args)
+    if args.prepared is None:
+        raise TwigError("Supply a prepared project with -i")
+    if (args.output / "slurm-plan.json").is_file():
+        raise TwigError("Use -o with --batch to resume an initialized Slurm project")
+    if slurm_init is not None and args.resume:
+        raise TwigError("--slurm-init requires a new output directory")
+
+    invocation = _Invocation(args)
+    started = invocation.started
+    set_log_level("INFO")
+    logger.info("Starting family alignment from {} in {}", args.prepared, args.output)
     if args.workers < 1 or (args.timeout is not None and args.timeout < 1):
         raise TwigError("Worker count and timeout must be positive")
-    panel, policy, post_options, selection_sha256 = _load_panel(args, all_eligible=True)
-    settings = _read_settings(
-        getattr(args, "settings", None),
-        preset=getattr(args, "preset", None) or _DEFAULT_PRESET,
+    legacy_source = getattr(args, "resume_source", None)
+    if legacy_source is not None and not args.resume:
+        raise TwigError("--resume-source requires --resume")
+    profile = getattr(args, "settings", None)
+    preset = getattr(args, "preset", None) or _DEFAULT_PRESET
+    calibration_profile = None
+    if profile is not None and profile.is_dir():
+        settings, calibration_profile = _calibration_profile(profile)
+        logger.info(
+            "Using recommended calibration profile {}", calibration_profile["profile"]
+        )
+    else:
+        settings = _read_settings(profile, preset=preset)
+        if profile is not None:
+            logger.info("Using alignment settings from {}", profile)
+        else:
+            logger.info("Using the {} alignment preset", preset)
+    logger.info("Verifying prepared family inputs")
+    verification_started = monotonic()
+    panel, policy, post_options, selection_sha256 = _load_panel(
+        _select_align_groups(args), all_eligible=True
     )
+    logger.info(
+        "Verified {:,} prepared families in {:.2f}s",
+        len(panel),
+        monotonic() - verification_started,
+    )
+    if slurm_init is not None:
+        batches = _batches(panel, _batch_assignments(args.prepared.resolve()))
+        slurm_options = _slurm_options(slurm_init, "align", batches, args.workers)
     root = args.output.resolve()
     if (root / "calibration.json").is_file():
         raise TwigError(
@@ -249,10 +320,7 @@ def run_align(args: Namespace) -> None:
         # A half-finished prior run can be retried only with the same scientific inputs.
         # Execution concurrency and deadlines may change between attempts.
         source = Path(__file__).resolve().parents[1]
-        pins = {
-            str(path.relative_to(source)): _sha256(path)
-            for path in sorted(source.rglob("*.py"))
-        }
+        pins = {}
         tools = ["macse", "trimal"]
         reference_pep = None
         if settings["align-pre"].get("trim-method") == "homolog-blocks":
@@ -291,6 +359,7 @@ def run_align(args: Namespace) -> None:
             coverage=policy,
             groups=sorted(panel),
             code_and_tools=pins,
+            alignment_code=_alignment_code(source),
             settings=settings,
         )
         if reference_pep is not None:
@@ -302,39 +371,61 @@ def run_align(args: Namespace) -> None:
             p.name != ".align.lock" for p in root.iterdir()
         ):
             raise TwigError(f"Cannot resume from an unrecognized directory: {root}")
-        if (
-            run_file.exists()
-            and json.loads(run_file.read_text())["signature"] != signature
+        previous = json.loads(run_file.read_text()) if run_file.exists() else None
+        if previous is not None:
+            signature = _resume_signature(
+                root, previous["signature"], signature, legacy_source
+            )
+        receipt = dict(signature=signature, workers=args.workers, timeout=args.timeout)
+        if origin := (previous or {}).get("calibration_profile") or calibration_profile:
+            receipt["calibration_profile"] = origin
+        _atomic_json(run_file, receipt)
+        if slurm_init is not None:
+            with invocation.record(
+                root / "align.json", history=True, details={"action": "slurm-init"}
+            ):
+                _initialize(
+                    root,
+                    "align",
+                    batches,
+                    slurm_options,
+                    {"run_sha256": _sha256(run_file)},
+                    '--workers "$SLURM_CPUS_PER_TASK"',
+                )
+            return
+        # Keep timing out of the scientific receipt, which downstream readers pin.
+        with invocation.record(
+            root / "align.json",
+            history=True,
+            details={"workers": args.workers, "timeout": args.timeout},
         ):
-            raise TwigError(
-                "The prior run used different inputs, settings or executables. Use a new output directory."
+            (root / "gene-trees").mkdir(exist_ok=True)
+            logger.info(
+                "Aligning {:,} families (workers: {}, engine: {})",
+                len(panel),
+                args.workers,
+                settings["align-cds"].get("engine", "macse"),
             )
-        _atomic_json(
-            run_file,
-            dict(signature=signature, workers=args.workers, timeout=args.timeout),
-        )
-        (root / "gene-trees").mkdir(exist_ok=True)
-        print(
-            f"[align] {len(panel)} families, {args.workers} workers, "
-            f"engine={settings['align-cds'].get('engine', 'macse')}.",
-            file=sys.stderr,
-            flush=True,
-        )
-        with TemporaryDirectory(prefix=".summaries-", dir=root) as temporary:
-            failures = _run_panel(
-                panel,
+            with TemporaryDirectory(prefix=".summaries-", dir=root) as temporary:
+                failures = _run_panel(
+                    panel,
+                    root,
+                    policy,
+                    post_options,
+                    args,
+                    Path(temporary),
+                    settings,
+                    lock.fileno(),
+                )
+            logger.info(
+                "Alignment decisions published to {} in {:.2f}s",
                 root,
-                policy,
-                post_options,
-                args,
-                Path(temporary),
-                settings,
-                lock.fileno(),
+                monotonic() - started,
             )
-        if failures:
-            raise TwigError(
-                f"{len(failures)} families failed or timed out. See {root / 'families.tsv'}"
-            )
+            if failures:
+                raise TwigError(
+                    f"{len(failures)} families failed or timed out. See {root / 'families.tsv'}"
+                )
     print(f"Wrote {len(panel)} family decisions to {root}")
 
 
@@ -372,13 +463,14 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
     # Close the writer before the executor waits on interruption. Workers inherit
     # the run lock until they exit, preventing concurrent publication on resume.
     read_fd, write_fd = os.pipe()
-    with os.fdopen(read_fd, "rb") as reader, ThreadPoolExecutor(
-        max_workers=args.workers
-    ) as pool, os.fdopen(write_fd, "wb") as controller, (scratch / "families.tsv").open(
-        "x"
-    ) as families, (scratch / "copies.tsv").open("x") as copies, (
-        scratch / "input-manifest.tsv"
-    ).open("x") as trees:
+    with (
+        os.fdopen(read_fd, "rb") as reader,
+        ThreadPoolExecutor(max_workers=args.workers) as pool,
+        os.fdopen(write_fd, "wb") as controller,
+        (scratch / "families.tsv").open("x") as families,
+        (scratch / "copies.tsv").open("x") as copies,
+        (scratch / "input-manifest.tsv").open("x") as trees,
+    ):
         fw, cw, tw = (
             csv.writer(f, delimiter="\t", lineterminator="\n")
             for f in (families, copies, trees)
@@ -401,7 +493,9 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
         # Submission order can follow the requested schedule. Publishing in family
         # order keeps the public ledgers independent of concurrency and scheduling.
         jobs = {g: pool.submit(process, (g, inputs)) for g, inputs in panel.items()}
-        for group in sorted(jobs):
+        total = len(jobs)
+        report_every = max(1, (total + 9) // 10)
+        for count, group in enumerate(sorted(jobs), 1):
             family, rows = jobs[group].result()
             selected = ""
             if family[-2]:
@@ -415,12 +509,14 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
             trees.flush()
             if family[1] not in {"completed", "rejected"}:
                 failures.append(family[0])
+            if count == 1 or count == total or count % report_every == 0:
+                logger.info("Family decisions recorded: {:,}/{:,}", count, total)
     _publish(root, scratch, alignments)
-    print(
-        f"[align] {len(alignments)}/{len(panel)} families eligible for tree inference; "
-        f"{len(failures)} failed or timed out. See families.tsv.",
-        file=sys.stderr,
-        flush=True,
+    logger.info(
+        "{:,}/{:,} families eligible for tree inference. {:,} failed or timed out. See families.tsv.",
+        len(alignments),
+        len(panel),
+        len(failures),
     )
     return failures
 

@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import os
+from importlib import import_module
 from pathlib import Path
 
 from twig.cli.subcommands import (
@@ -11,12 +12,8 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
-from twig.seqlab.align_cds import run_align_cds
-from twig.seqlab.align_post import run_align_post
-from twig.seqlab.align_pre import run_align_pre
 from twig.seqlab.align_settings import _argv
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
-from twig.seqlab.shared_core import _write_core
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
 
@@ -146,10 +143,9 @@ def _align_steps(
     if parents:
         pre_options.extend(["--isoform-parent-map", parents])
     jobs = (
-        ("align-pre", run_align_pre, get_parser_align_pre, pre_options, pre, pre),
+        ("align-pre", get_parser_align_pre, pre_options, pre, pre),
         (
             "align-cds",
-            run_align_cds,
             get_parser_align_cds,
             ["-i", pre, "-o", aligned, *_argv(settings.get("align-cds", {}))],
             aligned,
@@ -157,7 +153,6 @@ def _align_steps(
         ),
         (
             "align-post",
-            run_align_post,
             get_parser_align_post,
             [
                 "-i",
@@ -173,7 +168,7 @@ def _align_steps(
     )
     stages = {}
     prefix_key = ()
-    for name, operation, parser, options, expected, prefix in jobs:
+    for name, parser, options, expected, prefix in jobs:
         if checkpoints is not None:
             restored = checkpoints.restore(name, expected, prefix)
             if restored is not None:
@@ -203,6 +198,11 @@ def _align_steps(
             options.extend(
                 ["--pre-evidence", str(pre.resolve()) + ".homolog-blocks.json"]
             )
+        # Load a backend only if neither a checkpoint nor a cached stage can serve it.
+        module_name = name.replace("-", "_")
+        operation = getattr(
+            import_module(f".{module_name}", __package__), f"run_{module_name}"
+        )
         status = stages[name] = _run_stage(operation, parser, options, expected, prefix)
         if (
             name == "align-pre"
@@ -217,6 +217,8 @@ def _align_steps(
             and status["status"] == "completed"
             and core_policy is not None
         ):
+            from twig.seqlab.shared_core import _write_core
+
             _write_core(pre, core_policy)
         if checkpoints is not None:
             checkpoints.save(name, expected, prefix, status)

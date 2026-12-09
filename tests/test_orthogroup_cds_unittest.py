@@ -274,7 +274,7 @@ class TestGroupCDS(TestCase):
                     }
                 ),
             )
-        self.assertIn("Finished 2/2 trials.", stderr.getvalue())
+        self.assertIn("Trials recorded: 2/2", stderr.getvalue())
         saved = json.loads((calibration / "recommendation.json").read_text())
         self.assertEqual(align_calibrate._rerank(calibration, 0.5), saved)
         self.assertEqual(
@@ -402,6 +402,12 @@ class TestGroupCDS(TestCase):
         (self.root / "B.pep.fa").write_text(">P1\nM\n>P2\nM\n")
         first = self.root / "prepared-samples"
         self.assertEqual(twig(f"prepare --samples {samples} -o {first}"), 0)
+        receipt = json.loads((first / "prepare.json").read_text())
+        self.assertEqual(
+            receipt["command"], ["twig", "prepare", "--samples", str(samples), "-o", str(first)]
+        )
+        self.assertTrue(receipt["started_at"].endswith("+00:00"))
+        self.assertGreaterEqual(receipt["elapsed_seconds"], 0)
         self.assertIn(">Plant_A__P1\nM\n", (first / "pep/Plant_A.fa").read_text())
         self.assertIn(">Plant_B__P1\nM\n", (first / "pep/Plant_B.fa").read_text())
         with gzip.open(first / "protein-to-source.tsv.gz", "rt") as handle:

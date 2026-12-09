@@ -1,13 +1,16 @@
 """A live review consumes finished family receipts independently of run completion."""
 
+import csv
+import json
 from argparse import Namespace
 from pathlib import Path
 
 import pytest
 
+from twig.cli.subcommands import get_parser_tree_infer
 from twig.review.live import _LiveReview
-from twig.review.session import _history
-from twig.treelab.tree_infer import _plan
+from twig.review.session import _history, _save
+from twig.treelab.tree_infer import _plan, run_tree_infer
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
@@ -415,3 +418,180 @@ def test_terminal_junction_counts_require_matching_assembly_and_strand(tmp_path)
         out.write("c\t10\t19\t2\t1\t0\t4\t1\t12\n")
     with pytest.raises(TwigError, match="Repeated stranded intron"):
         _junction_index(manifest, tmp_path, {})
+
+
+def test_direct_tree_inference_uses_finished_receipts_and_saved_exclusions(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    source = _completed(root, G1)
+    live = _LiveReview(args)
+    live._queue([])
+    _decide(live, G1, "sample", "A", "exclude")
+    _decide(live, G1, "codons", "2-2", "exclude")
+
+    binary = tmp_path / "fake-iqtree"
+    binary.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import sys
+
+if "--version" in sys.argv:
+    print("fixture IQ-TREE")
+else:
+    text = Path("input.fa").read_text()
+    assert text.count("GCT") == 4 and "AGG" not in text, text
+    Path("ml.treefile").write_text("((T000001,T000002),T000003,T000004);")
+""")
+    binary.chmod(0o755)
+    out = tmp_path / "trees"
+    infer = get_parser_tree_infer().parse_args(
+        ["-i", str(root), "-o", str(out), "--iqtree", str(binary)]
+    )
+    run_tree_infer(infer)
+    assert not (root / "families.tsv").exists()
+    assert "AGG" in source.read_text()
+    snapshot = out / "families" / G1 / "reviewed.nt.fa"
+    assert "A__copy" not in snapshot.read_text() and "AGG" not in snapshot.read_text()
+    assert list(json.loads((out / "run.json").read_text())["alignment_receipts"]) == [
+        G1
+    ]
+    exclusions = out / "input-exclusions.tsv"
+    assert exclusions.read_bytes() == (root / "exclusions.tsv").read_bytes()
+
+    live.fits.append(str(out))
+    live._queue(_history(live.db))
+    assert live._context(G1, _history(live.db))[0]["families"][G1]["tree"]
+    _decide(live, G1, "codons", "2-2", "include")
+    with (root / "exclusions.tsv").open(newline="") as stream:
+        assert [row["scope"] for row in csv.DictReader(stream, delimiter="\t")] == [
+            "sample"
+        ]
+    assert "codons" in exclusions.read_text()
+
+    _completed(root, G2)
+    live._queue(_history(live.db))
+    _decide(live, G1)
+    _decide(live, G2, "codons", "1-2", "exclude")
+    infer.output = out2 = tmp_path / "trees-later"
+    run_tree_infer(infer)
+    with (out2 / "trees.tsv").open(newline="") as stream:
+        rows = {r["orthogroup"]: r for r in csv.DictReader(stream, delimiter="\t")}
+    assert rows[G1]["status"] == rows[G2]["status"] == "held"
+    assert rows[G2]["reason"] == "all codons excluded"
+
+
+def test_direct_tree_inference_combines_disjoint_running_alignments(tmp_path):
+    first, second, pending = (
+        tmp_path / name for name in ("first", "second", "pending")
+    )
+    for root, group in zip((first, second, pending), (G1, G2, "OG100"), strict=True):
+        root.mkdir()
+        _atomic_json(
+            root / "run.json",
+            {"signature": {"coverage": {"min_taxa": 4}, "groups": [group]}},
+        )
+    first_source = _completed(first, G1, n=4)
+    _completed(second, G2, n=5)
+    session = tmp_path / "session"
+    session.mkdir()
+    live = _LiveReview(
+        Namespace(
+            align=[second], session=session, groups=None, trees=[], genetic_code=None
+        )
+    )
+    live._queue([])
+    _decide(live, G2, "sample", "E", "exclude")
+    _decide(live, G2, "codons", "2-2", "exclude")
+
+    binary = tmp_path / "fake-iqtree"
+    binary.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import sys
+if "--version" in sys.argv:
+    print("fixture IQ-TREE")
+else:
+    Path("ml.treefile").write_text("((T000001,T000002),T000003,T000004);")
+""")
+    binary.chmod(0o755)
+    out = tmp_path / "combined-trees"
+    parser = get_parser_tree_infer()
+    args = parser.parse_args(
+        [
+            "-i",
+            str(first),
+            str(second / "twig-post"),
+            "-i",
+            str(pending),
+            "-o",
+            str(out),
+            "--iqtree",
+            str(binary),
+        ]
+    )
+    run_tree_infer(args)
+    assert (
+        out / "families" / G1 / "reviewed.nt.fa"
+    ).read_bytes() == first_source.read_bytes()
+    edited = (out / "families" / G2 / "reviewed.nt.fa").read_text()
+    assert "E__copy" not in edited and "AGG" not in edited and edited.count("GCT") == 4
+    assert not (out / "families" / "OG100").exists()
+    provenance = json.loads((out / "run.json").read_text())["alignment_inputs"]
+    assert [entry["path"] for entry in provenance] == [
+        str(first),
+        str(second),
+        str(pending),
+    ]
+    assert [list(entry["alignment_receipts"]) for entry in provenance] == [
+        [G1],
+        [G2],
+        [],
+    ]
+    assert (out / provenance[1]["exclusions_snapshot"]).read_bytes() == (
+        second / "exclusions.tsv"
+    ).read_bytes()
+
+    # Overlap is checked across planned IDs, including a shard with no receipts.
+    _atomic_json(
+        pending / "run.json",
+        {"signature": {"coverage": {"min_taxa": 4}, "groups": [G1]}},
+    )
+    args.output = tmp_path / "overlapping"
+    with pytest.raises(TwigError, match=f"{G1}: overlapping alignment inputs"):
+        run_tree_infer(args)
+    assert not args.output.exists()
+
+
+def test_resume_migrates_old_live_exclusions_and_other_sessions_see_them(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    _completed(root, G1)
+    live = _LiveReview(args)
+    live._queue([])
+    data, evidence, _ = live._context(G1, [])
+    _save(
+        live.db,
+        data,
+        evidence,
+        "first reviewer",
+        0,
+        evidence,
+        [
+            {
+                "family": G1,
+                "scope": "inference",
+                "target": "family",
+                "value": "hold",
+                "reason": "inspect",
+            }
+        ],
+        binding=(G1, live.summaries[G1]["receipt"]),
+    )
+    assert not (root / "exclusions.tsv").exists()
+    _LiveReview(args)
+    args.session = tmp_path / "other-session"
+    args.session.mkdir()
+    other = _LiveReview(args)
+    groups = {row["id"]: row for row in other._queue([])["groups"]}
+    assert groups[G1]["reason"] == "inspect"
+    _decide(other, G1, value="baseline")
+    groups = {row["id"]: row for row in live._queue(_history(live.db))["groups"]}
+    assert groups[G1]["decision"] == "baseline"

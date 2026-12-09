@@ -25,10 +25,19 @@ from twig.review.evidence import (
 from twig.review.junctions import _junction_index
 from twig.review.overview import _overview
 from twig.review.pins import _inside
-from twig.review.session import _coverage, _handoff, _save, _state
+from twig.review.session import _handoff, _history, _save, _state
 from twig.review.terminal import _terminal_evidence
 from twig.review.trees import _tree, _view
 from twig.seqlab.align_cds import _profile_records
+from twig.seqlab.alignment_exclusions import (
+    SCOPES,
+    _coverage,
+    _edited_alignment,
+    _excluded_copies,
+    _exclusion_writer,
+    _read_exclusions,
+    _write_exclusions,
+)
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.seqlab.review_exceptions import _flagged_rows, _review_advisories
 from twig.utils import TwigError
@@ -279,6 +288,8 @@ class _LiveReview:
             conn.execute(
                 "create table if not exists bindings(family text primary key, receipt text not null)"
             )
+        self._migrate_exclusions()
+        self.exclusions = {}
         self.summaries = {}
         self.indexing = set()
         self.active_align = set()
@@ -291,6 +302,43 @@ class _LiveReview:
         self.publications = {}
         for path in sorted(self.directory.glob("published/*/publication.json")):
             self.publications[path.parent.name] = _json(path)
+
+    def _migrate_exclusions(self):
+        """Carry forward existing live decisions that still match their receipts."""
+        state = _state(_history(self.db))
+        if not state:
+            return
+        with closing(sqlite3.connect(self.db)) as conn:
+            bindings = dict(conn.execute("select family,receipt from bindings"))
+        pending = {}
+        for g, choices in state.items():
+            root = self.roots.get(g)
+            if root is None or (root / "exclusions.tsv").exists():
+                continue
+            receipt = root / "twig-post" / g / "family.json"
+            if (
+                g not in bindings
+                or not receipt.is_file()
+                or digest_file(receipt) != bindings[g]
+            ):
+                continue
+            for scope in ("inference", "full"):
+                for target, choice in choices.get(scope, {}).items():
+                    if choice["value"] in {"hold", "exclude"}:
+                        pending.setdefault(root, {}).setdefault(g, {})[
+                            scope, target
+                        ] = {
+                            "orthogroup": g,
+                            "scope": scope,
+                            "target": target,
+                            "alignment_sha256": "",
+                            "reason": choice["reason"],
+                            "reviewer": choice["reviewer"],
+                        }
+        for root, groups in pending.items():
+            with _exclusion_writer(root):
+                if not (root / "exclusions.tsv").exists():
+                    _write_exclusions(root, groups)
 
     def _refresh(self):
         """Readers see a family only after the writer replaces its final receipt."""
@@ -416,6 +464,69 @@ class _LiveReview:
             (None, None),
         )
 
+    def _project_exclusions(self, root):
+        stamp = _stamp(root / "exclusions.tsv")
+        cached = self.exclusions.get(root)
+        if cached is None or cached[0] != stamp:
+            _, groups = _read_exclusions(root)
+            cached = self.exclusions[root] = stamp, groups
+        return cached[1]
+
+    def _family_state(self, g, state):
+        state = dict(state.get(g, {}))
+        root = self.roots[g]
+        entries = self._project_exclusions(root).get(g, {})
+        # The project manifest is shared by every session. Preserve local lineage
+        # and selection decisions, which serve independent downstream analyses.
+        if (root / "exclusions.tsv").is_file():
+            for scope in SCOPES:
+                state.pop(scope, None)
+            for (scope, target), row in entries.items():
+                state.setdefault(scope, {})[target] = dict(
+                    value="hold" if scope == "inference" else "exclude",
+                    reason=row["reason"],
+                    reviewer=row["reviewer"],
+                )
+        return state, entries
+
+    def _reviewed_fit(self, g, summary, choices, entries, item=None):
+        gate = choices.get("inference", {}).get("family", {})
+        decision = summary.get("decision", "hold") if summary else "waiting"
+        reason = summary.get("reason", "Awaiting completed alignment")
+        if gate.get("value") == "hold":
+            return None, set(), "hold", gate["reason"]
+        baseline = summary.get("sha")
+        if not baseline or decision != "baseline":
+            return None, set(), decision, reason
+        copy_exclusions = {
+            p
+            for p, choice in choices.get("full", {}).items()
+            if choice["value"] == "exclude"
+        }
+        if not entries and not copy_exclusions:
+            return baseline, set(), decision, reason
+        if item is None:
+            item, _ = _family(self.roots[g], g, self.policy)
+        excluded = _excluded_copies(entries, item["copies"]) | copy_exclusions
+        members = set(item["seqs"]) - excluded
+        if (
+            len(members) < 4
+            or _coverage(self.policy, {item["copies"][p]["taxon"] for p in members})[
+                "failed"
+            ]
+        ):
+            return None, excluded, "hold", "Edited membership fails tree coverage"
+        if members == item["seqs"].keys() and not any(
+            scope == "codons" for scope, _ in entries
+        ):
+            return baseline, excluded, decision, reason
+        _, sha = _edited_alignment(
+            Path(item["family"]["selected_source"]), baseline, members, entries
+        )
+        if not sha:
+            return None, excluded, "hold", "All codons excluded"
+        return sha, excluded, decision, reason
+
     def _queue(self, history, refresh=True):
         if refresh:
             self._refresh()
@@ -424,28 +535,12 @@ class _LiveReview:
         for g in sorted(self.roots):
             s = self.summaries.get(g, {})
             flags = s.get("exceptions", [])
-            gate = state.get(g, {}).get("inference", {}).get("family", {})
-            copies = state.get(g, {}).get("full", {})
-            excluded = {
-                p for p, choice in copies.items() if choice["value"] == "exclude"
-            }
-            sha = self._membership_sha(g, s.get("sha"), excluded)
+            choices, entries = self._family_state(g, state)
+            try:
+                sha, _, decision, reason = self._reviewed_fit(g, s, choices, entries)
+            except (TwigError, OSError, ValueError) as exc:
+                sha, decision, reason = None, "hold", str(exc)
             _, tree = self._selected_tree(g, sha)
-            waiting = not s
-            decision = "waiting" if waiting else s.get("decision", "hold")
-            reason = s.get("reason", "Awaiting completed alignment")
-            if gate.get("value") == "hold":
-                decision, reason = "hold", gate["reason"]
-            if excluded and s.get("decision") == "baseline":
-                item, _ = _family(self.roots[g], g, self.policy)
-                members = set(item["seqs"]) - excluded
-                if (
-                    len(members) < 4
-                    or _coverage(
-                        self.policy, {item["copies"][p]["taxon"] for p in members}
-                    )["failed"]
-                ):
-                    decision, reason = "hold", "Edited membership fails tree coverage"
             other_tree = any(g in rows for rows in self.tree_rows.values())
             tree_status = (
                 "Gene tree available"
@@ -502,7 +597,7 @@ class _LiveReview:
                     reference_loci=overview.get("reference_loci"),
                     tree_status=tree_status,
                     tree="available" if tree else "unassessed",
-                    reviewed=g in state,
+                    reviewed=g in state or bool(entries),
                     decision=decision,
                     reason=reason,
                     copies=s.get("copies", 0),
@@ -529,6 +624,14 @@ class _LiveReview:
                                 self.summaries.get(r["id"], {}).get("receipt"),
                                 None,
                                 self.summaries.get(r["id"], {}).get("sha"),
+                                [
+                                    val
+                                    for _, val in sorted(
+                                        self._project_exclusions(self.roots[r["id"]])
+                                        .get(r["id"], {})
+                                        .items()
+                                    )
+                                ],
                             ]
                         ),
                         r["decision"],
@@ -545,19 +648,6 @@ class _LiveReview:
             publications=[self._published(name) for name in self.publications],
         )
 
-    def _membership_sha(self, g, baseline, excluded):
-        if not excluded:
-            return baseline
-        for pub in reversed(self.publications.values()):
-            entry = pub["alignments"].get(g)
-            if (
-                entry
-                and entry["baseline"] == baseline
-                and set(entry["excluded"]) == excluded
-            ):
-                return entry["sha256"]
-        return None
-
     def _context(self, g, history, detail=True):
         summary = self.summaries.get(g)
         if not summary or "receipt" not in summary:
@@ -570,12 +660,14 @@ class _LiveReview:
         if pins[str(receipt.resolve())] != summary["receipt"]:
             raise TwigError("Family receipt changed; refresh before reviewing")
         item["exceptions"] = summary["exceptions"]
-        excluded = {
-            p
-            for p, c in _state(history).get(g, {}).get("full", {}).items()
-            if c["value"] == "exclude"
-        }
-        expected = self._membership_sha(g, item["family"]["sha256"], excluded)
+        choices, entries = self._family_state(g, _state(history))
+        try:
+            expected, excluded, _, _ = self._reviewed_fit(
+                g, summary, choices, entries, item
+            )
+        except (TwigError, ValueError):
+            # Keep stale column edits visible so the analyst can remove them.
+            expected, excluded = None, set()
         folder, row = self._selected_tree(g, expected)
         if detail:
             item["placements"] = self.placed.get(g, {})
@@ -614,12 +706,15 @@ class _LiveReview:
             summary["overview"] = _overview(item, self.species is not None)
             item["overview"] = summary["overview"]
         version_inputs = [summary["receipt"], row and row["tree_sha256"], expected]
+        if entries:
+            version_inputs.append([val for _, val in sorted(entries.items())])
         if self.junctions:
             version_inputs.append(self.pins[str(self.junctions)])
         version = _digest(version_inputs)
         return (
             dict(
                 families={g: item},
+                state=choices,
                 policy=self.policy,
                 outgroup=self.outgroup,
                 species_newick=self.species.write()
@@ -632,17 +727,47 @@ class _LiveReview:
         )
 
     def _decide(self, g, body, reviewer, history):
-        data, version, _ = self._context(g, history)
-        return _save(
-            self.db,
-            data,
-            version,
-            reviewer,
-            body["revision"],
-            body["evidence"],
-            [body["decision"]],
-            binding=(g, self.summaries[g]["receipt"]),
-        )
+        root = self.roots[g]
+        event = body["decision"]
+        scope, target = event["scope"], event["target"]
+
+        def save(publish=None):
+            data, version, _ = self._context(g, history)
+            return _save(
+                self.db,
+                data,
+                version,
+                reviewer,
+                body["revision"],
+                body["evidence"],
+                [event],
+                binding=(g, self.summaries[g]["receipt"]),
+                publish=publish,
+            )
+
+        if scope not in SCOPES:
+            return save()
+        with _exclusion_writer(root):
+            _, groups = _read_exclusions(root)
+            entries = groups.setdefault(g, {})
+
+            def publish():
+                if event["value"] in {"exclude", "hold"}:
+                    entries[scope, target] = dict(
+                        orthogroup=g,
+                        scope=scope,
+                        target=target,
+                        alignment_sha256=self.summaries[g]["sha"]
+                        if scope == "codons"
+                        else "",
+                        reason=event["reason"].strip(),
+                        reviewer=reviewer,
+                    )
+                else:
+                    entries.pop((scope, target), None)
+                _write_exclusions(root, groups)
+
+            return save(publish)
 
     def _publish(self, body, history, reviewer):
         # Freeze the set the reviewer saw. New receipts can enter the next release.
@@ -656,8 +781,10 @@ class _LiveReview:
         name = f"r{len(history)}-{queue['evidence'][:12]}"
         target = self.directory / "published" / name
         if name not in self.publications:
-            state = _state(history)
-            entries = {}
+            local = _state(history)
+            state, exclusions, entries = {}, {}, {}
+            for g in self.summaries:
+                state[g], exclusions[g] = self._family_state(g, local)
 
             def family_items():
                 for g, summary in sorted(self.summaries.items()):
@@ -675,6 +802,7 @@ class _LiveReview:
                     state,
                     "full",
                     family_items=family_items(),
+                    exclusions=exclusions,
                 )
                 with (handoff / "gene-trees/input-manifest.tsv").open() as stream:
                     for row in csv.DictReader(stream, delimiter="\t"):
@@ -732,7 +860,7 @@ class _LiveReview:
                 [
                     "twig",
                     "tree-infer",
-                    "--reviewed",
+                    "-i",
                     str(target / "reviewed"),
                     "-o",
                     str(target / "trees"),

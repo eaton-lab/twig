@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import json
-import sys
 from argparse import Namespace
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -12,6 +11,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
+from time import monotonic
+
+from loguru import logger
 
 from twig.cli.subcommands import get_parser_align_pre
 from twig.seqlab.align_post import parse_fasta_to_dict
@@ -19,6 +21,7 @@ from twig.seqlab.align_settings import _DEFAULT_PRESET, _grid, _read_settings, _
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError, set_log_level
+from twig.utils.provenance_schema import _atomic_json, _now
 
 _DNA = set("ACGT")
 _INT_SETTINGS = {
@@ -118,9 +121,11 @@ def _trial(out, og, cds, parents, setting, settings, post_options, cache):
     # Each underlying CLI binds its logger to stderr. Keep its diagnostics
     # beside the family evidence so parallel workers do not interleave output.
     try:
-        with (destination / "stages.log").open("x") as log, redirect_stderr(
-            log
-        ), redirect_stdout(log):
+        with (
+            (destination / "stages.log").open("x") as log,
+            redirect_stderr(log),
+            redirect_stdout(log),
+        ):
             stages = _align_steps(
                 cds,
                 parents,
@@ -570,6 +575,16 @@ def run_align_calibrate(args: Namespace) -> None:
     OSError
         If files cannot be accessed or created.
     """
+    started = monotonic()
+    started_at = _now()
+    set_log_level("INFO")
+    rank_only = getattr(args, "rank_only", None)
+    if rank_only:
+        logger.info("Ranking saved calibration in {}", rank_only)
+    else:
+        logger.info(
+            "Starting alignment calibration from {} in {}", args.prepared, args.output
+        )
     if (
         args.workers < 1
         or args.max_members < 1
@@ -580,7 +595,7 @@ def run_align_calibrate(args: Namespace) -> None:
     weight = getattr(args, "shared_codon_weight", 0.5)
     if not 0 <= weight <= 1:
         raise TwigError("--shared-codon-weight must be between zero and one")
-    if root := getattr(args, "rank_only", None):
+    if rank_only:
         if (
             args.output
             or args.groups
@@ -593,12 +608,15 @@ def run_align_calibrate(args: Namespace) -> None:
             raise TwigError(
                 "Use --rank-only with an existing calibration and optional --shared-codon-weight"
             )
-        print(json.dumps(_rerank(root, weight), indent=2))
+        ranking = _rerank(rank_only, weight)
+        logger.info("Ranking complete at shared-codon weight {:g}", weight)
+        print(json.dumps(ranking, indent=2))
         return
     if args.output is None:
         raise TwigError("Supply -o DIR for the new calibration")
     try:
         settings, grid_source = _load_settings(args)
+        logger.info("Selecting eligible families and verifying prepared inputs")
         panel, policy, post, selector_pin = _load_panel(args)
         out = args.output.resolve()
         out.mkdir()
@@ -606,30 +624,59 @@ def run_align_calibrate(args: Namespace) -> None:
         raise TwigError(str(error)) from error
 
     if args.sample_size and len(panel) < args.sample_size:
-        print(
-            f"[align-calibrate] Requested {args.sample_size} families; "
-            f"{len(panel)} meet the size and coverage limits.",
-            file=sys.stderr,
-            flush=True,
+        logger.warning(
+            "Requested {} families. {} meet the size and coverage limits.",
+            args.sample_size,
+            len(panel),
         )
-    (out / "calibration.json").write_text(
-        json.dumps(
-            {
-                "prepared": str(args.prepared.resolve()),
-                "eligible_sha256": selector_pin,
-                "groups": list(panel),
-                "settings": settings,
-                "reference_setting": next(iter(settings)),
-                **grid_source,
-                "seed": args.seed,
-                "workers": args.workers,
-                "shared_codon_weight": weight,
-                "coverage_policy": policy,
-            },
-            indent=2,
+    path = out / "calibration.json"
+    receipt = {
+        "prepared": str(args.prepared.resolve()),
+        "eligible_sha256": selector_pin,
+        "groups": list(panel),
+        "settings": settings,
+        "reference_setting": next(iter(settings)),
+        **grid_source,
+        "seed": args.seed,
+        "workers": args.workers,
+        "shared_codon_weight": weight,
+        "coverage_policy": policy,
+        "command": getattr(args, "_command", None),
+        "started_at": started_at,
+        "finished_at": None,
+        "elapsed_seconds": None,
+        "status": "running",
+        "trials_planned": len(panel) * len(settings),
+        "trials_recorded": 0,
+    }
+    _atomic_json(path, receipt)
+    status = "failed"
+    try:
+        _run_trials(out, panel, post, receipt)
+        status = "completed"
+    except KeyboardInterrupt:
+        status = "interrupted"
+        raise
+    finally:
+        receipt.update(
+            status=status,
+            finished_at=_now(),
+            elapsed_seconds=round(monotonic() - started, 3),
         )
-        + "\n"
-    )
+        _atomic_json(path, receipt)
+        logger.info(
+            "Calibration {} in {:.2f}s ({} of {} trials recorded)",
+            status,
+            receipt["elapsed_seconds"],
+            receipt["trials_recorded"],
+            receipt["trials_planned"],
+        )
+
+
+def _run_trials(out, panel, post, receipt):
+    """Run the frozen calibration panel and publish comparison and ranking tables."""
+    settings = receipt["settings"]
+    workers = receipt["workers"]
     (out / "settings").mkdir()
     prefixes = {}
     for name, profile in settings.items():
@@ -645,62 +692,66 @@ def run_align_calibrate(args: Namespace) -> None:
         for og in sorted(panel, key=lambda g: panel[g][0].stat().st_size, reverse=True)
         for profiles in prefixes.values()
     ]
-    total = len(panel) * len(settings)
-    print(
-        f"[align-calibrate] {len(panel)} families × {len(settings)} profiles "
-        f"({', '.join(settings)}) = {total} trials with {args.workers} workers.",
-        file=sys.stderr,
-        flush=True,
+    total = receipt["trials_planned"]
+    logger.info(
+        "Calibration grid (families × profiles): {} × {}. Trials: {}. Preset: {}. Workers: {}.",
+        len(panel),
+        len(settings),
+        total,
+        receipt["preset"],
+        workers,
     )
+    if axes := receipt.get("vary"):
+        logger.info("Varying {}", ", ".join(axes))
     # Count finished trials in arrival order. Sort by panel and profile again
     # before scoring so process scheduling cannot affect ties or output order.
     indexed = {}
-    quarter = 0
+    quarter = -1
 
     def collect(batch):
         nonlocal quarter
         for result in batch:
             indexed[result["orthogroup"], result["setting"]] = result
+        receipt["trials_recorded"] = len(indexed)
         current = len(indexed) * 4 // total
         if current > quarter:
-            print(
-                f"[align-calibrate] Finished {len(indexed)}/{total} trials.",
-                file=sys.stderr,
-                flush=True,
-            )
+            logger.info("Trials recorded: {}/{}", len(indexed), total)
             quarter = current
 
     trial = partial(_prefix_trials, out=out, post_options=post)
-    if args.workers == 1:
+    if workers == 1:
         for task in tasks:
             collect(trial(task))
     else:
         with ProcessPoolExecutor(
-            max_workers=args.workers, mp_context=get_context("spawn")
+            max_workers=workers, mp_context=get_context("spawn")
         ) as pool:
             futures = [pool.submit(trial, task) for task in tasks]
             for future in as_completed(futures):
                 collect(future.result())
     results = [indexed[og, name] for og in panel for name in settings]
-    _write_usage(out, results, settings)
-    print(
-        f"[align-calibrate] Family counts per setting: {out / 'setting-usage.tsv'}",
-        file=sys.stderr,
+    outcomes = Counter(next(reversed(r["stages"].values()))["status"] for r in results)
+    receipt["trial_outcomes"] = dict(outcomes)
+    logger.info(
+        "Summarizing {} trials ({})",
+        len(results),
+        ", ".join(f"{count} {status}" for status, count in sorted(outcomes.items())),
     )
+    _write_usage(out, results, settings)
     recommendation = _summary(
         out,
         results,
-        next(iter(settings)),
-        policy,
+        receipt["reference_setting"],
+        receipt["coverage_policy"],
         settings,
-        weight,
-        grid_source["preset"],
+        receipt["shared_codon_weight"],
+        receipt["preset"],
+    )
+    logger.info(
+        "Wrote comparison.tsv, setting-usage.tsv and recommendation.json to {}", out
     )
     print(f"Wrote {len(results)} trials for {len(panel)} groups to {out}")
-    if any(
-        list(r["stages"].values())[-1]["status"] not in {"completed", "rejected"}
-        for r in results
-    ):
+    if outcomes.keys() - {"completed", "rejected"}:
         raise TwigError(
             f"Calibration contains incomplete trials. See {out / 'comparison.tsv'}"
         )

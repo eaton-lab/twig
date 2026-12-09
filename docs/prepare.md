@@ -143,7 +143,7 @@ complete submitted PEP inventory for every sample.
 
 | Output under `prepared/` | Contents |
 | --- | --- |
-| `prepare.json` | Source paths and checksums, identity audit and parent-map metadata, and the family export receipt. |
+| `prepare.json` | Invoked command, UTC start and elapsed seconds, source paths and checksums, identity audit, parent-map metadata, and the family export receipt. |
 | `protein-to-source.tsv.gz`, `protein-to-cds.tsv` | Links from the scoped IDs to source records and matched CDS IDs. |
 | `isoform-parents/`, `assembler-parents/` | Per-sample parent maps when GFF or an assembler parent map is supplied. |
 | `orthogroups/<orthogroup>/input.cds.fa` | Coding sequences named by scoped protein ID. The accompanying `isoform-parents.tsv`, when present, supplies parent evidence to alignment. |
@@ -160,18 +160,22 @@ separate one-row manifest with columns `taxon`, `genome`, `gff`, `cds`, and
 `pep`. Use a nuclear genome under genetic code 1. Twig checks each protein's
 FASTA ID against the coding models and aliases in the GFF and the IDs in the CDS
 FASTA. Matching releases usually supply enough information for this check.
-If the identifiers differ, add an `id_map` column to the reference manifest.
+When a GFF transcript ID adds a prefix to a shared CDS and protein ID, Twig
+can recover the link from unique identifiers, the genome-extracted CDS, and
+the protein translation. Twig accepts terminal N padding only when distinct
+exact matches support the same prefix. If IDs remain unresolved, add an
+`id_map` column to the reference manifest.
 Its value is the path to a tab-separated file with `transcript_id`, `cds_id`
 and `protein_id` columns. Each row links one GFF coding model to its exact CDS
 and PEP FASTA IDs. You may supply just the exceptional links when the remaining
-records match through their GFF attributes. [Reference ID map format](locus-validation.md)
+records have automatic links. [Reference ID map format](locus-validation.md)
 
 ```bash
 twig prepare \
   --samples samples.tsv \
   --groups families/memberships.tsv \
   --min-taxa 6 \
-  --external-reference reference.tsv \
+  -e reference.tsv \
   -o prepared-with-reference/
 ```
 
@@ -180,7 +184,7 @@ If no protein links uniquely, `prepare` stops and prints example IDs from all
 three files. If some link, it warns about unresolved proteins and retains their
 status in `reference-id-links.tsv`. A successful run records the counts and
 the table's checksum in `prepare.json` under `external_reference.id_links`.
-Genomic extraction, translation and placement are checked during locus review.
+Locus review checks genomic extraction, translation, and placement for all links.
 To display external placements, run `twig locus-revise --reference-baseline`
 on the aligned families and pass its output directory to `twig review` with
 `--placements`. You can review the alignment and inferred

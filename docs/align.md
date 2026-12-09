@@ -6,18 +6,18 @@ Use `twig align` to turn each eligible family's CDS into a filtered nucleotide a
 
 Start in the project directory from the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes). A plain `twig align` uses reviewed homolog-blocks trimming with three peer taxa, hybrid codon alignment with a three-taxon, 25-site backbone minimum, and trimAl's `automated1`. MACSE pretrimming is opt-in.
 
-The [12-profile calibration](align-calibrate.md#default-hybrid-grid-on-200-families) selected profile 05 for these families. It raises the minimum shared backbone length to 40 amino acids and uses `gappyout` for post-filtering. Pass the saved profile explicitly. Twig reads the coverage rule and isoform parent maps from the prepared project.
+The [12-profile calibration](align-calibrate.md#default-hybrid-grid-on-200-families) selected profile 05 for these families. It raises the minimum shared backbone length to 40 amino acids and uses `gappyout` for post-filtering. Pass the calibration directory with `--settings` to use its saved recommendation. Twig verifies the selected profile against the calibration and records its path and checksum in `run.json`. Pass a profile JSON to choose a specific profile. Twig reads the coverage rule and isoform parent maps from the prepared project.
 
 ```bash
 twig align \
   -i prepared/ \
-  --settings calibration-hybrid-grid/settings/profile-05.json \
+  --settings calibration-hybrid-grid/ \
   --workers 12 \
   -o aligned-profile-05/ \
   > align-profile-05.stdout.log 2> align-profile-05.log
 ```
 
-`-i` and `--prepared` accept the same prepared project. Omitting `--groups` selects every eligible family. Each worker processes one family at a time. Omitting both `--settings` and `--preset` selects the default hybrid profile. Hybrid uses MAFFT on intact translated copies and MACSE for uncertain copies or when the family lacks an adequate backbone.
+`-i` and `--prepared` accept the same prepared project. Omitting `--groups` selects every eligible family. By default, four workers each process one family at a time. Omitting both `--settings` and `--preset` selects the default hybrid profile. Hybrid uses MAFFT on intact translated copies and MACSE for uncertain copies or when the family lacks an adequate backbone.
 
 ### How hybrid selects an alignment route
 
@@ -28,6 +28,8 @@ With clean copies from at least three identified taxa by default, hybrid aligns 
 To change routing, set `align-cds.backbone-min-taxa` or `align-cds.backbone-min-sites` in the calibration grid. Set `align-cds.fallback-max-refine-iter` to limit refinement on the joint fallback route. Replay the saved JSON with `twig align --settings`. [Settings and usage counts](align-calibrate.md#compare-engines-or-tune-settings-within-an-engine)
 
 Read `twig-align/<family>/aligned.nt.fa.engine.json` for the engine actually used, any fallback reason, and each copy's flags. The receipt distinguishes protein projection alone, MACSE addition to the projected backbone, and joint fallback.
+
+`--shared-core-warning` adds a MAFFT overlap check for families that finish pretrimming. It writes `twig-pre/<family>/pre.nt.fa.shared-core.json` with the assessment and reasons. The advisory runs before codon alignment with either engine. Hybrid routing and filtering are unchanged.
 
 ### Results
 
@@ -54,7 +56,59 @@ In OG0010936, `families.tsv` reports 52 submitted copies and 49 retained. All th
 | `twig-post/<family>/filtered.nt.fa` and `filtered.aa.fa` | Inspect the final codons and corresponding residues together. Read `stages.json` and `execution.log` from the attempt for diagnostics. |
 | `gene-trees/input-manifest.tsv` | Lists alignments passing the coverage rule with their SHA-256 digests. The family and copy tables also retain excluded and incomplete cases. |
 
+## Select groups or split a run across jobs
+
+Use `--groups` followed by exact eligible IDs. Use `--group-range 1:100` to
+select eligible OG labels by their numeric suffix, including both endpoints.
+Both `OG100` and older labels such as `OG0000100` are read as ID 100 for
+selection. Twig preserves the labels written by `prepare`.
+
+For independent jobs, prefer the zero-based `batch` assignments in
+`orthogroups/selection/eligible.tsv`. Prepare distributes groups by size
+across its export batches. Consecutive ID ranges can put most of the largest
+families in the first job. Read the eligible table to see which batch IDs
+contain work. A Slurm array task can select its batch as follows.
+
+```bash
+twig align \
+  -i prepared/ \
+  --batch "$SLURM_ARRAY_TASK_ID" \
+  -o "align-batches/batch-$SLURM_ARRAY_TASK_ID/"
+```
+
+Give each batch its own output directory. After any batch has completed a locus,
+[tree-infer](tree-infer.md) can read the disjoint batch outputs in one run.
+Live review can likewise share a session across disjoint alignment outputs
+with the same coverage rules.
+
+## Initialize a shared Slurm project
+
+Run initialization on a Slurm login node with the study and Twig environment on
+shared storage. Options after `--slurm-init` set the template's Slurm headers.
+Twig uses all nonempty prepared batches by default. An explicit `array` must
+include every selected batch, and can add a Slurm concurrency cap.
+
+```bash
+twig align \
+  -i prepared/ \
+  -o aligned/ \
+  --settings calibration/ \
+  --slurm-init account=eaton partition=eaton cpus-per-task=4 mem=24G time=12:00:00
+
+sbatch aligned/align.sbatch
+```
+
+Initialization writes `batches.tsv`, `align.sbatch`, and the `logs/` directory.
+With Slurm available, Twig validates the template using `sbatch --test-only`.
+The generated script uses the active Twig environment and passes the Slurm
+array index to `twig align --batch`. A repeat of a failed batch reuses its
+verified checkpoints. The last successful batch publishes the project-wide
+tables. To recover publication after interruption, run
+`twig align -o aligned/ --finalize`.
+
 ## Continue to review or resume
+
+Find the most recent alignment command and its timing in `align.json`. Each accepted attempt also has a separate receipt in `invocations/`.
 
 Open a review while alignment is running or after it finishes. Inspect flagged families and publish a reviewed set of tree inputs from the browser. [Review workflow](align-review.md)
 
@@ -65,4 +119,4 @@ twig review \
   --ssh-host brain
 ```
 
-To recover from an interruption, repeat the alignment command with the same inputs, profile and output directory, adding `--resume`. Twig checks the saved settings, input identities and stage outputs before reusing work. To compare a different profile, use a new output directory. Use `--groups` followed by family IDs to restrict a separate run to particular cases.
+To recover from an interruption, repeat the alignment command with the same inputs, profile and output directory, adding `--resume`. Twig checks the saved inputs, effective settings, alignment code, tool checksums and stage outputs before reusing work. Edits to other commands do not invalidate the run. For a run created before scoped code checks, add `--resume-source /path/to/original/src/twig/` once. Twig verifies that source against the old package-wide checksums and saves a compatibility record while preserving the identity of existing stage checkpoints. To compare a different profile, use a new output directory. Use `--groups` followed by family IDs to restrict a separate run to particular cases.

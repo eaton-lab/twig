@@ -8,17 +8,13 @@ twig -h
 twig [subcommand]
 """
 
-from typing import Optional
-import os
-from argparse import SUPPRESS, ArgumentParser
-from .help import WorkflowHelpFormatter
-from textwrap import dedent
-from loguru import logger
 import importlib
-from . import subcommands
-from twig import __version__ as VERSION
-from twig.utils import TwigError
+import os
+import sys
+from argparse import SUPPRESS, Action, ArgumentParser
+from textwrap import dedent
 
+from .help import WorkflowHelpFormatter
 
 THREAD_ENV_VARS = (
     "OMP_NUM_THREADS",
@@ -62,11 +58,22 @@ DISPATCH = {
     # "macse-refine": "..seqlab",
     "partition-cds": "..seqlab",
     "tree-root": "..treelab",
+    "species-tree": "..treelab",
     "tree-infer": "..treelab",
     "tree-filter": "..treelab",
     "tree-rooter": "..treelab",
     "tree-skeleton": "..treelab",
 }
+
+
+class _ShowVersion(Action):
+    """Load package metadata only when reporting the version."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from twig import __version__
+
+        print(f"twig {__version__}")
+        parser.exit()
 
 
 def setup_parsers() -> ArgumentParser:
@@ -88,38 +95,52 @@ def setup_parsers() -> ArgumentParser:
     parser.add_argument(
         "-v",
         "--version",
-        action="version",
-        version=f"twig {VERSION}",
+        action=_ShowVersion,
+        nargs=0,
+        default=SUPPRESS,
         help="Show the installed Twig version and exit",
     )
     return parser
 
 
-def main(cmd: Optional[str] = None) -> int:
+def main(cmd: str | None = None) -> int:
     """Command line tool."""
     # in cli pin numpy to single-threading
     for k in THREAD_ENV_VARS:
         os.environ.setdefault(k, "1")
 
-    # load parser and attach subparsers
+    argv = cmd.split() if cmd else sys.argv[1:]
+    selected = argv[0] if argv else None
     parser = setup_parsers()
-    subparsers = parser.add_subparsers(
-        prog=parser.prog,
-        required=True,
-        title=SUPPRESS,
-        dest="subcommand",
-        metavar="COMMAND",
-    )
-    for method in sorted(DISPATCH):
-        meth = method.replace("-", "_")
-        subparser = getattr(subcommands, f"get_parser_{meth}")
-        subparser(subparsers)
+    if selected not in {"-v", "--version"}:
+        from . import subcommands
 
-    # parse args
-    args = parser.parse_args(cmd.split() if cmd else None)
+        subparsers = parser.add_subparsers(
+            prog=parser.prog,
+            required=True,
+            title=SUPPRESS,
+            dest="subcommand",
+            metavar="COMMAND",
+        )
+        # Top-level help and errors need the full command index. A normal
+        # invocation only needs the parser for the selected subcommand.
+        commands = (selected,) if selected in DISPATCH else sorted(DISPATCH)
+        for name in commands:
+            make_parser = getattr(subcommands, "get_parser_" + name.replace("-", "_"))
+            make_parser(subparsers)
+
+    args = parser.parse_args(argv)
+    if args.subcommand in {
+        "align", "align-calibrate", "diamond-pw", "families", "prepare", "review", "tree-infer"
+    }:
+        args._command = [parser.prog if cmd else sys.argv[0], *argv]
 
     # run subcommand
     if args.subcommand in DISPATCH:
+        from loguru import logger
+
+        from twig.utils import TwigError
+
         meth = args.subcommand.replace("-", "_")
         path = DISPATCH[args.subcommand]
         mod = importlib.import_module(f"{path}.{meth}", package=__package__)

@@ -1,10 +1,12 @@
 """Versioned scientific settings shared by family alignment and calibration."""
 
+import hashlib
 import json
 import math
 from copy import deepcopy
 from functools import lru_cache
 from itertools import product
+from pathlib import Path
 from shlex import quote
 
 from twig.cli.subcommands import (
@@ -13,6 +15,7 @@ from twig.cli.subcommands import (
     get_parser_align_pre,
 )
 from twig.utils import TwigError
+from twig.utils.provenance_schema import digest_file
 
 _DEFAULT_PRESET = "hybrid"
 _PRESETS = {
@@ -156,7 +159,7 @@ def _resolve(stages, *, preset="macse"):
 def _read_settings(path, *, preset=_DEFAULT_PRESET):
     if path is None:
         return _resolve({}, preset=preset)
-    profile_hint = "Pass one profile JSON from the calibration's settings/ directory."
+    profile_hint = "Pass the calibration directory or an individual profile JSON."
     if path.is_dir():
         raise TwigError(f"{path} is a directory. {profile_hint}")
 
@@ -175,17 +178,16 @@ def _read_settings(path, *, preset=_DEFAULT_PRESET):
     if isinstance(doc, dict) and "preferred_profile" in doc:
         preferred = doc["preferred_profile"]
         if isinstance(preferred, str) and preferred:
-            profile = quote(str(path.parent / preferred))
+            directory = quote(str(path.parent))
             raise TwigError(
                 f"{path} is a calibration recommendation. "
-                f"To use its first-ranked profile, pass --settings {profile}."
+                f"To use its first-ranked profile, pass --settings {directory}."
             )
         raise TwigError(f"{path} recommends no profile. {profile_hint}")
     if isinstance(doc, dict) and {"reference_setting", "settings"} <= doc.keys():
         raise TwigError(
             f"{path} describes the calibration run. "
-            f"Read preferred_profile in {path.parent / 'recommendation.json'}. "
-            f"{profile_hint}"
+            f"To use its recommended profile, pass --settings {quote(str(path.parent))}."
         )
     if (
         not isinstance(doc, dict)
@@ -196,6 +198,71 @@ def _read_settings(path, *, preset=_DEFAULT_PRESET):
         raise TwigError("Expected alignment settings with schema_version 1 and stages")
     # Schema 1 partial profiles keep their original MACSE defaults.
     return _resolve(doc["stages"])
+
+
+def _calibration_profile(directory):
+    """Resolve the saved winner and verify it against the frozen calibration."""
+    root = directory.resolve()
+    recommendation = root / "recommendation.json"
+    try:
+        encoded = recommendation.read_bytes()
+        ranking = json.loads(encoded)
+        if not isinstance(ranking, dict):
+            raise TypeError("expected a recommendation object")
+    except (OSError, TypeError, ValueError) as exc:
+        raise TwigError(
+            f"Cannot read calibration recommendation {recommendation}: {exc}"
+        ) from exc
+    preferred = ranking.get("preferred_profile")
+    if preferred is None:
+        raise TwigError(
+            f"{recommendation} recommends no profile. Supply a profile JSON explicitly."
+        )
+    if not isinstance(preferred, str) or not preferred:
+        raise TwigError(f"{recommendation}: invalid preferred_profile")
+    relative = Path(preferred)
+    if (
+        len(relative.parts) != 2
+        or relative.parts[0] != "settings"
+        or relative.suffix != ".json"
+    ):
+        raise TwigError(
+            f"{recommendation}: preferred_profile must name a JSON file in settings/"
+        )
+    try:
+        profile = (root / relative).resolve(strict=True)
+    except OSError as exc:
+        raise TwigError(
+            f"Cannot find recommended profile {root / relative}: {exc}"
+        ) from exc
+    if not profile.is_relative_to(root / "settings"):
+        raise TwigError(
+            f"{recommendation}: recommended profile resolves outside settings/"
+        )
+
+    try:
+        calibration = json.loads((root / "calibration.json").read_text())
+        recorded = _resolve(calibration["settings"][relative.stem])
+        pin = ranking.get("comparison_sha256")
+        if pin and digest_file(root / "comparison.tsv") != pin:
+            raise TwigError(
+                f"{recommendation}: comparison.tsv checksum differs from the saved ranking"
+            )
+        profile_sha256 = digest_file(profile)
+        settings = _read_settings(profile)
+        if settings != recorded or digest_file(profile) != profile_sha256:
+            raise TwigError(
+                f"{profile}: recommended profile differs from the saved calibration settings"
+            )
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise TwigError(f"Cannot verify recommended profile {profile}: {exc}") from exc
+
+    return settings, {
+        "directory": str(root),
+        "recommendation_sha256": hashlib.sha256(encoded).hexdigest(),
+        "profile": str(profile),
+        "profile_sha256": profile_sha256,
+    }
 
 
 def _grid(axes, *, preset=_DEFAULT_PRESET):

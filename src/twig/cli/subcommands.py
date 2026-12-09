@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 
-from textwrap import dedent
+from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import gettempdir
-from argparse import ArgumentParser
+from textwrap import dedent
 
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
 
@@ -468,28 +468,62 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
     argparse.ArgumentError
         If registration conflicts with another command.
     """
-    description = "Validate protein identities and search all pairs of proteomes."
     parser = command_parser(
         parser,
         "diamond-pw",
-        description,
-        usage="%(prog)s --samples TSV [--extend-from DIR] [-o DIR] [options]",
-        epilog=dedent("""\
+        "Validate protein IDs and run all-pairs DIAMOND BLASTP.",
+        usage="twig diamond-pw -i TSV [-o DIR] [options]",
+        epilog=dedent(r"""
             Examples
-              twig diamond-pw --samples samples.tsv --check-only
-              twig diamond-pw --samples samples.tsv -o search --jobs 4 --threads 4
-              twig diamond-pw --samples expanded.tsv --extend-from search -o search-v2 --plan
+            --------
+              twig diamond-pw \
+                -i samples.tsv \
+                --check-only
+
+              twig diamond-pw \
+                -i samples.tsv \
+                -o search/ \
+                --jobs 4 \
+                --threads 8
+
+              twig diamond-pw \
+                -i expanded.tsv \
+                --extend-from search/ \
+                -o search-v2/ \
+                --plan
+
+            Workflow and output files
+              https://eaton-lab.org/twig/diamond-pw/
         """),
+    )
+    parser.description = _command_outline(
+        "search proteins across samples with DIAMOND",
+        "Supply one row per sample with taxon and pep columns. Twig runs "
+        "DIAMOND blastp in both directions between samples and within each "
+        "sample by default (N^2 searches).",
+        "Twig uses --more-sensitive with an E-value cutoff of 0.001. "
+        "DIAMOND applies its target limit per query protein in each target "
+        "sample. The hit tables store query IDs, target IDs and bit scores.",
+        "Pass the completed search directory to twig families. Use the same "
+        "output directory and settings to resume an interrupted search.",
     )
     io = parser.add_argument_group("Input and output")
     search = parser.add_argument_group("DIAMOND search")
     runtime = parser.add_argument_group("Execution and cache")
     io.add_argument(
+        "-i",
         "--samples",
         type=Path,
-        required=True,
-        help="Sample TSV with taxon and pep columns.",
+        help="TSV with taxon and pep columns. Relative PEP paths start at the TSV directory.",
         metavar="TSV",
+    )
+    io.add_argument(
+        "-o",
+        "--outdir",
+        type=Path,
+        default=Path("blast"),
+        help="Write hit tables, inventory.tsv and search.json (default: %(default)s/).",
+        metavar="DIR",
     )
     io.add_argument(
         "--extend-from",
@@ -501,66 +535,85 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
     mode.add_argument(
         "--plan",
         action="store_true",
-        help="Verify inputs and report reusable and pending pairs.",
+        help="Preview a new search, resume, or extension. Check the DIAMOND version and report reusable and pending pairs without running BLASTP or writing output.",
     )
     mode.add_argument(
         "--check-only",
         action="store_true",
-        help="validate and report identities without running DIAMOND",
+        help="Validate sample and protein IDs. Print protein counts and SHA-256 digests. No DIAMOND executable or search directory needed.",
     )
-    io.add_argument(
-        "-o",
-        "--outdir",
-        type=Path,
-        default=Path("blast"),
-        help="Search output and receipts [%(default)s].",
-        metavar="DIR",
+    mode.add_argument(
+        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        help="Freeze the inventory and pair batches, then write and validate a Slurm template.",
+    )
+    mode.add_argument(
+        "--batch", type=int, metavar="ID",
+        help="Run or resume one batch of an initialized Slurm search.",
+    )
+    mode.add_argument(
+        "--finalize", action="store_true",
+        help="Publish search.json once every Slurm batch succeeds.",
+    )
+    runtime.add_argument(
+        "--batches", type=int, metavar="N",
+        help="Maximum number of target batches for --slurm-init (default: 64).",
     )
     search.add_argument(
         "-e",
         "--evalue",
         type=float,
         default=0.001,
-        help="Maximum E-value [%(default)s].",
+        help="Maximum DIAMOND hit E-value (default: %(default)s).",
     )
     search.add_argument(
         "-m",
         "--min-bitscore",
         type=float,
-        help="Minimum bit score (overrides --evalue).",
+        help="Pass a minimum bit score to DIAMOND --min-score in place of --evalue.",
     )
     search.add_argument(
-        "-k", "--max-target-seqs", type=int, help="override the DIAMOND target limit"
+        "-k",
+        "--max-target-seqs",
+        type=int,
+        metavar="N",
+        help="Target proteins per query per sample (DIAMOND default: 25). Use 0 for unlimited.",
     )
     runtime.add_argument(
-        "-t", "--threads", type=int, default=4, help="Threads per search [%(default)s]."
+        "-t",
+        "--threads",
+        type=int,
+        default=4,
+        help="DIAMOND threads per search (default: %(default)s).",
     )
     runtime.add_argument(
         "-j",
         "--jobs",
         type=int,
         default=1,
-        help="Concurrent searches [%(default)s].",
+        help="Concurrent searches (default: %(default)s). Total search threads are jobs times threads.",
         metavar="N",
     )
     runtime.add_argument(
         "-d",
         "--dbdir",
         type=Path,
-        help="alternative database cache directory",
+        help="DIAMOND database cache directory (default: databases/ under the output directory).",
         metavar="DIR",
     )
     search.add_argument(
         "-n",
         "--no-self",
         action="store_true",
-        help="omit within-sample searches (ineligible for families)",
+        help="Omit within-sample searches. Twig families requires them.",
     )
     runtime.add_argument(
-        "-f", "--force", action="store_true", help="rebuild cached DIAMOND databases"
+        "-f", "--force", action="store_true", help="Rebuild cached DIAMOND databases."
     )
     runtime.add_argument(
-        "--binary", type=Path, help="DIAMOND executable", metavar="EXE"
+        "--binary",
+        type=Path,
+        help="DIAMOND executable (default: diamond on PATH, then the Python environment).",
+        metavar="EXE",
     )
     return parser
 
@@ -583,27 +636,48 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
     argparse.ArgumentError
         If registration conflicts with another command.
     """
-    description = "Cluster an all-pairs DIAMOND search into protein families with MCL."
     parser = command_parser(
         parser,
         "families",
-        description,
-        usage="%(prog)s -s DIR -o DIR [options]",
-        epilog=dedent("""\
+        "Cluster an all-pairs DIAMOND search into protein families with MCL.",
+        usage="twig families -i DIR -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+              twig families \
+                -i search/ \
+                -o families/
+
+              twig families \
+                -i search/ \
+                -o families-geometric/ \
+                --scoring geometric-rbh
+
             Search directory
               Keep search.json, inventory.tsv and every hits-I-J.tsv.gz together.
               The inventory maps the numeric hit IDs back to each sample's proteins.
 
-            Example
-              twig families -s search -o families --inflation 1.2
+            Workflow and output files
+              https://eaton-lab.org/twig/families/
         """),
+    )
+    parser.description = _command_outline(
+        "cluster proteins into families with MCL",
+        "Start with a completed twig diamond-pw search that includes "
+        "within-sample searches. Twig normalizes DIAMOND bit scores and uses "
+        "reciprocal best hits to set thresholds for the graph that MCL clusters.",
+        "The default pair-fit scoring estimates a length correction for each "
+        "ordered sample pair. MCL inflation defaults to 1.2.",
+        "Use memberships.tsv with twig prepare --groups. It includes "
+        "unassigned proteins with a blank family ID.",
     )
     io = parser.add_argument_group("Input and output")
     scoring = parser.add_argument_group("Family clustering")
     runtime = parser.add_argument_group("Execution")
     io.add_argument(
-        "-s",
+        "-i",
         "--search",
+        "-s",
         type=Path,
         required=True,
         help="Completed twig diamond-pw directory.",
@@ -614,7 +688,7 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--output",
         type=Path,
         required=True,
-        help="Write memberships.tsv, unassigned.tsv and the receipt.",
+        help="Write memberships.tsv, twig-families.json and unassigned.tsv.",
         metavar="DIR",
     )
     scoring.add_argument(
@@ -622,21 +696,26 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
         choices=("pair-fit", "geometric-rbh"),
         default="pair-fit",
         metavar="MODE",
-        help="Score normalization: pair-fit (default) or geometric-rbh.",
+        help="Bit-score scaling (default: %(default)s). geometric-rbh divides by the geometric mean of the two protein lengths.",
     )
     scoring.add_argument(
         "--inflation",
         type=float,
         default=1.2,
-        help="MCL inflation (higher favors smaller families) [%(default)s].",
+        help="MCL inflation (default: %(default)s). Higher values favor smaller families.",
     )
     runtime.add_argument(
         "--threads",
         type=int,
         default=1,
-        help="Workers for score blocks and MCL [%(default)s].",
+        help="Workers for score blocks and MCL (default: %(default)s).",
     )
-    runtime.add_argument("--mcl", default="mcl", help="MCL executable", metavar="EXE")
+    runtime.add_argument(
+        "--mcl",
+        default="mcl",
+        help="MCL executable (default: %(default)s on PATH).",
+        metavar="EXE",
+    )
     return parser
 
 
@@ -1455,14 +1534,24 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         epilog=dedent(r"""
             Examples
             --------
-              twig align -i prepared/ -o baseline/
-              twig align -i prepared/ -o legacy/ --preset macse
-              twig align -i prepared/ -o tuned/ \
-                --settings calibration/settings/profile-02.json
+              twig align \
+                -i prepared/ \
+                -o baseline/
 
-            To use calibration results, read preferred_profile in
-            calibration/recommendation.json. Resolve that path inside the
-            calibration directory and use a new directory for -o.
+              twig align \
+                -i prepared/ \
+                -o legacy/ \
+                --preset macse
+
+              twig align \
+                -i prepared/ \
+                -o tuned/ \
+                --settings calibration/
+
+              twig align \
+                -i prepared/ \
+                -o specific-profile/ \
+                --settings calibration/settings/profile-02.json
 
             Workflow and profile settings
               https://eaton-lab.org/twig/align/
@@ -1471,7 +1560,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     parser.description = _command_outline(
         "align coding sequences across gene families",
         "Run after twig prepare and optional twig align-calibrate. "
-        "Pass the alignments to twig review before tree inference.",
+        "Pass the alignments to twig tree-infer directly or inspect them in twig review first.",
         "The default hybrid preset uses reviewed homolog-blocks to trim CDS, "
         "MAFFT for intact copies, and MACSE for uncertain copies or "
         "families with an inadequate backbone. Twig uses trimAl and "
@@ -1485,8 +1574,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "-i",
         "--prepared",
         type=Path,
-        required=True,
-        help="Completed twig prepare directory.",
+        help="Completed twig prepare directory. Required when creating a project.",
         metavar="DIR",
     )
     io.add_argument(
@@ -1497,11 +1585,23 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="New directory for alignments and per-copy decisions.",
         metavar="DIR",
     )
-    io.add_argument(
+    selection = io.add_mutually_exclusive_group()
+    selection.add_argument(
         "--groups",
         nargs="+",
-        help="Eligible group IDs (default: all eligible)",
+        help="Exact eligible group IDs (default: all eligible families).",
         metavar="ID",
+    )
+    selection.add_argument(
+        "--group-range",
+        metavar="START:END",
+        help="Select eligible OG IDs by their numeric suffix, including both endpoints.",
+    )
+    selection.add_argument(
+        "--batch",
+        type=int,
+        metavar="ID",
+        help="Select one zero-based batch from the prepared eligible work list.",
     )
     profile = scientific.add_mutually_exclusive_group()
     profile.add_argument(
@@ -1512,13 +1612,13 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     profile.add_argument(
         "--settings",
         type=Path,
-        metavar="JSON",
-        help="Replay a calibration profile or supply a custom settings JSON.",
+        metavar="DIR|JSON",
+        help="Use the recommendation from a calibration directory or select a specific profile JSON.",
     )
     scientific.add_argument(
         "--shared-core-warning",
         action="store_true",
-        help="Report guide overlap before codon alignment (advisory only, requires MAFFT).",
+        help="Write a guide-overlap advisory after pretrimming and before codon alignment (requires MAFFT).",
     )
     runtime.add_argument(
         "--resume",
@@ -1526,13 +1626,32 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Verify stage outputs and evidence, then resume at the first incomplete stage.",
     )
     runtime.add_argument(
+        "--resume-source",
+        type=Path,
+        metavar="DIR",
+        help="Original Twig package directory (src/twig/) for verifying legacy runs with --resume.",
+    )
+    runtime.add_argument(
         "--workers",
         type=int,
-        default=1,
-        help="Families to align concurrently [%(default)s].",
+        default=4,
+        help="Families to align concurrently (default: %(default)s).",
         metavar="N",
     )
-    runtime.add_argument("--timeout", type=int, help="Wall-clock seconds per family")
+    runtime.add_argument(
+        "--timeout",
+        type=int,
+        help="Wall-clock seconds per family (default: no time limit).",
+    )
+    distributed = runtime.add_mutually_exclusive_group()
+    distributed.add_argument(
+        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        help="Write a Slurm batch plan and template. Validate with sbatch --test-only when available.",
+    )
+    distributed.add_argument(
+        "--finalize", action="store_true",
+        help="Publish tables for an initialized Slurm project after all batches finish.",
+    )
     return parser
 
 
@@ -1577,12 +1696,11 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
 
               twig align \
                 --prepared prepared/ \
-                --settings calibration/settings/profile-01.json \
+                --settings calibration/ \
                 -o aligned/
 
-            The example selects profile-01.json explicitly. To use the ranked
-            recommendation, take preferred_profile from recommendation.json
-            and resolve it inside the calibration directory.
+            Passing the calibration directory selects its saved recommendation.
+            Pass a profile JSON to select a specific profile.
 
             Calibration and profile settings
               https://eaton-lab.org/twig/align-calibrate/
@@ -1610,6 +1728,13 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         metavar="DIR",
         help="Completed twig prepare directory.",
     )
+    io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        metavar="DIR",
+        help="New directory for trials and comparisons (required with --prepared).",
+    )
     source.add_argument(
         "--rank-only",
         type=Path,
@@ -1624,27 +1749,30 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         "--sample-size",
         type=int,
         metavar="N",
-        help="number of groups in the reproducible sample (default: 8)",
+        help="Number of groups in the reproducible sample (default: 8).",
     )
     sampling.add_argument(
-        "--seed", type=int, default=0, help="seed used to rank the eligible groups"
+        "--seed",
+        type=int,
+        default=0,
+        help="Seed used to rank the eligible groups (default: %(default)s).",
     )
     sampling.add_argument(
         "--max-members",
         type=int,
         default=32,
-        help="maximum members in an automatically sampled group",
+        help="Maximum members in an automatically sampled group (default: %(default)s).",
     )
     sampling.add_argument(
         "--max-cds-bases",
         type=int,
         default=3000,
-        help="maximum CDS length in an automatically sampled group",
+        help="Maximum CDS length in bases in an automatically sampled group (default: %(default)s).",
     )
     trials.add_argument(
         "--preset",
         choices=tuple(_PRESETS),
-        help="Tune hybrid [default] or opt into MACSE trimming and joint alignment.",
+        help="Tune the hybrid or MACSE preset (default: hybrid).",
     )
     search = trials.add_mutually_exclusive_group()
     search.add_argument(
@@ -1671,21 +1799,14 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         type=float,
         default=0.5,
         metavar="0..1",
-        help="Recommendation weight for shared codons versus occupancy [%(default)s].",
+        help="Recommendation weight for shared codons versus occupancy (default: %(default)s).",
     )
     runtime.add_argument(
         "--workers",
         type=int,
         default=1,
         metavar="N",
-        help="number of independent alignment trials to run at once",
-    )
-    io.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        metavar="DIR",
-        help="New directory for trials and comparisons (required with --prepared).",
+        help="Independent alignment trials to run concurrently (default: %(default)s).",
     )
     return parser
 
@@ -2303,30 +2424,76 @@ def get_parser_tree_root(parser: ArgumentParser | None = None) -> ArgumentParser
     argparse.ArgumentError
         If the subcommand is already registered.
     """
-    desc = "Score every gene-tree root edge against a rooted species tree."
-    result = command_parser(parser, "tree-root", desc)
-    result.add_argument(
-        "--inferred", type=Path, required=True, help="tree-infer output"
+    result = command_parser(
+        parser,
+        "tree-root",
+        "Root gene trees by reconciliation against a rooted species tree.",
+        usage="twig tree-root -i DIR -s NEWICK -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+            Score all root edges with the default duplication and loss costs:
+              twig tree-root \
+                -i gene-trees-profile-05/ \
+                -s species-rooted.nwk \
+                -o gene-roots/
+
+            Include extra lineages in a separate sensitivity run:
+              twig tree-root \
+                -i gene-trees-profile-05/ \
+                -s species-rooted.nwk \
+                --weights 3 1 1 \
+                -o gene-roots-extra/
+
+            https://eaton-lab.org/twig/tree-root/
+        """),
     )
-    result.add_argument(
-        "--species-tree", type=Path, required=True, help="Rooted species Newick"
+    result.description = _command_outline(
+        "root full-family gene trees against a rooted species tree",
+        "Start with a completed twig tree-infer project. Twig maps each retained copy to its taxon and scores every candidate root edge using ToyTree reconciliation.",
+        "Each family receives one displayed rooted tree and a table of costs for every edge. Inspect tied minima before using the displayed root to interpret duplications or discordance.",
     )
-    result.add_argument(
+    io = result.add_argument_group("Input and output")
+    io.add_argument(
+        "-i",
+        "--input",
+        "--inferred",
+        dest="inferred",
+        type=Path,
+        metavar="DIR",
+        required=True,
+        help="Completed tree-infer project with gene trees and copy assignments.",
+    )
+    io.add_argument(
+        "-s",
+        "--species-tree",
+        type=Path,
+        metavar="NEWICK",
+        required=True,
+        help="Rooted species tree with exact taxon labels.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        metavar="DIR",
+        required=True,
+        help="New directory for rooted trees and edge scores.",
+    )
+    scoring = result.add_argument_group("Reconciliation")
+    scoring.add_argument(
         "--weights",
         nargs=3,
         type=float,
         default=(3, 1, 0),
         metavar=("DUP", "LOSS", "EXTRA"),
-        help="Weights for duplications, losses, and extra lineages (default: 3 1 0)",
-    )
-    result.add_argument(
-        "-o", "--output", type=Path, required=True, help="New output directory"
+        help="Costs for duplication, loss and extra lineages (default: 3 1 0).",
     )
     return result
 
 
 def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParser:
-    """Configure nucleotide gene-tree inference from reviewed alignments.
+    """Configure family gene-tree inference from alignment or review handoffs.
 
     Args
     ----
@@ -2343,45 +2510,97 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
     argparse.ArgumentError
         If the subcommand is already registered.
     """
-    desc = "Infer nucleotide gene trees from a twig review apply handoff."
-    result = command_parser(parser, "tree-infer", desc)
+    result = command_parser(
+        parser,
+        "tree-infer",
+        "Infer one unrooted maximum-likelihood tree per eligible family.",
+        usage="twig tree-infer -i DIR [DIR ...] -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+            Fit nucleotide trees for families that passed alignment coverage:
+              twig tree-infer \
+                -i project/aligned/ \
+                -o project/gene-trees/
+
+            Honor published review decisions and select a protein model per family:
+              twig tree-infer \
+                -i project/reviewed/ \
+                --sequence-type pep \
+                --model MFP \
+                --iqtree iqtree3 \
+                -o project/protein-trees/
+
+            Workflow and output files
+              https://eaton-lab.org/twig/tree-infer/
+        """),
+    )
+    result.description = _command_outline(
+        "infer full-family gene trees with IQ-TREE",
+        "Give -i one or more disjoint twig align projects to infer trees for loci that have passed coverage so far. "
+        "Twig applies each alignment project’s saved review exclusions. A published review handoff remains available for alternative alignments.",
+        "Twig verifies the selected alignments and copy IDs, then fits one unrooted tree per family "
+        "from nucleotides or translated proteins. See trees.tsv for outcomes and copies.tsv for tip membership.",
+    )
     io = result.add_argument_group("Input and output")
-    infer = result.add_argument_group("IQ-TREE inference")
     io.add_argument(
+        "-i",
+        "--input",
         "--reviewed",
         type=Path,
-        required=True,
-        help="Reviewed directory containing gene-trees/input-manifest.tsv and copies.tsv",
+        metavar="DIR",
+        nargs="+",
+        action="extend",
+        help="One or more disjoint alignment projects, their twig-post/ directories, or a single published review handoff.",
+    )
+    infer = result.add_argument_group("IQ-TREE inference")
+    infer.add_argument(
+        "--sequence-type",
+        choices=("cds", "pep"),
+        default="cds",
+        help="Fit aligned nucleotides (cds) or translated proteins (pep) (default: %(default)s).",
+    )
+    infer.add_argument(
+        "--model",
+        metavar="MODEL",
+        help="Fixed IQ-TREE model or MFP for ModelFinder (defaults: GTR+G4 for cds, LG+G4 for pep).",
     )
     infer.add_argument(
         "--codon-partitions",
         choices=("none", "12+3", "1+2+3"),
         default="none",
-        help="Group codon positions for edge-proportional IQ-TREE inference (default: none)",
+        help="Group codon positions for edge-proportional inference (default: %(default)s).",
+    )
+    infer.add_argument(
+        "--bootstrap",
+        type=int,
+        default=1000,
+        metavar="N",
+        help="Replicates each for UFBoot and SH-aLRT (default: %(default)s). Use 0 to disable both.",
     )
     infer.add_argument(
         "--iqtree",
         default="iqtree2",
-        help="IQ-TREE executable name or path (default: iqtree2)",
+        help="IQ-TREE executable name or path (default: %(default)s).",
     )
     infer.add_argument(
         "--threads",
         type=int,
         default=1,
-        help="IQ-TREE threads per family [%(default)s].",
+        help="IQ-TREE threads per family (default: %(default)s).",
     )
     infer.add_argument(
         "--workers",
         type=int,
         default=1,
-        help="Concurrent families (default: 1)",
+        help="Concurrent families (default: %(default)s).",
         metavar="N",
     )
     infer.add_argument(
         "--seed",
         type=int,
         default=91357,
-        help="Random seed for each family (default: 91357)",
+        help="Random seed for each family (default: %(default)s).",
     )
     io.add_argument(
         "-o",
@@ -2390,7 +2609,127 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         required=True,
         help="New gene-tree output directory",
     )
+    distributed = result.add_argument_group("Slurm").add_mutually_exclusive_group()
+    distributed.add_argument(
+        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        help="Freeze the tree inputs and write a Slurm batch plan and template.",
+    )
+    distributed.add_argument(
+        "--batch", type=int, metavar="ID",
+        help="Run or resume a batch of an initialized Slurm project.",
+    )
+    distributed.add_argument(
+        "--finalize", action="store_true",
+        help="Publish tables for an initialized Slurm project after all batches finish.",
+    )
     return result
+
+
+def get_parser_species_tree(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure species-tree inference from Twig family trees.
+
+    Args
+    ----
+    parser : ArgumentParser, optional
+        Parent CLI registry or None for standalone help.
+
+    Returns
+    -------
+    ArgumentParser
+        Configured command parser.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If already registered.
+    """
+    p = command_parser(
+        parser,
+        "species-tree",
+        "Infer species trees from single-copy and multicopy families.",
+        usage="twig species-tree -i DIR -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+            Compare the single-copy and all-family estimates:
+              twig species-tree \
+                -i gene-trees/ \
+                -o species-trees/
+
+            Fit only ASTRAL-Pro and root on a named sample:
+              twig species-tree \
+                -i gene-trees/ \
+                --method astral-pro \
+                --outgroup Amborella_trichopoda \
+                --threads 4 \
+                -o species-trees-pro/
+
+            https://eaton-lab.org/twig/species-tree/
+        """),
+    )
+    p.description = _command_outline(
+        "estimate a species tree across gene families",
+        "Start with a completed twig tree-infer project. Twig verifies each gene tree and reads the taxon for every included tip from copies.tsv.",
+        "ASTRAL uses families with one retained copy per represented taxon. ASTRAL-Pro includes both single-copy and multicopy families. Each fit requires at least four distinct taxa per family.",
+        "Inspect families.tsv for inclusion decisions and each method's species.nwk for the inferred tree.",
+    )
+    io = p.add_argument_group("Input and output")
+    io.add_argument(
+        "-i",
+        "--input",
+        required=True,
+        type=Path,
+        metavar="DIR",
+        help="Completed tree-infer project.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        required=True,
+        type=Path,
+        metavar="DIR",
+        help="New species-tree output directory.",
+    )
+    fit = p.add_argument_group("Family selection and rooting")
+    fit.add_argument(
+        "--method",
+        choices=("both", "astral", "astral-pro"),
+        default="both",
+        help="Species-tree estimator (default: %(default)s runs ASTRAL and ASTRAL-Pro).",
+    )
+    fit.add_argument(
+        "--min-taxa",
+        type=int,
+        default=4,
+        metavar="N",
+        help="Minimum distinct taxa per gene tree (default: %(default)s).",
+    )
+    fit.add_argument(
+        "--outgroup",
+        metavar="TAXON",
+        help="Root each estimate on this exact taxon (default: unrooted).",
+    )
+    exe = p.add_argument_group("Execution")
+    exe.add_argument(
+        "--threads",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Threads per fit (default: %(default)s). Fits run sequentially.",
+    )
+    exe.add_argument(
+        "--astral",
+        default="astral4",
+        metavar="EXE",
+        help="ASTER ASTRAL-IV executable (default: %(default)s).",
+    )
+    exe.add_argument(
+        "--astral-pro",
+        default="astral-pro3",
+        metavar="EXE",
+        help="ASTER ASTRAL-Pro executable (default: %(default)s).",
+    )
+    return p
 
 
 def get_parser_tree_filter(parser: ArgumentParser | None = None) -> ArgumentParser:
@@ -3163,8 +3502,19 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         parser,
         "prepare",
         description,
-        usage="%(prog)s -i TSV -o DIR [options]",
+        usage="twig prepare -i TSV -o DIR [options]",
         epilog=dedent(r"""
+            Examples
+            --------
+              twig prepare \
+                -i samples.tsv \
+                -o input-review/
+
+              twig prepare \
+                -i samples.tsv \
+                -g families/memberships.tsv \
+                -o prepared/
+
             Sample manifest
               Supply taxon and the available cds, pep, gff or genome paths.
               Use source_kind=transcriptome for assemblies of expressed transcripts.
@@ -3177,29 +3527,19 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               Twig memberships.tsv already includes unassigned proteins.
               For separate OrthoFinder tables, pass both --groups and --unassigned.
 
-            Examples
-              twig prepare \
-                -i samples.tsv \
-                -o input-review/
-
-              twig prepare \
-                -i samples.tsv \
-                -g families/memberships.tsv \
-                -o prepared/
-
             Input guide and worked example
               https://eaton-lab.org/twig/prepare/
         """),
     )
     parser.description = _command_outline(
-        "prepare: link proteins to CDS and export families",
+        "link proteins to CDS and export families",
         "Start with one manifest row per sample. Check which coding sequence "
         "matches each protein and recover isoform parents from the supplied annotations.",
         "Supply family memberships to write a CDS FASTA per family. Use the "
         "eligible work list to start align-calibrate or align. Omit memberships "
         "to review identity and translation evidence first.",
     )
-    io = parser.add_argument_group("Samples and output")
+    io = parser.add_argument_group("Input and output")
     groups = parser.add_argument_group("Family membership")
     rules = parser.add_argument_group("Taxon coverage")
     runtime = parser.add_argument_group("Execution")
@@ -3212,6 +3552,15 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Taxon labels and input file paths.",
     )
     io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Write sample maps, CDS and the family work list.",
+    )
+    io.add_argument(
+        "-e",
         "--external-reference",
         type=Path,
         metavar="TSV",
@@ -3241,7 +3590,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--min-taxa",
         type=int,
         metavar="N",
-        help="Minimum taxa per eligible family [1].",
+        help="Minimum taxa per eligible family (default: 1 without --min-taxa-map).",
     )
     coverage.add_argument(
         "--min-taxa-map",
@@ -3255,22 +3604,14 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         default=64,
         choices=range(1, 129),
         metavar="1–128",
-        help="Number of family export batches [%(default)s].",
+        help="Maximum local CDS export batches with --groups (default: %(default)s). More batches can reduce memory per worker. --workers controls concurrency.",
     )
     runtime.add_argument(
         "--workers",
         type=int,
         default=1,
         metavar="N",
-        help="Processes for preparation and export [%(default)s].",
-    )
-    io.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        required=True,
-        metavar="DIR",
-        help="Write sample maps, CDS and the family work list.",
+        help="Processes for preparation and export (default: %(default)s).",
     )
     return parser
 

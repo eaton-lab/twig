@@ -80,8 +80,7 @@ const pairId = () => $("peer").value;
 const highlight = p => p === selected ? "active" : p === pairId() ? "peer" : "";
 const taxon = p => family.copies[p]?.taxon;
 const referenceGene = p => family.placements[p]?.genomic_genes || "—";
-let codonStart = 0;
-const windowCodons = 60;
+const alignmentBlockCodons = 32;
 function inventory() {
   return queue.groups.find(r => r.id === group);
 }
@@ -313,7 +312,9 @@ function membership(p) {
     return [state === "eligible" ? "included" : state === "ineligible" ? "excluded" : "undecided", "Codon: " + state];
   }
   if ($("scope").value === "lineage") return pendingMembers.has(p) ? ["included", "Lineage member"] : ["outside", "Outside lineage"];
-  return family.state.full?.[p]?.value === "exclude" ? ["excluded", "Excluded from full-family export"] : ["included", "In full-family alignment"];
+  const excluded = family.state.full?.[p]?.value === "exclude" ||
+    family.state.sample?.[family.copies?.[p]?.taxon]?.value === "exclude";
+  return excluded ? ["excluded", "Excluded from full-family tree inference"] : ["included", "In full-family alignment"];
 }
 function memberTag(p) {
   const [cls, text] = membership(p),
@@ -544,6 +545,27 @@ function colorWindow(element, seq) {
     element.append(codon);
   }
 }
+function alignmentRuler(codonCount) {
+  const ruler = node("div"),
+    label = node("span", "Codon position"),
+    track = node("span"),
+    scale = node("span");
+  ruler.className = "aln-row aln-ruler";
+  label.className = "aln-ruler-label";
+  track.className = "bases";
+  scale.className = "aln-scale";
+  scale.style.width = "calc(var(--codon-width) * " + codonCount + ")";
+  for (let position = 1; position <= codonCount; position = position === 1 ? 10 : position + 10) {
+    const tick = node("span");
+    tick.append(node("span", position));
+    tick.className = "aln-tick";
+    tick.style.left = "calc(var(--codon-width) * " + (position - 1) + ")";
+    scale.append(tick);
+  }
+  track.append(scale);
+  ruler.append(label, track);
+  return ruler;
+}
 function renderAlignment() {
   const peer = pairId(),
     a = family.seqs[selected],
@@ -565,46 +587,69 @@ function renderAlignment() {
     $("pair").textContent = shared + " shared callable bases · " + diff + " differing bases · gaps (selected / compared) " + g1 + " / " + g2 + " · " + a.length + " columns";
   } else $("pair").textContent = "Choose a second transcript to compare callable bases, differences and gaps.";
   const ids = Object.keys(family.seqs),
-    width = ids.length ? family.seqs[ids[0]].length : 0;
-  const start = codonStart * 3,
-    end = Math.min(width, start + windowCodons * 3);
-  $("prevCodons").disabled = start === 0;
-  $("nextCodons").disabled = end >= width;
-  $("codonRange").textContent = width ? "Codons " + (codonStart + 1) + "–" + Math.ceil(end / 3) + " of " + Math.ceil(width / 3) : "No reviewed alignment";
-  $("alnHelp").textContent = selected && !a ? pretty(selected) + " · " + exclusion(selected) + ". Its archived sequence is available below when preserved." : ids.length + " reviewed sequences. Labels show membership in the current decision scope.";
-  const rows = document.createDocumentFragment();
+    width = ids.length ? family.seqs[ids[0]].length : 0,
+    codonCount = Math.ceil(width / 3),
+    rows = document.createDocumentFragment(),
+    membershipColors = new Map(),
+    alignment = $("alignment");
+  $("alnHelp").textContent = selected && !a ? pretty(selected) + " · " + exclusion(selected) + ". Its archived sequence is available below when preserved." : ids.length + " reviewed sequences · " + codonCount + " codons";
   nucleotideObserver?.disconnect();
-  // Larger families only materialize base glyphs for rows near the viewport.
-  if (ids.length > 60) {
-    nucleotideObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting && entry.target.isConnected) {
-          const el = entry.target;
-          colorWindow(el, family.seqs[el.parentElement.dataset.copy].slice(start, end));
-          nucleotideObserver.unobserve(el);
-        }
+  // Fixed-width blocks preserve the full scroll range while glyphs are mounted
+  // only near the viewport, even for alignments with hundreds of sequences.
+  nucleotideObserver = new IntersectionObserver(entries => {
+    for (const {target: block, isIntersecting} of entries) {
+      if (!block.isConnected) continue;
+      if (isIntersecting && !block.hasChildNodes()) {
+        const seq = family.seqs[block.closest(".aln-row").dataset.copy],
+          start = Number(block.dataset.start);
+        colorWindow(block, seq.slice(start, start + alignmentBlockCodons * 3));
+      } else if (!isIntersecting) {
+        block.replaceChildren();
       }
-    }, {
-      root: $("alignment"),
-      rootMargin: "120px"
-    });
-  } else nucleotideObserver = null;
+    }
+  }, {
+    root: alignment,
+    rootMargin: "120px 270px"
+  });
+  if (codonCount) rows.append(alignmentRuler(codonCount));
   for (const pid of ids.sort((a, b) => rank(a) - rank(b))) {
     const row = node("div"),
-      btn = node("button"),
-      nt = node("span");
+      name = pretty(pid),
+      btn = node("button", name),
+      nt = node("span"),
+      [color, status] = membership(pid);
     row.className = "aln-row " + highlight(pid);
     row.dataset.copy = pid;
-    btn.className = "aln-name copy-label " + membership(pid)[0];
-    btn.append(node("span", pretty(pid)), memberTag(pid));
-    btn.onclick = () => choose(pid);
+    membershipColors.set(color, status);
+    btn.className = "aln-name copy-label " + color;
+    btn.title = name + " · " + status;
+    btn.setAttribute("aria-label", btn.title);
+    btn.setAttribute("aria-pressed", String(pid === selected));
+    btn.onclick = () => {
+      const deselect = pid === selected;
+      choose(deselect ? "" : pid);
+      const focusTarget = deselect ? alignment : alignment.querySelector(".aln-row.active .aln-name");
+      focusTarget?.focus({preventScroll: true});
+    };
     nt.className = "bases";
-    if (nucleotideObserver) nt.style.minWidth = end - start + 0.55 * Math.ceil((end - start) / 3) + "ch";
-    if (nucleotideObserver) nucleotideObserver.observe(nt);else colorWindow(nt, family.seqs[pid].slice(start, end));
+    for (let start = 0; start < codonCount; start += alignmentBlockCodons) {
+      const block = node("span");
+      block.className = "aln-block";
+      block.dataset.start = start * 3;
+      const count = Math.min(alignmentBlockCodons, codonCount - start);
+      block.style.width = "calc(var(--codon-width) * " + count + ")";
+      nt.append(block);
+      nucleotideObserver.observe(block);
+    }
     row.append(btn, nt);
     rows.append(row);
   }
-  $("alignment").replaceChildren(rows);
+  $("membershipLegend").replaceChildren(...Array.from(membershipColors, ([color, status]) => {
+    const key = node("span", status);
+    key.className = "copy-label " + color;
+    return key;
+  }));
+  alignment.replaceChildren(rows);
   function rank(p) {
     return p === selected ? -2 : p === peer ? -1 : 0;
   }
@@ -650,7 +695,49 @@ function members(list, root, refresh = true) {
     renderPlacements();
   }
 }
+function exclusionControls() {
+  const sample = family.seqs[selected] && family.copies[selected].taxon;
+  $("sampleExclusion").hidden = !queue.live || !sample;
+  if (sample) {
+    const excluded = family.state.sample?.[sample]?.value === "exclude";
+    $("excludeSample").textContent = (excluded ? "Restore " : "Exclude ") + sample + " in this locus";
+  }
+  $("codonExclusions").hidden = !queue.live || !Object.keys(family.seqs).length;
+  $("excludedCodonRanges").replaceChildren(...Object.entries(family.state.codons || {}).map(([range, choice]) => {
+    const item = node("li");
+    const restore = node("button", "Restore");
+    restore.setAttribute("aria-label", "Restore codons " + range);
+    restore.onclick = () => saveExclusion("codons", range, "include", "Restore codons " + range).catch(notice);
+    item.append(document.createTextNode(range + " · " + choice.reason + " "), restore);
+    return item;
+  }));
+}
+async function saveExclusion(scope, target, value, reason) {
+  if (!reason.trim()) throw Error("Enter a reason for the exclusion decision.");
+  const id = group, pid = selected;
+  await api("decision", {
+    revision: family.revision,
+    evidence: family.evidence,
+    decision: {family: id, scope, target, value, reason}
+  });
+  queue = await api("queue");
+  drawLive();
+  await loadFamily(id, pid);
+  notice("Tree inference exclusions updated.");
+}
+$("excludeSample").onclick = () => {
+  const sample = family.copies[selected].taxon;
+  const restore = family.state.sample?.[sample]?.value === "exclude";
+  saveExclusion("sample", sample, restore ? "include" : "exclude",
+    $("sampleExclusionReason").value).catch(notice);
+};
+$("excludeCodons").onclick = () => saveExclusion(
+  "codons", $("codonRangeEdit").value.trim().replace(/\s*[–-]\s*/, "-"), "exclude",
+  $("codonExclusionReason").value
+).catch(notice);
+
 function scopeValues() {
+  exclusionControls();
   const scope = $("scope").value,
     v = family.state[scope]?.[selected];
   $("valueLabel").hidden = scope === "lineage";
@@ -713,6 +800,9 @@ async function loadFamily(id, preferred) {
   latestPreview = null;
   $("previewStatus").textContent = "";
   $("reason").value = "";
+  $("sampleExclusionReason").value = "";
+  $("codonExclusionReason").value = "";
+  $("codonRangeEdit").value = "";
   $("family").hidden = false;
   $("contents").hidden = false;
   $("title").textContent = id;
@@ -725,7 +815,7 @@ async function loadFamily(id, preferred) {
     $("gateReason").value = "";
     gateStatus();
   }
-  codonStart = 0;
+  $("alignment").scrollTo(0, 0);
   $("scope").value = "full";
   $("speciesPanel").open = false;
   $("notice").textContent = "";
@@ -768,14 +858,6 @@ $("peer").onchange = () => {
 };
 $("clear").onclick = () => choose();
 $("sequenceDetails").ontoggle = loadArchive;
-$("prevCodons").onclick = () => {
-  codonStart = Math.max(0, codonStart - windowCodons);
-  renderAlignment();
-};
-$("nextCodons").onclick = () => {
-  codonStart += windowCodons;
-  renderAlignment();
-};
 $("placementSort").onchange = renderPlacements;
 $("layout").onchange = $("zoom").onchange = renderTrees;
 $("speciesPanel").ontoggle = () => {

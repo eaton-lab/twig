@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 
-"""Store default options as variables to be used by both CLI and API."""
+"""Store default options as variables to be used by both CLI and API.
+
+"""
 
 from math import inf
 

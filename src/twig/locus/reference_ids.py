@@ -1,20 +1,142 @@
 """Resolve external-reference protein IDs identically at preparation and projection."""
 
 import csv
-from collections import Counter
+from collections import Counter, defaultdict
 
 from loguru import logger
 
-from twig.locus.annotation import _annotation
+from twig.locus.annotation import (
+    _IUPAC,
+    _annotation,
+    _extract,
+    _pair_agreement,
+    _records,
+    _translate,
+)
 from twig.seqlab.isoform_map import _open_text, _reader
-from twig.seqlab.prepare_ids import _cds_aliases, _fasta_ids, _model_links
+from twig.seqlab.prepare_ids import _cds_aliases, _model_links
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 _MAP_FIELDS = ("transcript_id", "cds_id", "protein_id")
+_LINKED = frozenset(
+    {
+        "linked_id_map",
+        "linked_annotation",
+        "linked_prefix_sequence",
+        "linked_prefix_terminal_padding",
+    }
+)
 
 
-def _reference_links(models, cds, pep, id_map):
+def _reference_records(path):
+    records = _records(path)
+    if not records:
+        raise TwigError(f"{path}: no FASTA identifiers")
+    for name, values in records.items():
+        if len(values) != 1 or not values[0]["sequence"]:
+            raise TwigError(f"{path}: empty FASTA record or repeated identifier {name}")
+    return records
+
+
+def _prefix_sequence_status(model, cds, peptide):
+    """Check locus identity independently of start and stop completeness."""
+    features = model["features"]
+    if model["issues"] or not all("sequence" in f for f in features):
+        return None
+    raw = "".join(f["sequence"] for f in features)
+    phase = features[0]["phase"]
+    if not raw or phase not in (0, 1, 2) or set(cds) - _IUPAC.keys():
+        return None
+    coding = raw[phase:]
+    if not coding:
+        return None
+
+    if cds in (raw, coding):
+        if _pair_agreement(cds, peptide, _translate(cds))[0] != "mismatch":
+            return "linked_prefix_sequence"
+        if (
+            phase
+            and cds == raw
+            and _pair_agreement(coding, peptide, _translate(coding))[0] != "mismatch"
+        ):
+            return "linked_prefix_sequence"
+        return None
+
+    # Allow only N padding at annotated partial codons. Every genomic base,
+    # including the bases in the incomplete start codon, must still agree.
+    padded_start = "N" * (-phase % 3) + raw
+    if (
+        cds
+        in (
+            padded_start,
+            raw + "N" * (-len(raw) % 3),
+            padded_start + "N" * (-len(padded_start) % 3),
+        )
+        and _pair_agreement(cds, peptide, _translate(cds))[0] != "mismatch"
+    ):
+        return "linked_prefix_terminal_padding"
+    return None
+
+
+def _prefix_links(models, cds, pep, links, mapped_models, genome):
+    """Recover unambiguous prefixed GFF IDs with sequence support."""
+    used_models = mapped_models | {tx for tx, cid, _ in links.values() if cid}
+    used_cds = {cid for _, cid, _ in links.values() if cid}
+    remaining = {
+        pid
+        for pid, (_, _, status) in links.items()
+        if status == "missing_gff_model"
+        and pid in cds
+        and pid not in used_cds
+        and len(cds[pid]) == len(pep[pid]) == 1
+    }
+    if not remaining:
+        return
+    candidates = [
+        (tx, tx[:start], tx[start:])
+        for tx in models.keys() - used_models
+        for start in range(1, len(tx))
+        if tx[start:] in remaining
+    ]
+    tx_counts = Counter(tx for tx, _, _ in candidates)
+    pid_counts = Counter(pid for _, _, pid in candidates)
+    for tx, _, pid in candidates:
+        if tx_counts[tx] != 1 or pid_counts[pid] != 1:
+            links[pid] = ("", "", "ambiguous_prefix_match")
+    unique = [
+        (tx, prefix, pid)
+        for tx, prefix, pid in candidates
+        if tx_counts[tx] == pid_counts[pid] == 1 and not models[tx]["issues"]
+    ]
+    if unique and genome is not None:
+        _extract(genome, {tx: models[tx] for tx, _, _ in unique})
+
+    # Padded records need corroboration that the prefix is systematic.
+    # Distinct exact genomic CDS matches keep repeated sequences from supplying it.
+    exact = defaultdict(set)
+    padded = []
+    for tx, prefix, pid in unique:
+        sequence = cds[pid][0]["sequence"]
+        protein = pep[pid][0]["sequence"]
+        if not sequence or not protein:
+            continue
+        status = _prefix_sequence_status(models[tx], sequence, protein)
+        if status == "linked_prefix_sequence":
+            links[pid] = (tx, pid, status)
+            exact[prefix].add(sequence)
+        elif status == "linked_prefix_terminal_padding":
+            padded.append((tx, prefix, pid))
+        else:
+            links[pid] = ("", "", "prefix_sequence_unverified")
+    for tx, prefix, pid in padded:
+        if len(exact[prefix]) >= 2:
+            links[pid] = (tx, pid, "linked_prefix_terminal_padding")
+        else:
+            links[pid] = ("", "", "unverified_prefix_padding")
+
+
+def _reference_links(models, cds, pep, id_map, *, genome=None):
     """Return the GFF model, CDS ID and linkage status for every submitted protein."""
     links = {}
     mapped_models = set()
@@ -65,18 +187,21 @@ def _reference_links(models, cds, pep, id_map):
                 else:
                     result = (tx, "", "ambiguous_cds" if ids else "missing_cds")
             links[pid] = result
+    _prefix_links(models, cds, pep, links, mapped_models, genome)
     return links
 
 
 def _check_reference_ids(files, name, manifest, output):
-    """Check identifier linkage without extracting genomic sequence or translating CDS."""
+    """Write reference links, using genome and translation to verify prefix matches."""
     models = _annotation(files["gff"])
     if not models:
         raise TwigError(f"{name}: no coding models in reference GFF {files['gff']}")
-    cds, pep = _fasta_ids(files["cds"]), _fasta_ids(files["pep"])
-    links = _reference_links(models, cds, pep, files.get("id_map"))
+    cds, pep = _reference_records(files["cds"]), _reference_records(files["pep"])
+    links = _reference_links(
+        models, cds, pep, files.get("id_map"), genome=files.get("genome")
+    )
     counts = Counter(status for _, _, status in links.values())
-    linked = counts["linked_id_map"] + counts["linked_annotation"]
+    linked = sum(counts[status] for status in _LINKED)
     if linked < len(pep):
 
         def examples(ids):

@@ -82,11 +82,20 @@ def get_parser_review(parsers):
         "--outgroup", help="Taxon for rooting the species or lineage view"
     )
     parser.add_argument(
-        "--reviewer", default=getpass.getuser(), help="Reviewer name [login name]"
+        "--reviewer",
+        default=getpass.getuser(),
+        help="Reviewer name (default: login name).",
     )
-    parser.add_argument("--port", type=int, default=8765, help="Loopback port [8765]")
     parser.add_argument(
-        "--ssh-host", default=socket.gethostname(), help="SSH host name for forwarding"
+        "--port",
+        type=int,
+        default=8765,
+        help="Loopback port (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--ssh-host",
+        default=socket.gethostname(),
+        help="SSH host name for forwarding (default: local hostname).",
     )
     parser.add_argument(
         "--genetic-code",
@@ -204,12 +213,15 @@ def get_parser_review(parsers):
         help="Minimum projected support for review priority (default 95)",
     )
     connection.add_argument(
-        "--port", type=int, default=8765, help="Local listening port [%(default)s]."
+        "--port",
+        type=int,
+        default=8765,
+        help="Local listening port (default: %(default)s).",
     )
     connection.add_argument(
         "--ssh-host",
         default=socket.gethostname(),
-        help="Host alias to print in forwarding instructions",
+        help="Host alias to print in forwarding instructions (default: local hostname).",
     )
     export.add_argument(
         "-o",

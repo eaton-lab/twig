@@ -5,9 +5,14 @@ import gzip
 import json
 import os
 import random
+import re
 import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
 
 import pytest
+
 from twig.cli.main import main
 from twig.seqlab import diamond_pw as pw
 from twig.seqlab.orthogroup_cds import _sha256
@@ -80,7 +85,12 @@ def test_extend_resume_and_compare_both_mcl_modes(panel, tmp_path, monkeypatch, 
         data = json.loads(receipt.read_text())
         for record in data.get("hits", [data]):
             record.pop("search_key")
+        for field in ("command", "started_at", "elapsed_seconds", "attempt_id"):
+            data.pop(field, None)
         receipt.write_text(json.dumps(data))
+    archived = (parent / "search.json").read_bytes()
+    assert _search(panel("AB"), parent) == 0
+    assert (parent / "search.json").read_bytes() == archived
     original = {p: _sha256(p) for p in parent.rglob("*") if p.is_file()}
     expanded = panel("BCA")
     extend = f"--extend-from {parent}"
@@ -100,7 +110,12 @@ def test_extend_resume_and_compare_both_mcl_modes(panel, tmp_path, monkeypatch, 
     monkeypatch.setattr(pw, "_blast_pair", interrupt)
     assert _search(expanded, child, extend) == 1
     assert not (child / "search.json").exists()
+    [failed_record] = (child / "attempts").glob("*.json")
+    failed = json.loads(failed_record.read_text())
+    assert failed["status"] == "failed" and failed["elapsed_seconds"] >= 0
+    assert failed["pairs"]["copied"] == 4 and failed["pairs"]["searched"] == 1
     assert _search(expanded, child, extend + " --plan") == 0
+    assert list((child / "attempts").glob("*.json")) == [failed_record]
     assert "5 verified in output; 0 from parent; 4 to search" in capsys.readouterr().out
 
     def count(binary, query, db, out, args):
@@ -164,14 +179,170 @@ def test_reject_incompatible_extensions_before_search(panel, tmp_path, monkeypat
 
 def test_manifest_is_required_and_only_input(panel, capsys):
     manifest = panel("AB")
-    with pytest.raises(SystemExit) as exc:
-        main("diamond-pw --check-only")
-    assert exc.value.code == 2 and "--samples" in capsys.readouterr().err
-    for option in ("-i reads.fa", "--input reads.fa", "--print-samples"):
+    assert main("diamond-pw --check-only") == 1
+    assert "Supply a sample manifest with -i" in capsys.readouterr().err
+    for option in ("--input reads.fa", "--print-samples"):
         with pytest.raises(SystemExit) as exc:
             main(f"diamond-pw --samples {manifest} --check-only {option}")
         assert exc.value.code == 2 and option in capsys.readouterr().err
+    assert (
+        main(
+            f"diamond-pw -i {manifest} -o {manifest.parent / 'unused'} "
+            "--check-only --binary /unavailable/diamond"
+        )
+        == 0
+    )
+    assert not (manifest.parent / "unused").exists()
+
+
+def test_search_logging_keeps_progress_on_stderr(panel, tmp_path, monkeypatch, capsys):
+    manifest = panel("AB")
+    output = tmp_path / "search"
+    original_inventory = pw._inventory
+
+    def verify_startup(*args, **kwargs):
+        captured = capsys.readouterr()
+        assert not captured.out
+        lines = captured.err.splitlines()
+        assert re.fullmatch(
+            r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| INFO \| "
+            r"Starting DIAMOND search from .+ in .+",
+            lines[0],
+        )
+        assert "Inventorying protein FASTAs for 2 samples" in lines[1]
+        return original_inventory(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pw, "_inventory", verify_startup)
+        assert _search(manifest, output, "--jobs 2") == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [str(output / "search.json")]
+    assert (
+        "4 directed pairs: 0 verified in output, 0 from parent, 4 to search"
+        in captured.err
+    )
+    assert "DIAMOND databases ready: 2 built, 0 reused" in captured.err
+    assert "DIAMOND pairs completed: 4/4" in captured.err
+    assert "Search complete: 4 directed pairs" in captured.err
+
+    assert _search(manifest, output) == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == [str(output / "search.json")]
+    assert (
+        "4 directed pairs: 4 verified in output, 0 from parent, 0 to search"
+        in captured.err
+    )
+    assert "Running " not in captured.err
+
+    assert _search(manifest, output, "--plan") == 0
+    captured = capsys.readouterr()
+    assert captured.out.startswith("Existing taxa:")
+    assert "Planning DIAMOND search" in captured.err
     assert main(f"diamond-pw --samples {manifest} --check-only") == 0
+    captured = capsys.readouterr()
+    assert [row.split("\t")[0] for row in captured.out.splitlines()] == ["A", "B"]
+    assert "Protein identity check complete: 2 samples" in captured.err
+
+
+@pytest.mark.parametrize("stop_at", ["inventory", "second_pair"])
+def test_abrupt_stop_preserves_attempt_and_resumes_only_missing_pairs(
+    stop_at, panel, tmp_path, monkeypatch, capsys
+):
+    diamond = shutil.which("diamond")
+    if not diamond:
+        pytest.skip("requires DIAMOND")
+    manifest = panel("AB")
+    output = tmp_path / "search"
+    args = [
+        "diamond-pw",
+        "--samples",
+        str(manifest),
+        "-o",
+        str(output),
+        "--jobs",
+        "1",
+        "--threads",
+        "1",
+        "--binary",
+        diamond,
+    ]
+    child = """
+import os
+import sys
+from twig.cli.main import main
+from twig.seqlab import diamond_pw as pw
+
+stop_at = sys.argv.pop(1)
+if stop_at == "inventory":
+    pw._inventory = lambda *a, **k: os._exit(137)
+else:
+    original = pw._blast_pair
+    calls = 0
+
+    def stop(*args):
+        global calls
+        calls += 1
+        if calls == 2:
+            os._exit(137)
+        original(*args)
+
+    pw._blast_pair = stop
+raise SystemExit(main())
+"""
+    process = subprocess.run(
+        [sys.executable, "-c", child, stop_at, *args], check=False, capture_output=True
+    )
+    assert process.returncode == 137, process.stderr.decode()
+    receipts = list((output / "attempts").glob("*.json"))
+    assert len(receipts) == 1 and not (output / "search.json").exists()
+    initial = json.loads(receipts[0].read_text())
+    assert initial["status"] == "running" and initial["command"] == ["-c", *args]
+    assert initial["finished_at"] is None and initial["elapsed_seconds"] is None
+    previous_work = receipts[0].with_suffix(".work")
+    assert previous_work.is_dir()
+
+    already_done = {path.name: _sha256(path) for path in output.glob("hits-*.tsv.gz")}
+    assert len(already_done) == (1 if stop_at == "second_pair" else 0)
+    start = datetime.now(timezone.utc)
+    monkeypatch.setattr(sys, "argv", ["/env/bin/twig", *args])
+    assert main() == 0
+    finish = datetime.now(timezone.utc)
+    captured = capsys.readouterr()
+    assert f"{len(already_done)} verified in output" in captured.err
+    assert f"{4 - len(already_done)} to search" in captured.err
+    assert not previous_work.exists()
+    assert already_done == {name: _sha256(output / name) for name in already_done}
+
+    receipt_path = output / "search.json"
+    published = receipt_path.read_bytes()
+    receipt = json.loads(published)
+    assert receipt["command"] == ["/env/bin/twig", *args]
+    assert start <= datetime.fromisoformat(receipt["started_at"]) <= finish
+    assert 0 <= receipt["elapsed_seconds"] <= (finish - start).total_seconds() + 0.001
+    interrupted = json.loads(receipts[0].read_text())
+    assert interrupted == {**initial, "status": "interrupted"}
+    completed = json.loads(
+        (output / "attempts" / f"{receipt['attempt_id']}.json").read_text()
+    )
+    assert completed["status"] == "completed"
+    assert completed["started_at"] == receipt["started_at"]
+    assert completed["elapsed_seconds"] >= receipt["elapsed_seconds"]
+    assert completed["pairs"]["searched"] == 4 - len(already_done)
+
+    def unexpected_search(*args):
+        pytest.fail("verification must not rerun a pair")
+
+    monkeypatch.setattr(pw, "_blast_pair", unexpected_search)
+    assert main() == 0
+    assert receipt_path.read_bytes() == published
+    attempts = [
+        json.loads(path.read_text()) for path in (output / "attempts").glob("*.json")
+    ]
+    assert sorted(attempt["status"] for attempt in attempts) == [
+        "completed",
+        "interrupted",
+        "verified",
+    ]
 
 
 def test_plan_and_pair_receipts_are_bound_to_searched_proteins(

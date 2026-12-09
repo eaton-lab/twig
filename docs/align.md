@@ -2,6 +2,9 @@
 
 Use `twig align` to turn each eligible family's CDS into a filtered nucleotide alignment and its corresponding amino-acid alignment. Twig trims poorly supported sequence and selects isoform representatives where it has parent evidence, aligns the retained CDS, and filters alignment columns. It then reapplies the taxon coverage rule from `prepare` to the surviving copies. Each submitted copy has a row in the final decision table.
 
+See [Running Twig on HPC](hpc.md#align-on-slurm) for guidance on choosing
+prepared batches and requesting resources for an alignment array.
+
 ## Worked example — 200 public plant families
 
 Start in the project directory from the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes). A plain `twig align` uses reviewed homolog-blocks trimming with three peer taxa, hybrid codon alignment with a three-taxon, 25-site backbone minimum, and trimAl's `automated1`. MACSE pretrimming is opt-in.

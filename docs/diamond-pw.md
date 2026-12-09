@@ -6,6 +6,9 @@ columns. Pass the manifest with `-i` or `--samples`. A complete search includes 
 within each sample, for a total of **n² directed searches**. Keep within-sample
 searches enabled when passing the result to [`twig families`](protein-families.md).
 
+For Slurm arrays, see [Running Twig on HPC](hpc.md#diamond-pw-on-slurm) for
+resource settings, a portable example, and the 90-sample Burg command.
+
 ## Check protein identities
 
 ```bash

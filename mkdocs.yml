@@ -19,6 +19,7 @@ nav:
   - index.md
   - releases.md
   - installation.md
+  - hpc.md
   - Orthofamily inference and analysis:
     - protein-families.md
     - Data preparation:

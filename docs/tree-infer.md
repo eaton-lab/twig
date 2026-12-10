@@ -29,6 +29,47 @@ alignment directory that owns each locus.
 
 Use an existing IQ-TREE executable. The genome pilot used IQ-TREE 2.4.0 and ToyTree 4.0.0.dev1 (cf7ea9b6). The default executable is `iqtree2` on PATH. `--threads` sets threads per family, `--workers` sets the number of simultaneous families, and both default to one. `--seed` defaults to 91357. Each invocation requires a new output directory.
 
+## Worked example — 200 public plant families
+
+Start in the project directory from the [alignment tutorial](align.md). The [review session](align-review.md) used the profile-05 alignments from 50 public plant genomes. In the browser, **Publish tree inputs** freezes the current decisions and displays the input directory. Use the path printed by your session. The directory name below identifies this example's publication.
+
+All 200 families passed alignment coverage. The reviewer subsequently held OG0011855 after inspecting its amino-acid alignment and rooted CDS tree. The published input manifest therefore contains 199 alignments. Passing the original alignment project directly would submit all 200.
+
+```bash
+twig tree-infer \
+  -i review-profile-05/published/r1-4b0b4f0e1428/reviewed/ \
+  --iqtree ./iqtree3_intel \
+  --workers 32 \
+  --threads 1 \
+  -o gene-trees-profile-05/ \
+  > tree-infer-profile-05.log 2>&1
+```
+
+The example ran on brain with the Linux x86-64 executable from IQ-TREE 3.1.4. Substitute the name or path of your own executable. The command fits a separate unpartitioned GTR+G4 nucleotide tree for each family, using seed 91357. Each worker fits one family. Budget the product of workers and threads against your CPU allocation.
+
+### Follow a running fit
+
+Twig writes the executable version and settings to `run.json` at launch. The top-level redirected log can be empty during a successful run. Open a family's `stdout.log` for IQ-TREE's progress. For OG0010156 the log included
+
+```text
+Computing log-likelihood of 98 initial trees ... 0.825 seconds
+Current best score: -9836.446
+```
+
+These are search updates for one family. Use its `inference.json` receipt to identify a completed, tip-verified tree. Families finish in parallel, while Twig writes the top-level `trees.tsv` in input order. A slow early family can delay rows for other completed trees.
+
+### Results
+
+**199 trees completed, one family was held, and zero fits failed.** The run took approximately 8 minutes 20 seconds on brain using 32 workers. Of the 7,842 copies retained by alignment, 43 belonged to the held family. The remaining 7,799 appear as tips in the verified trees.
+
+The [per-family audit](examples/public-200/tree-infer-audit.tsv) lists the tip and taxon counts, IQ-TREE runtime, bootstrap count, and input and tree SHA-256 digests. We checked each Newick tip set against the reviewed copy ledger, verified the alignment and tree checksums, and counted 1,000 bootstrap trees per completed fit (199,000 total). A completed fit establishes that IQ-TREE returned the expected copies. Use branch support, alignment quality and reference evidence to evaluate the resulting topology.
+
+### Read one tree alongside its alignment
+
+The alignment tutorial followed OG0010936 from 52 submitted copies to 49 aligned copies. The inferred tree has 49 tips across 39 taxa. Open the [OG0010936 Newick](examples/public-200/OG0010936.nwk) in ToyTree or select the family in Twig review after attaching the inference directory. The two *Trifolium repens* tips (WJX69139.1 and WJX73920.1) occur together with support `97.6/99`. These numbers are the SH-aLRT and ultrafast bootstrap percentages for the edge joining that pair to the rest of the tree. Their shared taxon label explains why a tip count can exceed a taxon count. Establishing whether these are distinct loci requires the copy and annotation evidence.
+
+OG0011855 illustrates the other outcome. Look up its row in `trees.tsv` for the reviewer's reason and its rows in `copies.tsv` for the aligned copies withheld from inference. The original alignment remains available in `aligned-profile-05/twig-post/OG0011855/`.
+
 ## Distribute tree inference on Slurm
 
 Initialize from the completed loci you want to include. Twig freezes their
@@ -69,20 +110,11 @@ For a sensitivity comparison, make a second review selecting the baseline alignm
 
 ## Evaluate roots against a species tree
 
-Use an independently inferred, explicitly rooted species Newick whose tip labels match the `taxon` column in the gene-tree copy table. Multiple copies can map to one taxon. The pilot used ToyTree v4 at commit `cf7ea9b6`.
+Continue with [species-tree inference](species-tree.md) and
+[reconciliation-based gene-tree rooting](tree-root.md). You can also supply
+an existing rooted species tree to `twig tree-root`.
 
-```bash
-twig tree-root --inferred project/gene-trees --species-tree project/species/rooted.nwk \
-  --weights 3 1 0 -o project/gene-roots/primary
-twig tree-root --inferred project/gene-trees --species-tree project/species/rooted.nwk \
-  --weights 3 1 1 -o project/gene-roots/extra-lineages
-```
-
-For each family, `edges.json` records every possible root as one side of a split of the listed tips. Each edge has a duplication count, loss count, extra-lineage count, weighted cost and optimality flag. The default weights are 3, 1 and 0, respectively. Costs come from deterministic LCA reconciliation. The next-cost gap is empty when every root has the same cost. Each `rooted.nwk` displays one optimum using ToyTree’s root-to-tip branch-length tie-breaker. Inspect every edge marked `optimal` before interpreting placement. The command preserves the input Newick, validates the unrooted splits and support strings after serialization, and carries the original copy decisions into `copies.tsv`.
-
-When comparing alternative alignments, project **both** winning root splits onto the copies shared by the two trees. A root on the terminal branch of a newly added copy disappears under projection. Record it separately. Estimate unrooted attachment recurrence from the bootstrap trees. Reconciliation cost, bootstrap recurrence, genomic locus identity and eligibility for a codon-selection analysis answer different questions.
-
-### Compare codon-position models
+## Compare codon-position models
 
 Use `--codon-partitions 12+3` to group positions one and two and estimate a separate rate and substitution parameters for position three. Use `--codon-partitions 1+2+3` to fit all three positions separately. The default is `none`. Both alternatives use IQ-TREE's edge-proportional model, preserving the topology and proportional branch lengths across partitions. The per-family directory includes the exact partition file and its checksum in `command.json`. `twig partition-cds` uses the same position ranges and validates full FASTA records, including wrapped alignments. [IQ-TREE partition models](https://iqtree.github.io/doc/Complex-Models)
 

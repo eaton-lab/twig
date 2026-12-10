@@ -104,9 +104,9 @@ See the [revision workflow](docs/locus-revise.md).
 ### Preparing and aligning families
 
 Build a shared sample manifest using the [reference genome guide](docs/reference-genome-data.md)
-or [transcriptome guide](docs/transcriptome-data.md). Then follow the
-[orthofamily workflow](docs/protein-families.md), from the protein search to
-reviewed alignments and rooted gene trees.
+or [transcriptome guide](docs/transcriptome-data.md). Start with the
+[worked reference-genome guide](docs/examples/reference-genome-panel.md) and use
+the [orthology workflow](docs/protein-families.md) to trace command handoffs.
 
 The command guides cover [protein identity checks and directed searches](docs/diamond-pw.md),
 [family inference with MCL](docs/families.md), and

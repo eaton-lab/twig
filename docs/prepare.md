@@ -5,7 +5,30 @@ isoform parents. It can audit a [sample manifest](data-guide.md) on its own or
 export per-family CDS FASTAs and an alignment work list. Use a new output
 directory for each invocation.
 
+Supply the protein and CDS FASTAs and their matching annotation in the sample
+manifest. Twig builds `protein-to-cds.tsv` from FASTA identifiers and supported
+annotation aliases. This map lets Twig export the correct nucleotide sequence
+for each protein assigned to a family and records the link for review.
+
 `-i` or `--samples` takes a TSV with one row per taxon. Paths can be absolute or relative to the TSV. `-g` or `--groups` supplies family assignments. `-o` names the new directory Twig will create. Progress goes to standard error and the final JSON summary goes to standard output.
+
+## Reference-genome panel
+
+Use the native membership table produced by `twig families` and the same
+sample manifest used for the protein search. This 30-genome panel requires
+at least four distinct taxa before alignment. Assess representation of focal lineages separately for each
+downstream analysis.
+
+```bash
+twig prepare \
+  --samples samples.tsv \
+  --groups families/memberships.tsv \
+  --min-taxa 4 \
+  --workers 4 \
+  -o prepared/
+```
+
+[Reference-genome panel inputs and handoffs](examples/reference-genome-panel.md)
 
 ## Worked example — 200 families from 50 plant genomes
 

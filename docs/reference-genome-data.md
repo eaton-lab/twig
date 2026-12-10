@@ -1,47 +1,174 @@
 # Prepare reference genome datasets
 
-For each sample, obtain the protein FASTA, CDS FASTA, and GFF3 from the same
-annotation release. Keep the assembly accession or release, annotation version,
-and source file names together. When you plan to validate genomic loci, also
-obtain the genome FASTA used to build that annotation. Its contig names must
-match the GFF3 sequence IDs.
+Create a tab-separated sample table (`samples.tsv`) describing the annotated
+genomes in your study. Twig uses this table to connect the protein sequences
+used for family inference to their coding sequences, gene models, and, when
+available, genomic coordinates.
 
-Keep the annotated coding isoforms you intend to search, with their matching
-CDS records. The annotation lets Twig link coding models to parent genes so that
-alignment can compare alternative isoforms within each family.
+## Choose input files
 
-## Sample manifest
+Obtain the files for each sample from the same assembly and annotation release.
+Keep all annotated coding isoforms you intend to include in family inference,
+with their corresponding CDS records.
 
-The core family workflow uses `pep`, `cds`, and `gff`. The `genome` column
-adds the assembly for coordinate-based analyses such as locus validation and
-revision. You can leave it blank when running the protein search, family
-clustering, and CDS export.
+| File | Format | Purpose |
+| --- | --- | --- |
+| Protein sequences (PEP) | Amino-acid FASTA | Family inference using DIAMOND and MCL. |
+| Coding sequences (CDS) | Nucleotide FASTA | Codon alignment and comparison of CDS with proteins. |
+| Annotation | GFF3 or GTF | Links coding models to transcripts, parent genes, and genomic coordinates. |
+| Genome assembly | Nucleotide FASTA | Genomic extraction and locus review. Contig IDs must match the annotation. |
+
+Choose coding sequences from the CDS export rather than the full transcript
+FASTA, which can contain untranslated regions. The protein and CDS FASTAs
+can use different IDs if Twig can link them through annotation evidence.
+
+## Format the sample table
+
+- Include a header row with the exact column names shown below.
+- Separate columns with tabs, and put each sample on its own row. A spreadsheet
+  can be exported as tab-separated text.
+- Use a unique `taxon` label for every sample. Begin with an ASCII letter or
+  digit and use letters, digits, periods, underscores, or hyphens. Reserve
+  `__` for Twig's sample-scoped protein IDs.
+- Paths may be absolute or relative to the directory containing `samples.tsv`.
+  FASTA and annotation files can be plain text or gzip-compressed.
+- Omit unused optional columns or leave their cells empty. Each row should
+  contain the same number of tab-separated cells as the header.
+
+For a protein search, only `taxon` and `pep` are required. Include `cds` to
+export coding sequences for alignment, and add `gff` to resolve gene parents.
+The following is an illustrative table for two annotated samples.
 
 ```tsv
-taxon	source_kind	pep	cds	gff	genome
-Orobanche_alba	genome	inputs/oral.pep.fa.gz	inputs/oral.cds.fa.gz	inputs/oral.gff3.gz	inputs/oral.genome.fa.gz
-Arabidopsis_thaliana	genome	inputs/arth.pep.fa.gz	inputs/arth.cds.fa.gz	inputs/arth.gff3.gz	inputs/arth.genome.fa.gz
+taxon	pep	cds	gff
+SampleA	inputs/A.pep.fa.gz	inputs/A.cds.fa.gz	inputs/A.gff3.gz
+SampleB	inputs/B.pep.fa.gz	inputs/B.cds.fa.gz	inputs/B.gff3.gz
 ```
 
-## Audit the coding models
+For a larger study, simply add more rows. To combine genome and transcriptome
+samples, include `source_kind` and set it to `genome` or `transcriptome` on
+each row. [Transcriptome input options](transcriptome-data.md)
 
-1. Run `twig diamond-pw --samples samples.tsv --check-only` to check the
-   protein IDs. Twig can scope the same accession separately in two samples.
-2. Follow the [input audit example](prepare.md#audit-inputs-before-exporting-families) to create `input-review/`. Inspect
-   `input-review/id-link-review.tsv` for missing or ambiguous CDS links and
-   `input-review/translation-qc.tsv` for CDS–protein disagreements, terminal
-   partial codons, and internal stops. Resolve ambiguous pairs against the
-   original release and its annotation before running family CDS export.
-3. Inspect the per-sample maps and `unresolved.tsv` under
-   `input-review/isoform-parents/`. Confirm that known isoforms point to the
-   expected annotated gene. Models without a resolved parent can be handled
-   independently during alignment.
-4. For genomic discrepancies, use [`twig locus-validate`](locus-validation.md)
-   with the matching genome, annotation, CDS, and PEP. It reconstructs CDS from
-   genomic coordinates and records evidence such as phase conflicts and
-   out-of-bounds features. A stop or mismatch is a finding to review alongside
-   that evidence.
+## Supported columns
 
-Once the sample inputs are ready, run the [orthofamily workflow](protein-families.md).
-For studies that require a focal species and outgroups in every alignment, see
-the [public-panel coverage example](prepare.md#require-coverage-in-particular-taxon-sets).
+### Sequence and annotation inputs
+
+| Column | Requirement or default | Value |
+| --- | --- | --- |
+| `taxon` | Required | Unique sample label used throughout the workflow. |
+| `pep` | Required for DIAMOND | Path to the protein FASTA. |
+| `cds` | Required for family CDS export | Path to the matching coding nucleotide FASTA. |
+| `gff` | Recommended | Path to the annotation. The column name `annotation` is also accepted. If both are populated, their paths must agree. |
+| `genome` | Optional for family inference | Path to the source genome assembly. Supply it with the annotation for genomic locus validation. |
+| `source_kind` | Defaults to genome input | Use `genome` for an annotated reference assembly. |
+| `proteins` | Optional | Expected number of submitted protein records used to check family export counts. |
+
+### Metadata and locus evidence
+
+These columns allow Twig to record the release of each sample and prepare
+inputs for the locus-validation workflow.
+
+| Column | Requirement or default | Value |
+| --- | --- | --- |
+| `specimen_id` | Optional | Voucher, individual, or specimen identifier. |
+| `assembly_release` | Required for a generated locus-validation manifest | Assembly accession or version label. |
+| `annotation_release` | Required for a generated locus-validation manifest | Annotation release or version label. |
+| `compartment` | Required for a generated locus-validation manifest | `nuclear`, `plastid`, or `mitochondrial`. |
+| `genetic_code` | Translation audit defaults to 1 | Positive integer genetic code. Specify it explicitly for locus validation. Translation checks currently assess code 1. |
+| `id_map` | Optional | TSV of explicit annotation, CDS, and protein identities for locus validation. |
+| `phase_review` | Optional | JSON documenting an explicitly reviewed annotation phase convention for locus validation. |
+| `validation_manifest` | Optional | Path to the `manifest.json` of a completed locus-validation run for this genome and annotation. |
+
+For example, a genome study with release metadata could use the following
+table (the release labels and locations are illustrative).
+
+```tsv
+taxon	pep	cds	gff	genome	source_kind	specimen_id	assembly_release	annotation_release	compartment	genetic_code
+SampleA	inputs/A.pep.fa.gz	inputs/A.cds.fa.gz	inputs/A.gff3.gz	inputs/A.genome.fa.gz	genome	VoucherA	A-v1	A-ann-v1	nuclear	1
+SampleB	inputs/B.pep.fa.gz	inputs/B.cds.fa.gz	inputs/B.gff3.gz	inputs/B.genome.fa.gz	genome	VoucherB	B-v2	B-ann-v1	nuclear	1
+```
+
+### Resolve identifiers and alternative isoforms
+
+Twig uses the first whitespace-delimited token of a FASTA header as the source
+identifier. For example, the header `>g12.t1 predicted protein` belongs to
+`g12.t1`. The same identifier may occur in different samples, but it must be
+unique within each FASTA. Twig scopes identifiers by sample and records the
+source-to-exported ID links.
+
+If the GFF identifies `g12.t1` and `g12.t2` as coding models of the same
+parent gene, Twig can use this information during alignment. Keep original
+FASTA identifiers and matching parent annotations so that the alternatives
+can be compared.
+
+When explicit model IDs are needed for locus validation, point the optional
+`id_map` column to a TSV with these three columns. Use the original identifiers
+in the annotation and FASTA exports.
+
+```tsv
+transcript_id	cds_id	protein_id
+g12.t1	cds-12.1	protein-12.1
+g12.t2	cds-12.2	protein-12.2
+```
+
+See [locus validation](locus-validation.md) for the mapping rules and the
+[reviewed phase conventions](locus-validation.md#explicit-review-of-mixed-phase-encodings).
+Family preparation resolves CDS links from FASTA identity and supported
+annotation aliases. Inspect its link audit to catch discrepancies before
+clustering or alignment.
+
+## Check the inputs
+
+From the project directory, check the protein identifiers before submitting a
+full search.
+
+```bash
+twig diamond-pw \
+  --samples samples.tsv \
+  --check-only
+```
+
+Then audit the available CDS and annotation files without specifying family
+memberships.
+
+```bash
+twig prepare \
+  --samples samples.tsv \
+  -o input-review/
+```
+
+Inspect these outputs before moving on.
+
+| Output | What to check |
+| --- | --- |
+| `input-review/id-link-review.tsv` | Missing or ambiguous CDS links. |
+| `input-review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons, and internal stops. |
+| `input-review/isoform-parents/` | Resolved parent gene maps and unresolved assignments, when annotations are available. |
+| `input-review/locus-references.tsv` | Availability of genome and annotation inputs and missing metadata for locus validation. |
+
+Resolve ambiguous links against the original files and annotation release.
+A translation discrepancy warrants inspection alongside the genomic evidence.
+Models without a resolved parent are handled independently during alignment.
+
+## Optional genome-coordinate validation
+
+If all four sequence and annotation inputs and the required release metadata
+are supplied, `twig prepare` writes `input-review/locus-validate.json`
+for those genome samples. Use it to compare the CDS and protein exports with
+the sequence reconstructed from the genome annotation.
+
+```bash
+twig locus-validate \
+  --manifest input-review/locus-validate.json \
+  --stage baseline \
+  -o validation/
+```
+
+For later alignment review, the `validation_manifest` column can link each
+sample to the resulting run's `manifest.json`. Twig verifies the source
+checksums and can use the validated coordinate index to trace disputed CDS
+intervals to their original exons. See [locus validation](locus-validation.md)
+and [fragment review](macse-prep.md#review-proposed-fragment-boundaries).
+
+Continue with the [orthofamily workflow](protein-families.md). For studies with
+focal taxa and outgroups, see [family coverage rules](prepare.md#require-coverage-in-particular-taxon-sets).

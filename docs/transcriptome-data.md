@@ -1,64 +1,252 @@
 # Prepare transcriptome datasets
 
-Use one sample label per voucher. Predict open reading frames (ORFs) on the
-full set of chimera-screened assembled transcripts before choosing a
-representative per Trinity gene or Corset cluster. A shorter transcript can
-encode a more complete protein because transcript length includes untranslated
-sequence. Export every candidate protein you intend to search with its matching
-CDS, and retain the transcript ID that produced each ORF.
+Create a tab-separated sample table (`samples.tsv`) describing the assembled
+transcriptomes in your study. Twig uses it to link predicted proteins to their
+coding sequences, source transcripts, and inferred parent groups.
 
-## Sample manifest
+**Twig's standard de novo transcriptome workflow uses Corset to group
+assembled transcripts for isoform selection.** Prepare a Corset-derived
+parent map and a transcript-coordinate ORF annotation for each sample.
 
-Set `source_kind` to `transcriptome`. The `pep` and `cds` columns point to
-the ORF-prediction exports. To check whether the CDS can be extracted from its
-source transcript, supply the predictor's transcript-coordinate `gff` and the
-matching transcript FASTA under `transcripts`. Use the same transcript IDs and
-assembly versions in both files.
+## Choose input files
 
-```tsv
-taxon	source_kind	pep	cds	gff	transcripts	assembler_parent_map
-DE127	transcriptome	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.transcripts.fa	inputs/DE127.parents.tsv
-KY15	transcriptome	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.transcripts.fa	inputs/KY15.parents.tsv
-```
+Predict open reading frames (ORFs) on the full set of chimera-screened
+assembled transcripts before selecting a representative per Trinity gene or
+Corset cluster. A shorter transcript can encode a more complete protein because
+transcript length includes untranslated regions. Keep the candidate proteins,
+their corresponding CDS records, and the source transcript ID of each ORF.
 
-## Preserve within-voucher parent groups
+| File | Format | Purpose |
+| --- | --- | --- |
+| Protein sequences (PEP) | Amino-acid FASTA | Family inference using DIAMOND and MCL. |
+| Coding sequences (CDS) | Nucleotide FASTA | Codon alignment and comparison of CDS with proteins. |
+| ORF annotation | Transcript-coordinate GFF3 or GTF | Links predicted coding models to source transcripts and their coordinates. Important for resolving ORF identities and parent relationships. |
+| Assembled transcripts | Nucleotide FASTA | Checks CDS extraction against the original assembly. |
+| Corset-derived parent map | TSV | Supplies groups of candidate isoforms for Twig to select among within each family. |
 
-Keep the Trinity transcript ID, Trinity gene ID, and any Corset cluster for
-each ORF. To use curated Trinity genes or Corset clusters when choosing isoforms
-for alignment, make a separate two-column TSV for each voucher. Join each ORF
-to its parent through the source transcript ID. Use the original first token
-from the protein FASTA as `protein_id`. List each protein at most once. Keep
-ambiguous and unassigned mappings in a separate review record.
+Keep the PEP and CDS exports from the same ORF prediction run. Use the original
+assembled transcript FASTA and matching transcript-coordinate annotation for
+extraction checks. The CDS FASTA contains the coding sequence of each predicted
+ORF, while the transcript FASTA can include untranslated regions.
 
-```tsv
-protein_id	parent_id
-TRINITY_DN7902_c1_g1_i1.p1	Cluster-42
-TRINITY_DN7902_c1_g1_i2.p1	Cluster-42
-```
+**Keep the GFF and the Corset cluster assignments.** The GFF connects each
+predicted ORF to its source transcript. Corset groups transcripts using
+shared RNA-seq reads and expression patterns, providing evidence that
+alternative transcripts may come from the same expressed locus. Together,
+these inputs let you associate each predicted protein with a candidate
+parent group. Twig uses those groups to select a representative based on
+homology and alignment evidence within each family.
 
-When supplied, the assembler map provides the effective parent assignments for
-that voucher. Each omitted protein remains a singleton, and Twig retains any
-GFF-derived parent map for inspection. Parent identifiers are scoped by sample.
-Corset clusters are hypotheses about expressed loci. [Corset method](https://doi.org/10.1186/s13059-014-0410-6)
+Provide both the GFF and a Corset-derived parent map for every transcriptome
+sample in the standard workflow. Carry alternative transcripts into the workflow so
+Twig can evaluate their coding sequences before choosing a representative.
+PEP and CDS alone suffice for sequence comparisons, but provide limited
+information about relationships among alternative transcripts.
+
+??? note "Standard de novo transcriptome assembly workflow"
+
+    1. **Assemble transcripts with Trinity.** Start with quality-controlled
+       RNA-seq reads from each study sample. Retain the assembled transcript
+       FASTA, original identifiers, and Trinity gene-to-transcript map.
+       [Trinity documentation](https://github.com/trinityrnaseq/trinityrnaseq/wiki)
+
+    2. **Check assembly quality.** Screen the assembled transcripts for
+       contamination and chimeras before preparing the final input FASTA.
+       Preserve the transcript IDs through filtering.
+
+    3. **Predict ORFs with TransDecoder.** Retain the paired protein and
+       CDS FASTAs and the transcript-coordinate GFF3 from the same prediction
+       run. [TransDecoder documentation](https://github.com/TransDecoder/TransDecoder/wiki)
+
+    4. **Cluster transcripts with Corset.** Map the sample's reads back to
+       the retained transcript assembly, preserving multiple read placements,
+       and use the alignments with Corset. Keep its transcript-to-cluster
+       assignments in `clusters.txt`.
+       [Corset documentation](https://github.com/Oshlack/Corset/wiki)
+
+    5. **Create the Twig parent map.** Join each predicted protein to its
+       source transcript using the ORF annotation, then join the transcript
+       to its Corset cluster. Store the resulting `protein_id` and
+       `parent_id` columns as the `assembler_parent_map` described below.
+       Preserve candidate ORFs for family inference and alignment.
+
+## Format the sample table
+
+- Include a header row with the exact column names shown below.
+- Separate columns with tabs and put each sample on its own row. A spreadsheet
+  can be exported as tab-separated text.
+- Use a unique `taxon` label for each sample or voucher. Begin with an ASCII
+  letter or digit and use letters, digits, periods, underscores, or hyphens.
+  Reserve `__` for Twig's sample-scoped protein IDs.
+- Paths may be absolute or relative to the directory containing `samples.tsv`.
+  FASTA, annotation, and parent-map files can be plain text or gzip-compressed.
+- Omit unused optional columns or leave their cells empty. Each row should
+  contain the same number of tab-separated cells as the header.
+
+Start with this sample table, including the predicted ORF
+annotation and a separate Corset-derived parent map for each voucher. Set `source_kind` to
+`transcriptome` for both rows.
+
+| `taxon` | `pep` | `cds` | `gff` | `assembler_parent_map` | `source_kind` |
+| --- | --- | --- | --- | --- | --- |
+| DE127 | inputs/DE127.pep.fa | inputs/DE127.cds.fa | inputs/DE127.orfs.gff3 | inputs/DE127.parents.tsv | transcriptome |
+| KY15 | inputs/KY15.pep.fa | inputs/KY15.cds.fa | inputs/KY15.orfs.gff3 | inputs/KY15.parents.tsv | transcriptome |
+
+??? note "Copy as TSV"
+
+    ```tsv
+    taxon	pep	cds	gff	assembler_parent_map	source_kind
+    DE127	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.parents.tsv	transcriptome
+    KY15	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.parents.tsv	transcriptome
+    ```
+
+Add `transcripts` if you also have the original assembled transcript FASTA
+and want to check CDS extraction from its annotated coordinates.
+
+## Supported columns
+
+### Sequence and annotation inputs
+
+| Column | Requirement or default | Value |
+| --- | --- | --- |
+| `taxon` | Required | Unique sample label used throughout the workflow. |
+| `pep` | Required for DIAMOND | Path to the predicted protein FASTA. |
+| `cds` | Required for family CDS export | Path to the matching predicted coding nucleotide FASTA. |
+| `source_kind` | Specify for transcriptomes | Use `transcriptome`. An empty value is treated as genome input. |
+| `gff` | Expected input | Path to the ORF annotation in transcript coordinates, used to link coding models to source transcripts and resolve parents. The alias `annotation` is also accepted. If both are populated, their paths must agree. |
+| `transcripts` | Optional | Path to the assembled transcript FASTA. Requires `source_kind=transcriptome`, `cds`, and `gff`. |
+| `assembler_parent_map` | Expected input for isoform selection | Path to the sample-specific protein-to-parent TSV derived from Corset clusters. Requires transcriptome protein identities. |
+| `proteins` | Optional | Expected number of submitted protein records used to check family export counts. |
+
+### Metadata and locus evidence
+
+| Column | Requirement or default | Value |
+| --- | --- | --- |
+| `specimen_id` | Optional | Voucher, individual, or specimen identifier. |
+| `genetic_code` | Translation audit defaults to 1 | Positive integer genetic code. Translation checks currently assess code 1. |
+
+The following extends the standard table with source transcript FASTAs
+and voucher metadata.
+
+| `taxon` | `pep` | `cds` | `gff` | `transcripts` | `assembler_parent_map` | `source_kind` | `specimen_id` | `genetic_code` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| DE127 | inputs/DE127.pep.fa | inputs/DE127.cds.fa | inputs/DE127.orfs.gff3 | inputs/DE127.transcripts.fa | inputs/DE127.parents.tsv | transcriptome | DE127 | 1 |
+| KY15 | inputs/KY15.pep.fa | inputs/KY15.cds.fa | inputs/KY15.orfs.gff3 | inputs/KY15.transcripts.fa | inputs/KY15.parents.tsv | transcriptome | KY15 | 1 |
+
+??? note "Copy as TSV"
+
+    ```tsv
+    taxon	pep	cds	gff	transcripts	assembler_parent_map	source_kind	specimen_id	genetic_code
+    DE127	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.transcripts.fa	inputs/DE127.parents.tsv	transcriptome	DE127	1
+    KY15	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.transcripts.fa	inputs/KY15.parents.tsv	transcriptome	KY15	1
+    ```
+
+### Resolve identifiers and alternative isoforms
+
+Twig uses the first whitespace-delimited token of a FASTA header as the source
+identifier. Keep the original Trinity transcript ID, Trinity gene ID, and any
+Corset cluster associated with each predicted ORF. Protein IDs must be unique
+within each sample, and Twig scopes them by sample for family inference.
+
+#### Incorporate Corset clusters
+
+Corset produces `clusters.txt`, a separate, headerless TSV containing
+transcript IDs and cluster IDs, and a count table. It does not produce an
+ORF GFF. The GFF comes from the ORF predictor (such as TransDecoder).
+Keep the original FASTA headers so these files can be joined by identifier.
+
+For example, a Corset cluster file might contain these entries.
+
+| Transcript ID | Cluster ID |
+| --- | --- |
+| TRINITY_DN7902_c1_g1_i1 | Clusters-42.1 |
+| TRINITY_DN7902_c1_g1_i2 | Clusters-42.1 |
+
+??? note "Copy as TSV"
+
+    ```tsv
+    TRINITY_DN7902_c1_g1_i1	Clusters-42.1
+    TRINITY_DN7902_c1_g1_i2	Clusters-42.1
+    ```
+
+Use the GFF to associate each predicted ORF with its source transcript,
+then look up that transcript in `clusters.txt`. Write a separate two-column
+TSV with a header for each voucher. This is the file you supply to Twig
+under `assembler_parent_map`. Use the original first token from the PEP FASTA
+as `protein_id`. List each protein at most once with a nonempty `parent_id`.
+Keep ambiguous assignments in a separate review record. These example ORFs
+were predicted on the two transcripts above.
+
+| `protein_id` | `parent_id` |
+| --- | --- |
+| TRINITY_DN7902_c1_g1_i1.p1 | Clusters-42.1 |
+| TRINITY_DN7902_c1_g1_i2.p1 | Clusters-42.1 |
+
+??? note "Copy as TSV"
+
+    ```tsv
+    protein_id	parent_id
+    TRINITY_DN7902_c1_g1_i1.p1	Clusters-42.1
+    TRINITY_DN7902_c1_g1_i2.p1	Clusters-42.1
+    ```
+
+`twig prepare` uses the supplied assembler map as the effective parent
+assignment for that voucher. Each omitted protein remains a singleton, and
+Twig retains any GFF-derived parent map for inspection. Parent identifiers are
+scoped by sample. Without an assembler map, Twig can use resolved GFF parents,
+but these may describe individual transcripts or ORFs rather than a shared
+expressed locus across different assembled transcripts. Twig does not infer
+Corset assignments from FASTA headers. Corset clusters are hypotheses about
+expressed loci. [Corset method](https://doi.org/10.1186/s13059-014-0410-6)
 
 `twig align` hands each family's `isoform-parents.tsv` to `align-pre`, which
 selects one representative from the passing candidates for each sample and
-parent within that family. For a direct `twig align-pre` invocation, give it the
-same file with `--isoform-parent-map`. Keep the alignment provenance to inspect
-the alternatives.
+parent within that family. For a direct `twig align-pre` invocation, supply
+the family map with `--isoform-parent-map`. Keep the alignment provenance to
+inspect the alternatives.
 
-## Audit inputs and review flagged copies
+## Check the inputs
 
-Follow the [input audit example](prepare.md#audit-inputs-before-exporting-families) to create `input-review/`. Check CDS links in
-`id-link-review.tsv` and CDS–protein agreement and transcript extraction in
-`translation-qc.tsv`. Then follow the [orthofamily workflow](protein-families.md),
-which uses eight *Pedicularis* vouchers with Corset parent maps.
+From the project directory, check the protein identifiers before submitting a
+full search.
 
-For pre-tree review with an annotated relative, register it during
-[`twig prepare`](prepare.md#register-a-reference-for-later-review). After
-aligning, run `twig locus-revise --reference-baseline` and pass the result to
-`twig review serve --placements`. Compare coding coverage, genomic and protein
-placements, and competing loci before saving copy decisions.
+```bash
+twig diamond-pw \
+  --samples samples.tsv \
+  --check-only
+```
+
+Then audit the available CDS and transcript-coordinate annotation files without
+specifying family memberships.
+
+```bash
+twig prepare \
+  --samples samples.tsv \
+  -o input-review/
+```
+
+Inspect these outputs before moving on.
+
+| Output | What to check |
+| --- | --- |
+| `input-review/id-link-review.tsv` | Missing or ambiguous CDS links. |
+| `input-review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons, internal stops, and transcript CDS extraction when input coordinates are available. |
+| `input-review/isoform-parents/` | GFF-derived parent maps and unresolved assignments, when annotations are available. |
+| `input-review/assembler-parents/` | Effective groups derived from supplied assembler parent maps. |
+
+Resolve ambiguous CDS links against the original ORF exports and annotation.
+An uncertain parent assignment can be handled independently during alignment.
+
+## Optional reference-based review
+
+When an annotated relative is available, register it with
+[`twig prepare --external-reference`](prepare.md#register-a-reference-for-later-review).
+Supply the reference's genome, GFF, CDS, and PEP in its own one-row manifest.
+The study's transcriptome rows determine family membership and coverage.
+
+After aligning, run `twig locus-revise` with `--reference-baseline` and pass
+its output to `twig review` with `--placements`. Compare coding coverage,
+genomic and protein placements, and competing loci before saving copy decisions.
 [Commands for pre-tree review](align-review.md#review-copies-over-ssh)
 
 For a flagged locus, mapping RNA reads from the source voucher can help resolve
@@ -66,3 +254,6 @@ a splice junction, suspected assembly error, or alternative coding model.
 Record uniquely informative and ambiguous reads separately.
 [Review disputed coding ends with RNA evidence](align-review.md#inspect-disputed-coding-ends) ·
 [Read evidence](locus-read-evidence.md) · [Locus revision](locus-revise.md)
+
+Continue with the [orthofamily workflow](protein-families.md), which includes
+a transcriptome example with eight *Pedicularis* vouchers and Corset parent maps.

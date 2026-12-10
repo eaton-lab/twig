@@ -27,7 +27,7 @@ from twig.seqlab.align_settings import (
     _calibration_profile,
     _read_settings,
 )
-from twig.seqlab.family_workflow import _align_steps, _load_panel
+from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError, set_log_level
 from twig.utils.activity import _working
@@ -59,6 +59,7 @@ def _worker(path):
         Thread(target=_stop_on_disconnect, args=(int(reader),), daemon=True).start()
     spec = json.loads(path.read_text())
     pre, aligned, post = _outputs(Path(spec["attempt_root"]), spec["group"])
+    hit_cache = spec.get("hit_cache", _PROJECT_HIT_CACHE)
     stages = _align_steps(
         Path(spec["cds"]),
         Path(spec["parents"]) if spec["parents"] else None,
@@ -69,6 +70,7 @@ def _worker(path):
         spec["post_options"],
         settings=spec.get("settings"),
         core_policy=spec.get("core_policy"),
+        hit_cache=hit_cache,
         checkpoints=_Checkpoints(
             Path(spec["project"]), spec["group"], spec["identity"]
         ),
@@ -87,6 +89,7 @@ def _family(
     core_warning=False,
     run_digest=None,
     worker_fds=(),
+    hit_cache=_PROJECT_HIT_CACHE,
 ):
     group, (cds, parents) = item
     record = root / "twig-post" / group / "family.json"
@@ -130,6 +133,11 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            **(
+                {"hit_cache": str(hit_cache) if hit_cache is not None else None}
+                if hit_cache is not _PROJECT_HIT_CACHE
+                else {}
+            ),
             **stamp,
         ),
     )
@@ -229,6 +237,25 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
+    if getattr(args, "status", False):
+        from twig.seqlab.align_status import _show_slurm_status
+
+        set_log_level("INFO")
+        if any(
+            getattr(args, name, None) is not None
+            for name in (
+                "prepared",
+                "batch",
+                "groups",
+                "group_range",
+                "settings",
+                "preset",
+                "resume_source",
+            )
+        ) or getattr(args, "resume", False):
+            raise TwigError("Use twig align -o DIR --status to check a Slurm project")
+        return _show_slurm_status(args.output)
+
     from twig.cli.receipt import _Invocation
     from twig.seqlab.align_selection import _select_align_groups
     from twig.seqlab.alignment_provenance import _alignment_code, _resume_signature

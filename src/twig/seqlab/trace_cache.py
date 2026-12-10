@@ -15,7 +15,10 @@ def _digest(b):
 
 
 def _cached_search(query, output, cache, signature, search):
-    cache.mkdir(parents=True, exist_ok=True)
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise sqlite3.OperationalError(str(exc)) from exc
     pin = _digest(json.dumps(signature, sort_keys=True).encode())
     records = dict(_unique_fasta(query))
     keys = {name: _digest(seq.encode()) for name, seq in records.items()}
@@ -36,9 +39,11 @@ def _cached_search(query, output, cache, signature, search):
                 try:
                     payload = zlib.decompress(hit[0])
                 except zlib.error as exc:
-                    raise TwigError(f"Corrupt DIAMOND cache entry {key}") from exc
+                    raise sqlite3.DatabaseError(
+                        f"Corrupt DIAMOND cache entry {key}"
+                    ) from exc
                 if _digest(payload) != hit[1]:
-                    raise TwigError("Corrupt DIAMOND cache entry")
+                    raise sqlite3.DatabaseError("Corrupt DIAMOND cache entry")
                 rows[key] = payload.decode().splitlines()
         if missing:
             inp = output.with_suffix(".queries.fa")

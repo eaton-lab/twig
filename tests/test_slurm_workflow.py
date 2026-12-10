@@ -7,7 +7,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from twig.cli.main import main
-from twig.seqlab import align
+from twig.seqlab import align, align_slurm
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
@@ -70,6 +70,28 @@ def _ready(root, group):
     )
     _atomic_json(folder / "family.json", doc)
     return doc["family"], doc["copies"]
+
+
+def test_slurm_hit_cache_uses_only_private_local_scratch(tmp_path, monkeypatch):
+    shared, local = tmp_path / "shared", tmp_path / "local"
+    for directory in (shared, local):
+        directory.mkdir()
+    monkeypatch.setenv("SLURM_TMPDIR", str(shared))
+    monkeypatch.setenv("TMPDIR", str(local))
+    monkeypatch.setattr(
+        subprocess,
+        "check_output",
+        lambda cmd, **kw: "xfs" if cmd[-1] == str(local) else "lustre",
+    )
+    with align_slurm._task_hit_cache() as first, align_slurm._task_hit_cache() as second:
+        assert first.parent == second.parent == local
+        assert first != second
+        assert first.is_dir() and second.is_dir()
+    assert not first.exists() and not second.exists()
+    assert not list(shared.iterdir())
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "lustre")
+    with align_slurm._task_hit_cache() as cache:
+        assert cache is None
 
 
 def test_align_slurm_validates_resumes_and_publishes_once(
@@ -192,8 +214,10 @@ else:
     assert (out / ".slurm-finalized.json").is_file()
 
 
-def test_diamond_slurm_reuses_pairs_and_seals_normal_search(tmp_path, monkeypatch):
-    from twig.seqlab import diamond_slurm
+def test_diamond_slurm_reuses_pairs_and_seals_normal_search(
+    tmp_path, monkeypatch, capsys
+):
+    from twig.seqlab import diamond_pw, diamond_slurm
     from twig.seqlab.diamond_pw import _hit_index
 
     _slurm(tmp_path, monkeypatch)
@@ -237,6 +261,23 @@ def test_diamond_slurm_reuses_pairs_and_seals_normal_search(tmp_path, monkeypatc
     monkeypatch.setattr(diamond_slurm, "_blast_pair", blast)
     assert main(f"diamond-pw -o {out} --batch 0") == 1
     assert (out / "pair-0-0.json").is_file()
+    before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    capsys.readouterr()
+    with monkeypatch.context() as patch:
+
+        def no_hash(path):
+            raise AssertionError(f"Status must not hash hit files: {path}")
+
+        patch.setattr(diamond_pw, "_sha256", no_hash)
+        assert main(f"diamond-pw -o {out} --status") == 0
+    assert {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} == before
+    progress = capsys.readouterr().out
+    assert "Directed pairs: 1/4 recorded (25.0%) | 3 remaining" in progress
+    assert "Batches with all pairs recorded: 0/2" in progress
+    assert "Finalization: waiting for batches" in progress
+    assert main(f"diamond-pw -o {out} --finalize") == 1
+    assert "Directed pairs: 1/4 recorded" in capsys.readouterr().err
+    assert not (out / "search.json").exists()
     assert main(f"diamond-pw -o {out} --batch 1") == 0
     assert not (out / "search.json").exists()
     assert main(f"diamond-pw -o {out} --batch 0") == 0
@@ -246,3 +287,12 @@ def test_diamond_slurm_reuses_pairs_and_seals_normal_search(tmp_path, monkeypatc
     assert all(digest_file(out / row["path"]) == row["sha256"] for row in doc["hits"])
     assert attempted.count((0, 0)) == 1
     assert attempted.count((1, 0)) == 2
+    capsys.readouterr()
+    assert main(f"diamond-pw -o {out} --status") == 0
+    progress = capsys.readouterr().out
+    assert "Directed pairs: 4/4 recorded (100.0%) | 0 remaining" in progress
+    assert "Finalization: published" in progress
+    assert main(f"diamond-pw -o {out} --finalize") == 0
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == [str(out / "search.json")]
+    assert "Directed pairs: 4/4 recorded" in printed.err

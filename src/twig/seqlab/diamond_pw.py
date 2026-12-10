@@ -6,6 +6,7 @@ import hashlib
 import itertools
 import json
 import math
+import re
 import shutil
 import subprocess
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -208,7 +209,7 @@ def _extension(parent, config, ordered):
     return old, inherited
 
 
-def _local_pair(root, i, j, key, sealed):
+def _local_pair(root, i, j, key, sealed, *, verify_bytes=True):
     name = f"hits-{i}-{j}.tsv.gz"
     output, receipt = root / name, root / f"pair-{i}-{j}.json"
     if receipt.is_file() and output.is_file():
@@ -216,7 +217,13 @@ def _local_pair(root, i, j, key, sealed):
             record = json.loads(receipt.read_text())
         except (UnicodeDecodeError, ValueError):
             return None
-        expected = dict(query=i, target=j, path=name, sha256=_sha256(output))
+        # Status checks only the receipts and existence of the hit tables.
+        digest = record.get("sha256") if isinstance(record, dict) else None
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return None
+        if verify_bytes and _sha256(output) != digest:
+            return None
+        expected = dict(query=i, target=j, path=name, sha256=digest)
         # Upgrade old receipts only when the complete v1 search also vouches for them.
         upgraded = dict(**expected, search_key=key)
         if record == upgraded or (
@@ -661,11 +668,14 @@ def _run_search(args, started_at, started):
     slurm_init = getattr(args, "slurm_init", None)
     batch = getattr(args, "batch", None)
     finalize = getattr(args, "finalize", False)
-    if batch is not None or finalize:
+    status = getattr(args, "status", False)
+    if batch is not None or finalize or status:
         from twig.seqlab.diamond_slurm import _diamond_batch
 
         if args.samples is not None or args.extend_from or args.force:
-            raise TwigError("Slurm workers and finalization use the options pinned at initialization")
+            raise TwigError(
+                "Slurm workers, status and finalization use the initialized project"
+            )
         return _diamond_batch(args)
     if args.samples is None:
         raise TwigError("Supply a sample manifest with -i")

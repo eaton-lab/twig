@@ -11,7 +11,7 @@ import pytest
 
 from twig.cli.subcommands import get_parser_align_cds, get_parser_align_pre
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab import align_cds
+from twig.seqlab import align_cds, homolog_blocks
 from twig.seqlab.interval_alignment import _reviewed_mask
 from twig.seqlab.protein_alignment import _align_experimental, _project, _screen
 from twig.seqlab.trace_cache import _cached_search
@@ -88,8 +88,48 @@ def test_cache_keys_hits_absences_and_invalidation(tmp_path):
     assert len(calls) == 2
     with sqlite3.connect(cache / "raw-hsps.sqlite") as db:
         db.execute("update hits set checksum='wrong'")
-    with pytest.raises(TwigError, match="Corrupt"):
+    with pytest.raises(sqlite3.DatabaseError, match="Corrupt"):
         _cached_search(q, out, cache, ["db2", "1"], search)
+
+
+def test_diamond_cache_failure_preserves_uncached_hits(tmp_path, monkeypatch):
+    query = tmp_path / "query.fa"
+    query.write_text(">a\nABC\n>b\nABC\n>c\nDEF\n")
+    diamond = tmp_path / "diamond"
+    diamond.touch()
+    monkeypatch.setattr(homolog_blocks, "_DIAMOND", diamond)
+    monkeypatch.setattr(homolog_blocks, "record_event", lambda *a, **k: None)
+    monkeypatch.setattr(homolog_blocks, "capture_artifact", lambda *a, **k: None)
+    calls = []
+
+    def command(*args):
+        if args == ("version",):
+            return "fixture"
+        assert args[-2:] == ("--algo", "1")
+        calls.append(args)
+        source = args[args.index("--query") + 1]
+        dest = args[args.index("--out") + 1]
+        dest.write_text(
+            "".join(
+                f"{name}\tmatch\n"
+                for name, seq in _unique_fasta(source)
+                if seq == "ABC"
+            )
+        )
+
+    monkeypatch.setattr(homolog_blocks, "_command", command)
+    cache = tmp_path / "cache"
+    output = tmp_path / "hits.tsv"
+    for location in (None, cache, cache):
+        homolog_blocks._search(
+            query, diamond, output, True, location, "db", fixed_seeds=True
+        )
+        assert output.read_text() == "a\tmatch\nb\tmatch\n"
+    assert len(calls) == 2
+    (cache / "raw-hsps.sqlite").write_text("invalid SQLite file")
+    homolog_blocks._search(query, diamond, output, True, cache, "db", fixed_seeds=True)
+    assert len(calls) == 3
+    assert output.read_text() == "a\tmatch\nb\tmatch\n"
 
 
 def test_macse_aliases_scope_expand_and_fail_atomically(tmp_path):

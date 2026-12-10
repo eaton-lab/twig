@@ -1,6 +1,7 @@
 """Distribute directed DIAMOND pairs with the shared Twig Slurm project protocol."""
 
 import heapq
+import json
 import os
 import shutil
 import subprocess
@@ -30,6 +31,7 @@ from twig.seqlab.diamond_pw import (
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
 from twig.utils.slurm_plan import (
+    _array,
     _finalize,
     _initialize,
     _load_slurm,
@@ -163,16 +165,81 @@ def _publish_search(root, plan):
     _atomic_json(root / "search.json", receipt)
 
 
+def _matches_plan(path, pin):
+    try:
+        return json.loads(path.read_text()).get("plan_sha256") == pin
+    except FileNotFoundError:
+        return False
+
+
+def _pair_progress(root, plan, completed_batches):
+    """Count finished batches and inspect pair receipts for unfinished work."""
+    cfg = plan["configuration"]
+    total = complete = 0
+    unfinished = []
+    for batch, pairs in plan["batches"].items():
+        recorded = len(pairs)
+        if batch not in completed_batches:
+            recorded = sum(
+                _local_pair(root, i, j, _key(i, j, cfg), None, verify_bytes=False)
+                is not None
+                for i, j in pairs
+            )
+        total += len(pairs)
+        complete += recorded
+        if recorded < len(pairs):
+            unfinished.append(batch)
+    progress = (
+        f"Directed pairs: {complete:,}/{total:,} recorded ({complete / total:.1%})"
+        f" | {total - complete:,} remaining",
+        f"Batches with all pairs recorded: {len(plan['batches']) - len(unfinished)}"
+        f"/{len(plan['batches'])}",
+    )
+    return progress, unfinished
+
+
 def _diamond_batch(args):
     root = args.outdir.resolve()
     plan, pin = _load_slurm(root, "diamond-pw")
     cfg = plan["configuration"]
 
+    status = getattr(args, "status", False)
+    if status:
+        completed_batches = {
+            batch
+            for batch in plan["batches"]
+            if _matches_plan(root / ".slurm-batches" / f"{batch}.json", pin)
+        }
+        progress, _ = _pair_progress(root, plan, completed_batches)
+        print(f"Search: {root}")
+        for line in progress:
+            print(line)
+        if _matches_plan(root / ".slurm-finalized.json", pin):
+            state = (
+                "published"
+                if (root / "search.json").is_file()
+                else "search.json missing"
+            )
+        elif len(completed_batches) == len(plan["batches"]):
+            state = "ready to finalize"
+        else:
+            state = "waiting for batches"
+        print(f"Finalization: {state}")
+        return
+
     def publish():
         _publish_search(root, plan)
 
     if args.finalize:
-        _finalize(root, plan, pin, publish, required=True)
+        # Check all receipts, including those belonging to previously completed batches.
+        progress, unfinished = _pair_progress(root, plan, set())
+        for line in progress:
+            logger.info(line)
+        if unfinished:
+            raise TwigError(
+                f"Unfinished Slurm batches (missing or invalid pair results): {_array(unfinished)}"
+            )
+        _finalize(root, plan, pin, publish, required=True, product=root / "search.json")
         print(root / "search.json")
         return
     batch = str(args.batch)

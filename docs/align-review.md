@@ -249,3 +249,26 @@ Pedicularis_groenlandica	<assembly FASTA SHA-256>	bud	rna/bud-SJ.out.tab
 ```
 
 Use one row per library, the sample label used by prepare, and the checksum of the assembly used for mapping. Paths may be absolute or relative to the manifest. Twig accepts STAR’s native nine-column `SJ.out.tab` files, including gzip-compressed files. It checks the taxon, assembly, strand and both intron boundaries before counting reads at the junction adjoining the first or last coding exon. Expand **RNA counts by library** to see uniquely mapped reads, multimapping reads and maximum overhang. A zero is a surveyed library with no matching stranded junction. **Unassessed** means Twig lacks the evidence for that comparison. A supported junction corroborates use of the exon. Translation start and stop positions require separate evidence.
+
+## Reviewing rescue models
+
+Open the original alignment project and supply the finished targeted rescue. To assess the location of each candidate, also supply the neighborhood trace directory produced by `twig hgt-evidence --anchors`. Its focal proteins must identify retained members of the family in other samples.
+
+```bash
+twig review \
+  -i aligned-profile-05/ \
+  --rescue targeted-rescue/ \
+  --conserved-neighborhoods neighborhood-trace/ \
+  -o review-rescue/
+```
+
+Open a family and look under **Targeted rescue models**. Each row is a separate trial of a released CDS or a genome projection. Two trials at the same coordinates can represent competing models of one locus.
+
+| Field | What to look for |
+|---|---|
+| Family homology | Did the candidate survive filtering? How many aligned codons are callable in the candidate and at least two other taxa? When available, Twig also counts those in the submitted reading frame. Compare counts with alignment length. Even a short conserved domain can supply shared codons. |
+| Genomic placement | Does a resolved pair of flanking genes from another family member enclose this candidate on the same target assembly? **Supported** requires complete containment and a qualifying same-strand genomic hit whose span covers at least half the candidate's coding bases. A qualifying competing hit elsewhere in the tested brackets leaves placement **unresolved**. This is support for the neighborhood; paralogy within a duplicated block can still require review. |
+
+Neighborhood-supported copies appear first within each target taxon, alongside their native gene IDs when available. **Insufficient flank evidence** means that none of the tested flanking pairs defined a unique interval. Keep the homology candidate for consideration, especially near a contig end. **Placement conflict** means the candidate falls outside every resolved interval on the verified assembly. Compare it with any supported alternative and inspect gaps before deciding. **Unassessed** means that comparable evidence was unavailable, for example because the target assembly could not be matched. Bracket counts include overlapping tests. The underlying `intervals.tsv` and `genomic-hits.tsv` identify the flanking genes, intervals and genomic hits.
+
+Both fields are advisory.

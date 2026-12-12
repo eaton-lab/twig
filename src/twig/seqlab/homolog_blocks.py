@@ -5,6 +5,7 @@ import hashlib
 import fcntl
 import json
 import re
+import sqlite3
 import sys
 from collections import defaultdict
 from contextlib import ExitStack, closing
@@ -12,6 +13,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+
+from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.fragment_coordinates import _open_index, _project_fragments
@@ -140,14 +143,23 @@ def _search(query, db, output, external, cache=None, db_pin=None, *, fixed_seeds
         _command("blastp", "--db", db, "--query", src, "--out", dest, *options)
 
     if cache:
-        status = _cached_search(
-            query,
-            output,
-            cache,
-            [db_pin, _command("version"), digest_file(_DIAMOND), options],
-            search,
-        )
-        record_event("homolog_blocks", "cache", external=external, **status)
+        try:
+            status = _cached_search(
+                query,
+                output,
+                cache,
+                [db_pin, _command("version"), digest_file(_DIAMOND), options],
+                search,
+            )
+        except sqlite3.Error as exc:
+            logger.warning(
+                "DIAMOND hit cache {} unavailable ({}). Searching without it.",
+                cache,
+                exc,
+            )
+            search(query, output)
+        else:
+            record_event("homolog_blocks", "cache", external=external, **status)
     else:
         search(query, output)
     capture_artifact(output, "external_hsps" if external else "family_hsps")

@@ -383,3 +383,57 @@ def test_archived_sequence_uses_latest_verified_artifact(tmp_path):
     (tmp_path / "twig-align/OG1/aligned.nt.fa").write_text(">A\nCCC\n")
     with pytest.raises(TwigError):
         fetch("A")
+
+
+def test_corset_pair_placement_priorities():
+    from twig.review.overview import _overview
+    from twig.seqlab.protein_identity import _encode
+
+    members = ["A__" + _encode(f"TRINITY_DN1_c0_g1_i{i}.p1") for i in [5, 6]]
+    first, second = members
+    fam = dict(
+        family={"selected_source": "align"},
+        tree=None,
+        exceptions=[
+            dict(protein_id=p, trigger="trinity_corset_disagreement") for p in members
+        ],
+        copies={},
+        seqs={},
+        placements={},
+    )
+    for p, t, g, parent in [
+        (first, "A", "g1", "Cluster-1"),
+        (second, "A", "g2", "Cluster-2"),
+        ("B__a", "B", "g1", "X"),
+        ("B__b", "B", "g1", "Y"),
+        ("B__c", "B", "g2", "Z"),
+    ]:
+        fam["seqs"][p] = "AAA"
+        fam["copies"][p] = {"taxon": t}
+        fam["placements"][p] = dict(
+            gene=g, chrom="Chr1", parent=parent, disposition="concordant_unique"
+        )
+
+    def comparison():
+        result = _overview(fam, False)
+        assert result["flagged_ids"] == members
+        return result["reference_loci"]["corset_pairs"][first][0]
+
+    assert comparison() == dict(
+        peer=second,
+        status="distinct",
+        gene="g1",
+        peer_gene="g2",
+        other_taxa=1,
+        peer_other_taxa=1,
+    )
+    fam["placements"][second]["gene"] = "g1"
+    assert comparison()["status"] == "shared"
+    fam["placements"][second]["split_flag"] = "g1,g2"
+    assert comparison()["status"] == "unresolved"
+    fam["placements"][second].update(
+        split_flag="", disposition="competing_protein_loci"
+    )
+    assert comparison()["status"] == "unresolved"
+    fam["placements"][second]["parent"] = "Cluster-1"
+    assert "corset_pairs" not in _overview(fam, False)["reference_loci"]

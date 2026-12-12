@@ -192,13 +192,20 @@ def _review_advisories(align, group, records, roster, baseline, pins):
         ("alignment_only_nomination", pid, note, baseline)
         for pid, note in _alignment_nominations(records, roster).items()
     )
+    if records and (path := _archived_parent_file(align, group, pins)):
+        for pid, note in _corset_nominations(records, roster, path).items():
+            yield "trinity_corset_disagreement", pid, note, path
+
+
+def _archived_parent_file(align, group, pins):
+    """Locate the exact parent assignments used for the successful alignment attempt."""
     receipt = align / "twig-post" / group / "family.json"
-    if not records or not receipt.is_file():
-        return
+    if not receipt.is_file():
+        return None
     family = json.loads(receipt.read_text())
     expected = family.get("inputs", {}).get("parent_sha256")
     if not expected:
-        return
+        return None
     # Locate the pinned input by content. A retried family may live under attempts/.
     for name, sha in family["files"].items():
         path = (align / name).resolve()
@@ -209,11 +216,7 @@ def _review_advisories(align, group, records, roster, baseline, pins):
                 )
             pins[receipt] = digest_file(receipt)
             pins[path] = expected
-            for pid, note in _corset_nominations(
-                records, roster, _checked(path, sha)
-            ).items():
-                yield "trinity_corset_disagreement", pid, note, path
-            return
+            return _checked(path, expected)
     raise TwigError(f"{group}: missing archived isoform parent map for review")
 
 

@@ -284,5 +284,20 @@ def _evaluate(q, hits, genome, full, exons, exceptions):
         reference_cds_exons=len(ex),
         overlapping_cds_exons=sum(x > 0 for x in covered),
         reference_exception=int(prot in exceptions),
+        # Full-transcript evidence can corroborate a coding placement or expose a conflict.
+        transcript_genes=",".join(
+            sorted(
+                {
+                    gene_id
+                    for m in full.get(q, [])
+                    if m["type"] == "P"
+                    and 20 <= m["mapq"] < 255
+                    and m["qcov"] >= 0.75
+                    and m["identity"] >= 0.80
+                    for gene_id, n in m["overlap"].items()
+                    if n >= 0.65 * m["aligned"]
+                }
+            )
+        ),
         split_flag=";".join(",".join(x) for x in split),
     )

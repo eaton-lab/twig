@@ -79,6 +79,12 @@ def get_parser_review(parsers):
         help="Assess rescue placement using a conserved hgt-evidence neighborhood run",
     )
     evidence.add_argument(
+        "--native-neighborhoods",
+        type=Path,
+        metavar="DIR",
+        help="Show native flank and neighboring gene evidence from review neighborhoods",
+    )
+    evidence.add_argument(
         "--splice-junctions",
         type=Path,
         metavar="TSV",
@@ -120,6 +126,103 @@ def get_parser_review(parsers):
         dest="action",
         title="Batch and frozen-session tools",
         metavar="ACTION",
+    )
+    packet = command_parser(
+        actions, "packet", "Export checksummed evidence from a live review session"
+    )
+    packet.description = _command_outline(
+        "export review evidence",
+        "Read an existing live session and write a family index, grouped evidence cases, and a proposal template. Use the template to suggest decisions against this snapshot.",
+    )
+    packet.epilog = r"""Example
+  twig review packet \
+    -i review/ \
+    -o packet/"""
+    packet.add_argument(
+        "-i",
+        "--session",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Existing live review session",
+    )
+    packet.add_argument(
+        "--groups", nargs="+", metavar="ID", help="Export only these families"
+    )
+    packet.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New packet directory",
+    )
+    preview = command_parser(
+        actions, "preview", "Preview proposals against a frozen review packet"
+    )
+    preview.description = _command_outline(
+        "preview review proposals",
+        "Read a frozen packet and proposed decisions. Report the combined effect on full-family membership, coverage, and readiness for tree inference.",
+    )
+    preview.epilog = r"""Example
+  twig review preview \
+    -i packet/ \
+    --proposals proposals.jsonl \
+    -o preview/"""
+    preview.add_argument(
+        "-i",
+        "--packet",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Review packet directory",
+    )
+    preview.add_argument(
+        "--proposals",
+        type=Path,
+        required=True,
+        metavar="JSONL",
+        help="Reasoned decisions to simulate",
+    )
+    preview.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New preview directory",
+    )
+    native = command_parser(
+        actions,
+        "neighborhoods",
+        "Compare native flanks and neighboring genes for tied copies",
+    )
+    native.description = _command_outline(
+        "compare native genomic neighborhoods",
+        "Compare up to 20 kb of flanking DNA and three neighboring genes on each side of identical filtered rows from one sample on different contigs. Uses the genome and GFF recorded by prepare. Requires blastn and blastp.",
+        "Supply the report to live review with --native-neighborhoods. The screen produces advisory evidence and preserves every copy.",
+    )
+    native.add_argument(
+        "-i",
+        "--align",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Alignment project with completed family receipts",
+    )
+    native.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New directory for the report and raw comparisons",
+    )
+    native.add_argument(
+        "--groups",
+        nargs="+",
+        metavar="ID",
+        help="Limit comparisons to selected completed families",
     )
     worksheet = command_parser(
         actions,

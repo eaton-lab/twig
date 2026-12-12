@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from twig.review.alignment_advisory import _alignment_advisory
 from twig.cli.receipt import _Invocation
 from twig.review.overview import _archived_record, _exclusion_events, _overview
 from twig.review.session import (
@@ -162,6 +163,10 @@ def _handler(args, data, version, token, live=None):
                         200,
                         dict(
                             **family_groups[group],
+                            alignment_advisory=_alignment_advisory(
+                                family_groups[group]["seqs"],
+                                family_groups[group]["copies"],
+                            ),
                             evidence=version,
                             exclusions=_exclusion_events(sources[group], data["pins"])
                             if live
@@ -283,6 +288,21 @@ def run_review(args):
         If the session cannot be read, written or served.
     """
     invocation = _Invocation(args)
+    if args.action in {"packet", "preview"}:
+        from twig.review.packet import _packet, _preview
+
+        print(_packet(args) if args.action == "packet" else _preview(args))
+        return
+    if args.action == "neighborhoods":
+        from twig.review.native import _build_neighborhoods
+
+        output = _build_neighborhoods(args)
+        _atomic_json(
+            output.parent / "invocation.json",
+            {**invocation.fields(), "action": args.action},
+        )
+        print(output)
+        return
     if args.action in {"worksheet", "apply", "screen", "export"}:
         if args.action == "export":
             if args.session is None:

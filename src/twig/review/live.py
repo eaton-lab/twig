@@ -20,10 +20,17 @@ from twig.review.evidence import (
     _markers,
     _pin,
     _placements,
+    _source_parents,
     _tree_evidence,
 )
+from twig.review.native import _bound_neighborhoods, _read_neighborhoods
 from twig.review.junctions import _junction_index
 from twig.review.overview import _overview
+from twig.review.representatives import (
+    _representative_events,
+    _representatives,
+    _transcript_spans,
+)
 from twig.review.pins import _inside
 from twig.review.rescue_placement import _ConservedIntervals, _rescue_models
 from twig.review.session import _handoff, _history, _save, _state
@@ -52,6 +59,50 @@ def _stamp(path):
         return stat.st_ino, stat.st_size, stat.st_mtime_ns
     except FileNotFoundError:
         return None
+
+
+def _rescue_checks(path, roots, pins, conserved=None):
+    """Bind advisory rescue chains to the original run and family receipts."""
+    grouped = {}
+    if not path:
+        if conserved:
+            raise TwigError("--conserved-neighborhoods requires --rescue")
+        return grouped
+    directory = Path(path)
+    report = _json(_pin(directory / "rescue.json", pins))
+    if report.get("status") != "completed":
+        raise TwigError("Supply a completed targeted locus-revise rescue")
+    if report.get("baseline_sha256") not in {
+        digest_file(root / "run.json") for root in set(roots.values())
+    }:
+        raise TwigError("Rescue evidence belongs to a different alignment run")
+    for entry in report.get("chain_reports", []):
+        family = entry["family"]
+        if family not in roots:
+            continue
+        receipt = entry["family_sha256"]
+        _pin(roots[family] / "twig-post" / family / "family.json", pins, receipt)
+        chains = _json(_pin(_inside(directory, entry["path"]), pins, entry["sha256"]))
+        record = grouped.setdefault(family, dict(receipt=receipt, rows=[]))
+        rows = record["rows"]
+        for rank, chain in enumerate(chains, 1):
+            check = chain["native_fusion"]
+            selected = chain.get("selected", rank <= report["max_genomic_candidates"])
+            if selected or check["status"] == "possible_fusion":
+                rows.append(
+                    dict(
+                        taxon=entry["taxon"],
+                        rank=rank,
+                        selected=selected,
+                        contig=chain["contig"],
+                        strand=chain["strand"],
+                        exons=chain["exons"],
+                        **check,
+                    )
+                )
+    trace = _ConservedIntervals(conserved, pins) if conserved else None
+    _rescue_models(directory, report, roots, grouped, pins, trace)
+    return grouped
 
 
 def _active_core(root, group):
@@ -188,11 +239,13 @@ def _family_summary(root, g, policy):
 class _LiveReview:
     """Index completed receipts; read sequence evidence only for the requested operation."""
 
-    def __init__(self, args):
+    def __init__(self, args, *, read_only=False):
         self.lock = RLock()
         self.directory = args.session.resolve()
         self.db = self.directory / "session.sqlite"
         self.config = self.directory / "live.json"
+        if read_only and not (self.config.is_file() and self.db.is_file()):
+            raise TwigError("Packet export requires an existing live review session")
         if self.config.exists():
             config = _json(self.config)
             if args.align and [str(p.resolve()) for p in args.align] != config["align"]:
@@ -241,7 +294,12 @@ class _LiveReview:
         # Reference evidence persists with the session and is pinned on first use.
         additions = {
             key
-            for key in ("rescue", "conserved_neighborhoods")
+            for key in (
+                "placements",
+                "native_neighborhoods",
+                "rescue",
+                "conserved_neighborhoods",
+            )
             if getattr(args, key, None) and not config.get(key)
         }
         for key in (
@@ -249,8 +307,9 @@ class _LiveReview:
             "placements",
             "outgroup",
             "splice_junctions",
-            "rescue",
+            "native_neighborhoods",
             "conserved_neighborhoods",
+            "rescue",
         ):
             opt = getattr(args, key, None)
             value = str(opt.resolve()) if isinstance(opt, Path) else opt
@@ -261,7 +320,7 @@ class _LiveReview:
             config.setdefault(key, value)
         self.pins = {}
         self.junctions = _junction_index(
-            config["splice_junctions"], self.directory, self.pins
+            config["splice_junctions"], self.directory, self.pins, read_only=read_only
         )
         self.outgroup = config["outgroup"]
         self.species = (
@@ -274,39 +333,42 @@ class _LiveReview:
                 raise TwigError("Outgroup must match a species-tree taxon")
             self.species = self.species.unroot().root(self.outgroup)
         report = Path(config["placements"]) if config["placements"] else None
-        align_hashes = {digest_file(Path(n) / "run.json") for n in self.signatures}
         base = None
+        self.placement_receipts = {}
         if report:
             receipt = (report if report.is_dir() else report.parent) / "review.json"
             if receipt.is_file():
-                base = _json(receipt).get("baseline_sha256")
-                if base not in align_hashes:
-                    raise TwigError(
-                        "Reference placements belong to another alignment run"
-                    )
+                info = _json(receipt)
+                base = info.get("baseline_sha256")
+                self.placement_receipts = info.get("family_receipts", {})
+                # A live alignment may finish after mapping. Its completed family
+                # receipt still binds the exact copies, alignment and parent map.
+                if base not in {
+                    digest_file(Path(n) / "run.json") for n in self.signatures
+                }:
+                    if (
+                        not self.placement_receipts
+                        or info.get("baseline") not in self.signatures
+                    ):
+                        raise TwigError(
+                            "Reference placements belong to another alignment run"
+                        )
         self.placed, self.hits, self.reference = _placements(report, base, self.pins)
-        self.rescue = {}
-        if config["rescue"]:
-            directory = Path(config["rescue"])
-            report = _json(_pin(directory / "rescue.json", self.pins))
-            if (
-                report.get("status") != "completed"
-                or report.get("baseline_sha256") not in align_hashes
-            ):
-                raise TwigError("Supply a completed rescue matching the alignment run")
-            trace = (
-                _ConservedIntervals(config["conserved_neighborhoods"], self.pins)
-                if config["conserved_neighborhoods"]
-                else None
-            )
-            _rescue_models(directory, report, self.roots, self.rescue, self.pins, trace)
-        elif config["conserved_neighborhoods"]:
-            raise TwigError("--conserved-neighborhoods requires --rescue")
-        prior = config.get("evidence_pins", self.pins)
-        if any(self.pins.get(path) != sha for path, sha in prior.items()) or (
-            not additions and prior != self.pins
+        self.transcript_spans = _transcript_spans(report)
+        self.placement_version = _digest(self.pins) if report else None
+        self.neighborhoods = _read_neighborhoods(
+            config["native_neighborhoods"], self.pins
+        )
+        self.rescue = _rescue_checks(
+            config["rescue"], self.roots, self.pins, config["conserved_neighborhoods"]
+        )
+        prior_pins = config.get("evidence_pins", self.pins)
+        upgrading_rescue = config["rescue"] and "rescue_model_schema" not in config
+        if any(self.pins.get(path) != sha for path, sha in prior_pins.items()) or (
+            not additions and not upgrading_rescue and prior_pins != self.pins
         ):
             raise TwigError("Registered review evidence changed")
+        config["rescue_model_schema"] = 1
         config["evidence_pins"] = self.pins
         self.tree_screens = {}
         config["signatures"] = self.signatures
@@ -315,15 +377,16 @@ class _LiveReview:
                 config["trees"] + [str(p.resolve()) for p in args.trees or []]
             )
         )
-        _atomic_json(self.config, config)
-        with closing(sqlite3.connect(self.db)) as conn, conn:
-            conn.execute(
-                "create table if not exists decisions(revision integer primary key, evidence text, reviewer text, utc text, family text, scope text, target text, value text, reason text)"
-            )
-            conn.execute(
-                "create table if not exists bindings(family text primary key, receipt text not null)"
-            )
-        self._migrate_exclusions()
+        if not read_only:
+            _atomic_json(self.config, config)
+            with closing(sqlite3.connect(self.db)) as conn, conn:
+                conn.execute(
+                    "create table if not exists decisions(revision integer primary key, evidence text, reviewer text, utc text, family text, scope text, target text, value text, reason text)"
+                )
+                conn.execute(
+                    "create table if not exists bindings(family text primary key, receipt text not null)"
+                )
+            self._migrate_exclusions()
         self.exclusions = {}
         self.summaries = {}
         self.indexing = set()
@@ -375,7 +438,7 @@ class _LiveReview:
                 if not (root / "exclusions.tsv").exists():
                     _write_exclusions(root, groups)
 
-    def _refresh(self):
+    def _refresh(self, *, bulk=False):
         """Readers see a family only after the writer replaces its final receipt."""
         with closing(sqlite3.connect(self.db)) as conn:
             bound = dict(conn.execute("select family,receipt from bindings"))
@@ -396,7 +459,7 @@ class _LiveReview:
             if g in self.stamps and stamp == self.stamps[g]:
                 continue
             if stamp:
-                if monotonic() > deadline:
+                if not bulk and monotonic() > deadline:
                     self.indexing.add(g)
                     self.summaries.pop(g, None)
                     continue
@@ -514,8 +577,17 @@ class _LiveReview:
         # The project manifest is shared by every session. Preserve local lineage
         # and selection decisions, which serve independent downstream analyses.
         if (root / "exclusions.tsv").is_file():
+            # The shared file records exclusions only. A receipt-bound positive
+            # choice remains evidence of review unless a current exclusion overrides it.
+            included = {
+                p: row
+                for p, row in state.get("full", {}).items()
+                if row["value"] == "include"
+            }
             for scope in SCOPES:
                 state.pop(scope, None)
+            if included:
+                state["full"] = included
             for (scope, target), row in entries.items():
                 state.setdefault(scope, {})[target] = dict(
                     value="hold" if scope == "inference" else "exclude",
@@ -710,8 +782,17 @@ class _LiveReview:
                     raise TwigError(
                         "Rescue evidence belongs to a different family receipt"
                     )
+                item["rescue_projections"] = self.rescue[g]["rows"]
                 item["rescue_models"] = self.rescue[g].get("models", [])
             item["placements"] = self.placed.get(g, {})
+            if (
+                self.placement_receipts
+                and item["placements"]
+                and self.placement_receipts.get(g) != summary["receipt"]
+            ):
+                raise TwigError(
+                    f"{g}: reference placements belong to a different family receipt"
+                )
             for pid, place in item["placements"].items():
                 if (
                     pid not in item["copies"]
@@ -724,6 +805,11 @@ class _LiveReview:
                 p: self.hits[p] for p in item["placements"] if p in self.hits
             }
             pins.update(self.pins)
+            item["source_parents"] = _source_parents(root, g, item["copies"], pins)
+            if g in self.neighborhoods:
+                item["native_neighborhoods"] = _bound_neighborhoods(
+                    self.neighborhoods[g], summary["receipt"], item
+                )
             item["markers"] = _markers(root, g, self.code, pins)
             if row:
                 _inside(folder, row["tree"])
@@ -746,11 +832,18 @@ class _LiveReview:
                 )
             summary["overview"] = _overview(item, self.species is not None)
             item["overview"] = summary["overview"]
+            item["representatives"] = _representatives(
+                item, choices, self.transcript_spans
+            )
         version_inputs = [summary["receipt"], row and row["tree_sha256"], expected]
         if entries:
             version_inputs.append([val for _, val in sorted(entries.items())])
         if self.junctions:
             version_inputs.append(self.pins[str(self.junctions)])
+        if g in self.placed:
+            version_inputs.append(self.placement_version)
+        if g in self.neighborhoods:
+            version_inputs.append(_digest(self.neighborhoods[g]))
         if g in self.rescue:
             version_inputs.append(_digest(self.rescue[g]))
         version = _digest(version_inputs)
@@ -772,10 +865,9 @@ class _LiveReview:
     def _decide(self, g, body, reviewer, history):
         root = self.roots[g]
         event = body["decision"]
-        scope, target = event["scope"], event["target"]
+        scope = event["scope"]
 
-        def save(publish=None):
-            data, version, _ = self._context(g, history)
+        def save(data, version, events, publish=None):
             return _save(
                 self.db,
                 data,
@@ -783,34 +875,43 @@ class _LiveReview:
                 reviewer,
                 body["revision"],
                 body["evidence"],
-                [event],
+                events,
                 binding=(g, self.summaries[g]["receipt"]),
                 publish=publish,
             )
 
-        if scope not in SCOPES:
-            return save()
+        if scope not in SCOPES and scope != "representative":
+            data, version, _ = self._context(g, history)
+            return save(data, version, [event])
         with _exclusion_writer(root):
+            data, version, _ = self._context(g, history)
+            events = (
+                _representative_events(g, event, data["families"][g]["representatives"])
+                if scope == "representative"
+                else [event]
+            )
             _, groups = _read_exclusions(root)
             entries = groups.setdefault(g, {})
 
             def publish():
-                if event["value"] in {"exclude", "hold"}:
-                    entries[scope, target] = dict(
-                        orthogroup=g,
-                        scope=scope,
-                        target=target,
-                        alignment_sha256=self.summaries[g]["sha"]
-                        if scope == "codons"
-                        else "",
-                        reason=event["reason"].strip(),
-                        reviewer=reviewer,
-                    )
-                else:
-                    entries.pop((scope, target), None)
+                for change in events:
+                    key = (change["scope"], change["target"])
+                    if change["value"] in {"exclude", "hold"}:
+                        entries[key] = dict(
+                            orthogroup=g,
+                            scope=key[0],
+                            target=key[1],
+                            alignment_sha256=self.summaries[g]["sha"]
+                            if key[0] == "codons"
+                            else "",
+                            reason=change["reason"].strip(),
+                            reviewer=reviewer,
+                        )
+                    else:
+                        entries.pop(key, None)
                 _write_exclusions(root, groups)
 
-            return save(publish)
+            return save(data, version, events, publish)
 
     def _publish(self, body, history, reviewer):
         # Freeze the set the reviewer saw. New receipts can enter the next release.

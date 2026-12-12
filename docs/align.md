@@ -104,10 +104,25 @@ sbatch aligned/align.sbatch
 Initialization writes `batches.tsv`, `align.sbatch`, and the `logs/` directory.
 With Slurm available, Twig validates the template using `sbatch --test-only`.
 The generated script uses the active Twig environment and passes the Slurm
-array index to `twig align --batch`. A repeat of a failed batch reuses its
-verified checkpoints. The last successful batch publishes the project-wide
+array index to `twig align --batch`. Workers in the same array task share a
+DIAMOND hit cache on node-local scratch when available. Twig can recompute
+hits if scratch or the cache is unavailable. Checkpoints live in the
+alignment project, where a retry can reuse them. The last successful batch publishes the project-wide
 tables. To recover publication after interruption, run
 `twig align -o aligned/ --finalize`.
+
+### Check array progress
+
+```bash
+twig align \
+  -o aligned/ \
+  --status
+```
+
+Status reads batch receipts and active family markers. It reports families in
+completed batches, including families that failed alignment or coverage. Once
+an array has written a log, Twig can also read live task states from `squeue`.
+Status reports whether the final tables have been published.
 
 ## Continue to review or resume
 

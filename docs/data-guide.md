@@ -1,41 +1,85 @@
 # Prepare inputs for orthofamily analysis
 
-Start with one row per study sample and a protein FASTA (PEP) for each row.
-For the alignment workflow, supply the corresponding coding sequences (CDS).
-Each protein and its CDS should describe the same coding model. Twig uses the
-`taxon` label as the sample identifier throughout the workflow. For voucher-based
-studies, distinct vouchers can have distinct labels within the same species.
+Twig starts with protein sequences (PEP) for family inference and their
+corresponding coding nucleotide sequences (CDS) for codon alignment. A
+tab-separated sample table (`samples.tsv`) connects the sequence files and
+any available annotations to the samples in your study.
 
-- [Reference genomes](reference-genome-data.md) covers annotated genome releases,
-  gene parents, and genomic validation.
-- [Transcriptomes](transcriptome-data.md) covers ORF prediction, transcript
-  coordinates, and within-voucher parent maps.
+## Choose your dataset
+
+| Dataset | Inputs to prepare | Guide |
+| --- | --- | --- |
+| Annotated reference genomes | Protein and CDS exports, GFF3/GTF, and optionally the matching genome and release metadata. | [Reference genome datasets](reference-genome-data.md) |
+| Assembled transcriptomes | Predicted ORF proteins and CDS, optionally transcript-coordinate annotation, source transcripts, and within-sample parent maps. | [Transcriptome datasets](transcriptome-data.md) |
+
+A study can include both dataset types in the same sample table. Use distinct
+sample labels for separate assemblies or vouchers, even within the same species.
 
 ## The sample manifest
 
-Create a tab-separated file named `samples.tsv`. Use one header row and leave
-optional cells empty when a field is unavailable. Use absolute paths or paths
-relative to the manifest. The sequence and annotation inputs can be plain text
-or gzip-compressed. A project can include both genome and transcriptome rows.
+- Include a header row using Twig's exact column names.
+- Use tabs between cells and one row per sample. A spreadsheet can be exported
+  as tab-separated text.
+- Use absolute paths or paths relative to the directory containing
+  `samples.tsv`. Sequence and annotation files can be plain text or gzip-compressed.
+- Leave optional cells empty or omit the entire optional column. Include a cell
+  for every header column on each row.
 
-| Column | What to supply |
-| --- | --- |
-| `taxon` | A unique sample label. Start with an ASCII letter or digit. After that, use only ASCII letters, digits, periods, underscores, and hyphens. Twig reserves `__` for scoping IDs. |
-| `pep` | Protein FASTA. Required by `twig diamond-pw`. |
-| `cds` | Matching coding nucleotide FASTA for family CDS export. |
-| `source_kind` | `genome` for reference annotations or `transcriptome` for expressed transcript assemblies. An empty cell is treated as genome input. |
-| `gff` | Annotation for the coding models. Use genome coordinates for genome rows and transcript coordinates for transcriptome rows. `annotation` is an accepted alias. |
-| `genome` | Genome assembly FASTA for coordinate-based locus checks on genome rows. |
-| `transcripts` | Assembled transcript FASTA for optional CDS extraction checks. Requires a transcriptome row with both `cds` and `gff`. |
-| `assembler_parent_map` | Optional protein-to-parent TSV for a transcriptome row. |
-| `genetic_code` | Optional translation table number. The translation audit assesses code 1 by default and records other codes as unassessed. |
+The following columns are useful for both datasets. The individual guides
+describe additional input paths, release metadata, and evidence columns.
+
+| Column | Requirement or default | Value |
+| --- | --- | --- |
+| `taxon` | Required | Unique sample label. Begin with an ASCII letter or digit and use letters, digits, periods, underscores, or hyphens. Reserve `__` for Twig. |
+| `pep` | Required for DIAMOND | Protein FASTA. |
+| `cds` | Required for family CDS export | Matching coding nucleotide FASTA. |
+| `source_kind` | Defaults to genome input | Set to `genome` or `transcriptome` according to the sample. |
+| `gff` | Recommended | Annotation in genomic coordinates for genomes or transcript coordinates for transcriptomes. The alias `annotation` is also accepted. |
+| `proteins` | Optional | Expected number of submitted protein records for family export checks. |
+| `specimen_id` | Optional | Voucher, individual, or specimen identifier. |
+| `genetic_code` | Translation audit defaults to 1 | Positive integer genetic code. Translation checks currently assess code 1. |
+
+### Mixed genome and transcriptome example
+
+Use one header and leave the sample-specific optional cells empty when a file
+does not apply. In this illustrative table, the genome sample has a genome
+FASTA and the transcriptome sample has an assembled transcript FASTA and
+a curated parent map.
+
+```tsv
+taxon	pep	cds	gff	source_kind	genome	transcripts	assembler_parent_map
+SampleA	inputs/A.pep.fa.gz	inputs/A.cds.fa.gz	inputs/A.gff3.gz	genome	inputs/A.genome.fa.gz	""	""
+VoucherB	inputs/B.pep.fa	inputs/B.cds.fa	inputs/B.orfs.gff3	transcriptome		inputs/B.transcripts.fa	inputs/B.parents.tsv
+```
+
+The genome and transcriptome guides explain how to prepare these optional
+files. An `assembler_parent_map` applies to a transcriptome sample, and a
+`transcripts` file requires a transcript-coordinate annotation and CDS.
+An annotated relative used for external placements alone belongs in a
+[separate reference manifest](prepare.md#register-a-reference-for-later-review).
+
+## Check the inputs
 
 Twig uses the first whitespace-delimited token in each FASTA header. Keep that
-token unique within each sample FASTA. Preserve the full original header and
-the source release so you can trace the exported IDs. Keep the same taxon labels,
-PEP records, and PEP order through search and preparation.
+token unique within each sample FASTA and keep the source identifiers and full
+headers available for review. Use the same taxon labels, PEP records, and PEP
+order through search and preparation.
 
-Run the [protein identity preflight](diamond-pw.md#check-protein-identities) and
-[CDS input audit](prepare.md#audit-inputs-before-exporting-families) before
-committing to an all-pairs search. Continue with the
-[orthofamily workflow](protein-families.md).
+```bash
+twig diamond-pw \
+  --samples samples.tsv \
+  --check-only
+```
+
+```bash
+twig prepare \
+  --samples samples.tsv \
+  -o input-review/
+```
+
+The preparation audit identifies missing or ambiguous CDS links, checks
+translation agreement, and records parent assignments. Review the tables in
+`input-review/` using the relevant dataset guide before committing to an
+all-pairs search.
+
+Continue with the [orthofamily inference and analysis workflow](protein-families.md).

@@ -120,14 +120,34 @@ function showQueue() {
     return b;
   }));
 }
+const flagPageSize = 8;
+let flagPage = 0;
+const openFlags = new Set();
+
+function flagHeadline(p, item, explained, rows) {
+  if (screen()?.flags?.includes(p)) return "Inspect conflicting tree placement";
+  if (item.reference_loci?.flags?.[p]) return "Inspect a rare reference locus";
+  if (family.terminal_intervals?.[p]?.length) return "Check the coding ends";
+  if (family.rescue_screen?.some(r => r.protein_id === p && ["priority_review", "isolated_copy"].includes(r.warning)))
+    return "Check the rescued copy";
+  if (explained.has(p)) return "Keep both · distinct reference genes";
+  const pairs = item.reference_loci?.corset_pairs?.[p] || [];
+  if (pairs.some(r => r.status === "shared")) return "Compare exon paths at the shared gene";
+  if (pairs.length && pairs.every(r => r.status === "distinct")) return "Check support for distinct reference genes";
+  if (rows.some(r => r.trigger.split(";").includes("trinity_corset_disagreement"))) return "Resolve the Trinity–Corset disagreement";
+  if (rows.some(r => r.peer_id)) return "Compare overlapping reference hits";
+  return rows[0]?.evidence_note || readable(rows[0]?.trigger) || "Inspect copy evidence";
+}
+
 function renderReasons() {
   const item = inventory(), aligned = Object.keys(family.seqs);
   const included = aligned.filter(p => family.state.full?.[p]?.value !== "exclude");
-  $("summary").textContent = [Object.keys(family.copies).length + " input transcripts", item.flagged_ids.length + (item.flagged_ids.length === 1 ? " flagged copy" : " flagged copies"), item.tree_status].join(" · ");
-  $("routing").textContent = item.decision === "hold" ? "Held from tree inference" : item.flagged_ids.length ? "Flagged copies" : item.flagged ? "Family flagged for review" : "Automatic baseline";
+  $("routing").textContent = item.decision === "hold" ? "Held from tree inference" : item.flagged_ids.length ? "Transcript review cases" : item.flagged ? "Family flagged for review" : "Automatic baseline";
   $("guidance").textContent = item.decision === "hold" ? readable(item.reason) : included.length + " of " + aligned.length + " aligned copies in the next full-family FASTA.";
-  const panel = $("flags");
+  const panel = $("flags"), familyFlags = $("familyFlags");
   panel.replaceChildren();
+  familyFlags.replaceChildren();
+  showNativeTies(familyFlags);
   const core = item.shared_core;
   if (core?.status === "warning") {
     const card = node("div");
@@ -136,87 +156,340 @@ function renderReasons() {
       node("p", core.reasons.map(readable).join(" · ")),
       node("p", core.covered.length + " of " + core.copies + " copies cover the same guide window. This warning leaves the family eligible under its existing coverage rule."));
     if (core.outside.length) card.append(node("p", "Outside the window: " + core.outside.map(pretty).join(", ")));
-    panel.append(card);
+    familyFlags.append(card);
   } else if (core?.status === "unassessed") {
-    panel.append(node("p", "Shared core unassessed. " + (core.detail || core.reasons.map(readable).join(" · "))));
+    familyFlags.append(node("p", "Shared core unassessed. " + (core.detail || core.reasons.map(readable).join(" · "))));
   }
-  for (const p of item.flagged_ids) {
-    const card = node("div");
-    card.className = "flag-copy";
-    card.dataset.copy = p;
-    card.append(node("h3", pretty(p)));
-    const reasons = node("ul"), peers = new Set();
-    const ends = family.terminal_intervals?.[p];
-    if (ends?.length) {
-      const button = node("button", "Inspect " + ends.map(e => e.side === "left" ? "5′" : "3′").join(" and ") + " coding end");
-      button.onclick = () => { choose(p); $("terminalPanel").scrollIntoView({block: "start"}); };
-      const item = node("li");
-      item.append(button);
-      reasons.append(item);
-    }
-    for (const row of family.exceptions.filter(row => row.protein_id === p)) {
-      if (row.peer_id) {
-        peers.add(row.peer_id);
-        reasons.append(node("li", label(row.peer_id) + " shares " + row.overlap_aa + " aligned amino acids on reference protein " + row.reference_protein + "."));
+  // Lower the priority of the naming disagreement only when every peer is
+  // explained and no independent reason still needs a decision on this copy.
+  const explained = new Set();
+  for (const [id, pairs] of Object.entries(item.reference_loci?.corset_pairs || {})) {
+    if (pairs.length && pairs.every(r => r.status === "distinct" && r.other_taxa && r.peer_other_taxa)
+        && family.exceptions.filter(r => r.protein_id === id).every(r => r.trigger === "trinity_corset_disagreement")
+        && !family.terminal_intervals?.[id]?.length && !item.reference_loci.flags?.[id]
+        && !screen()?.flags?.includes(id) && !item.flags?.includes(id)
+        && !family.rescue_screen?.some(r => r.protein_id === id && ["priority_review", "isolated_copy"].includes(r.warning)))
+      explained.add(id);
+  }
+  const cases = groupFlagCases(item, explained);
+  const views = ["pending", "low", "explained", "decided"];
+  const labels = {pending: "Priority cases", low: "Low priority", explained: "Explained by reference", decided: "Decision recorded", all: "All cases"};
+  const counts = Object.fromEntries(views.map(key => [key, cases.filter(c => c.status === key).length]));
+  const view = $("flagView");
+  for (const option of view.options) {
+    const count = option.value === "all" ? cases.length : counts[option.value];
+    option.textContent = labels[option.value] + " (" + count + ")";
+  }
+  $("summary").textContent = [Object.keys(family.copies).length + " input transcripts",
+    counts.pending + (counts.pending === 1 ? " priority case" : " priority cases"), item.tree_status].join(" · ");
+  const search = $("flagSearch").value.trim().toLowerCase();
+  const matches = cases.filter(c => (view.value === "all" || c.status === view.value) &&
+    c.members.some(p => pretty(p).toLowerCase().includes(search) || p.toLowerCase().includes(search)));
+  matches.sort((a, b) => views.indexOf(a.status) - views.indexOf(b.status));
+  flagPage = Math.min(flagPage, Math.max(0, Math.ceil(matches.length / flagPageSize) - 1));
+  const start = flagPage * flagPageSize;
+  $("flagControls").hidden = !cases.length;
+  $("flagPrev").disabled = !start;
+  $("flagNext").disabled = start + flagPageSize >= matches.length;
+  $("flagRange").textContent = matches.length ? (start + 1) + "–" + Math.min(start + flagPageSize, matches.length) + " of " + matches.length + " cases" : search ? "No matching cases" : "No cases in this view";
+  for (const c of matches.slice(start, start + flagPageSize)) panel.append(caseCard(c, item));
+  const copyTriggers = new Set(["copy_assessment", "alignment_only_nomination", "overlapping_reference_span", "trinity_corset_disagreement"]);
+  const familyIssues = family.exceptions.filter(row => !row.protein_id).flatMap(row => row.trigger.split(";")).filter(k => !copyTriggers.has(k));
+  if (familyIssues.length) familyFlags.append(node("p", familyIssues.map(k => reasonNames[k] || readable(k)).join(" · ")));
+}
+
+function showNativeTies(panel) {
+  // Compare complete filtered rows within each voucher, including unflagged copies.
+  const bySample = new Map();
+  for (const [p, seq] of Object.entries(family.seqs)) {
+    const parent = family.source_parents?.[p];
+    if (parent?.kind !== "gff" || !seq) continue;
+    const sample = family.copies[p].taxon;
+    if (!bySample.has(sample)) bySample.set(sample, new Map());
+    const rows = bySample.get(sample);
+    if (!rows.has(seq)) rows.set(seq, []);
+    rows.get(seq).push(p);
+  }
+  for (const [sample, rows] of bySample) {
+    for (const ids of rows.values()) {
+      if (ids.length < 2) continue;
+      const loci = new Set(), missing = ids.some(p => !family.source_parents[p].gene);
+      for (const p of ids) {
+        const {contig, gene} = family.source_parents[p];
+        if (contig && gene) loci.add(JSON.stringify([contig, gene]));
       }
-      if (row.evidence_note || !row.peer_id) reasons.append(node("li", row.evidence_note || readable(row.trigger)));
+      if (loci.size < 2 && !missing) continue;
+      const card = node("details");
+      const evidence = (family.native_neighborhoods || []).filter(pair => pair.copies.every(p => ids.includes(p)));
+      const differentContigs = new Set(ids.map(p => family.source_parents[p].contig)).size > 1;
+      const status = evidence.length === 1 ? neighborhoodHeading(evidence[0]) :
+        differentContigs ? "separate native contigs" : loci.size > 1 ? "distinct native genomic loci" : "native locus unresolved";
+      card.append(node("summary", sample + " · Identical in this tree alignment · " + status));
+      for (const p of ids) {
+        const {contig, gene} = family.source_parents[p];
+        card.append(node("p", label(p) + " · " + (gene ? contig + " / " + gene : "GFF parent unresolved")));
+      }
+      for (const pair of evidence) showNeighborhood(card, pair);
+      if (differentContigs && !evidence.length) card.append(node("small", "Native neighborhood evidence unassessed."));
+      panel.append(card);
     }
-    const ref = item.reference_loci, rare = ref?.flags[p];
-    if (rare) {
-      const locus = r => r.chrom + " " + r.gene;
-      const counts = ref.recurrent.map(r => locus(r) + " (" + r.vouchers + "/" + ref.placed_vouchers + ")").join(", ");
-      reasons.append(node("li", "Rare reference locus · " + locus(rare) + " occurs in 1 of " + ref.placed_vouchers + " confidently placed vouchers. Recurrent loci: " + counts + "."));
-      if (rare.sample_at.length) reasons.append(node("li", "Other aligned copies from this voucher also map confidently to " + rare.sample_at.map(locus).join(", ") + "."));
+  }
+}
+
+function neighborhoodHeading(pair) {
+  const [a, b] = pair.loci;
+  return a?.chromosome && b?.chromosome && a.chromosome !== b.chromosome
+    ? "Different named chromosomes · " + a.chromosome + " and " + b.chromosome
+    : pair.result;
+}
+
+function showNeighborhood(card, pair) {
+  const section = node("section");
+  section.append(node("strong", pair.copies.map(label).join(" / ")), node("p", neighborhoodHeading(pair)));
+  for (const locus of pair.loci) {
+    section.append(node("small", [locus.gene, locus.chromosome && "chromosome " + locus.chromosome,
+      locus.contig + ":" + locus.start + "–" + locus.end + " (" + locus.strand + ")", locus.contig_note].filter(Boolean).join(" · ")), node("br"));
+  }
+  const pct = n => (100 * n).toFixed(1) + "%";
+  for (const [key, title] of [["up", "5′ flank"], ["down", "3′ flank"]]) {
+    const flank = pair.flanks[key];
+    if (flank) section.append(node("p", title + " · " + flank.bp.toLocaleString() + " bp compared · " +
+      pct(flank.coverage) + " aligned in order" + (flank.coverage ? " · " + pct(flank.identity) + " identity" : "")));
+  }
+  if (Object.keys(pair.flanks).length) {
+    section.append(node("strong", "Ordered neighboring genes (" + pair.neighbors.length + ")"));
+    for (const n of pair.neighbors) section.append(node("p", (n.offset_a < 0 ? "5′ " : "3′ ") + n.gene_a + " / " + n.gene_b +
+      " · " + n.pid.toFixed(1) + "% protein identity · " + pct(n.min_protein_coverage) + " coverage"));
+    section.append(node("small", "Shared flanks can occur in alternate haplotypes and recent duplications. Both copies remain available."));
+  }
+  card.append(section);
+}
+
+function groupFlagCases(item, explained) {
+  const groups = new Map();
+  for (const p of item.flagged_ids) {
+    const taxon = family.copies[p]?.taxon;
+    const gene = taxon && /^(?:TRINITY_)?(DN[0-9]+_c[0-9]+_g[0-9]+)_i[0-9]+(?:\.p[0-9]+)?$/.exec(label(p))?.[1];
+    // An unmatched identifier stays independent, even when its best reference hit
+    // or its display label happens to match another copy.
+    const parent = family.source_parents?.[p];
+    const native = parent?.kind === "gff";
+    const key = JSON.stringify(native ? (parent.gene ? [taxon, "gff", parent.contig, parent.gene] : [p])
+      : gene ? [taxon, gene] : [p]);
+    if (!groups.has(key)) groups.set(key, {key, title: (native ? parent.gene : gene) || label(p), taxon, members: [], statuses: new Set(), reasons: new Set()});
+    const c = groups.get(key);
+    const rows = family.exceptions.filter(r => r.protein_id === p);
+    const ends = family.terminal_intervals?.[p] || [];
+    const triggers = rows.flatMap(r => r.trigger.split(";"));
+    const hasOtherWarning = triggers.some(t => t && t !== "disputed_terminal_interval") ||
+      item.reference_loci?.flags?.[p] || screen()?.flags?.includes(p) || item.flags?.includes(p) ||
+      family.rescue_screen?.some(r => r.protein_id === p && ["priority_review", "isolated_copy"].includes(r.warning));
+    const decision = family.state.full?.[p]?.value;
+    const decided = ["include", "exclude"].includes(decision) || family.state.sample?.[taxon]?.value === "exclude";
+    // A keep-supported or absent end can be deferred only if it is the sole warning.
+    const low = ends.length && !hasOtherWarning && (!Object.hasOwn(family.seqs, p) || ends.every(t => t.decision === "keep"));
+    const status = decided ? "decided" : explained.has(p) ? "explained" : low ? "low" : "pending";
+    c.members.push(p);
+    c.statuses.add(status);
+    if (status === "pending") {
+      if (triggers.includes("trinity_corset_disagreement")) c.reasons.add("Compare Corset representatives");
+      if (ends.length && ends.some(t => t.decision !== "keep")) c.reasons.add("Inspect coding ends");
+      if (!triggers.includes("trinity_corset_disagreement") && (!ends.length || hasOtherWarning)) c.reasons.add(flagHeadline(p, item, explained, rows));
     }
-    if (screen()?.flags?.includes(p)) reasons.append(node("li", "Changing the representative introduces a conflicting split with at least " + screen().threshold + "% projected bootstrap support."));
-    for (const row of family.rescue_screen || []) {
-      if (row.protein_id !== p || !["priority_review", "isolated_copy"].includes(row.warning)) continue;
-      const metric = (v, scale = 1) => v == null ? "unassessed" : (scale * v).toFixed(2);
-      reasons.append(node("li", "Rescue screen · " + readable(row.warning) + " (" + row.alignment_role + "). Identity ratio " + metric(row.identity_ratio) + ", terminal branch ratio " + metric(row.branch_ratio) + ", GC3 difference " + metric(row.gc3_difference, 100) + " percentage points. Fit SHA-256 " + (row.tree_sha256 || "unassessed") + "."));
+  }
+  for (const c of groups.values()) {
+    // One unsettled copy keeps its entire case available, including resolved peers.
+    c.status = ["pending", "low", "explained", "decided"].find(k => c.statuses.has(k));
+    c.members.sort((a, b) => label(a).localeCompare(label(b), undefined, {numeric: true}));
+  }
+  return [...groups.values()];
+}
+
+function alignmentTies(members) {
+  const rows = new Map();
+  for (const p of members) {
+    const seq = family.seqs[p];
+    if (!seq) continue;
+    if (!rows.has(seq)) rows.set(seq, []);
+    rows.get(seq).push(p);
+  }
+  return [...rows.values()].filter(copies => copies.length > 1);
+}
+
+function caseCard(c, item) {
+  const card = node("details"), heading = node("summary"), lead = node("span");
+  card.className = "flag-entry"; card.dataset.case = c.key;
+  lead.className = "flag-lead";
+  const voucher = (c.taxon || "").replace(/^([A-Z])[a-z]+_(?=[a-z])/, "$1. ").replaceAll("_", " ");
+  const reason = c.status === "pending" ? [...c.reasons].join(" · ") :
+    c.status === "explained" ? "Keep both · distinct reference genes" :
+    c.status === "decided" ? "Full-family decision recorded" :
+    c.members.every(p => !Object.hasOwn(family.seqs, p)) ? "Outside the alignment" : "Coding-end evidence favors keeping the sequence";
+  const ties = alignmentTies(c.members);
+  lead.append(node("strong", [voucher, c.title].filter(Boolean).join(" · ")), node("small", [ties.length && "Identical in this tree alignment", reason].filter(Boolean).join(" · ")));
+  heading.append(lead, node("small", c.members.length + (c.members.length === 1 ? " copy" : " copies")));
+  card.append(heading);
+  card.open = openFlags.has(c.key);
+  card.ontoggle = () => { if (card.isConnected) card.open ? openFlags.add(c.key) : openFlags.delete(c.key); };
+  for (const copies of ties) {
+    const originals = copies.map(p => family.markers[p]?.["Original CDS"]);
+    const distinct = originals.every(r => r?.unambiguous_sha256) &&
+      new Set(originals.map(r => r.unambiguous_sha256)).size > 1;
+    const ids = copies.map(p => family.source_parents?.[p]?.kind === "gff" ? label(p) : label(p).split("_").at(-1));
+    const detail = distinct ? " Full CDSs differ (" + originals.map(r => r.length).join(", ") + " nt respectively)." : "";
+    const unresolved = distinct && !copies.some(p => family.state.full?.[p]) &&
+      family.state.sample?.[c.taxon]?.value !== "exclude" &&
+      !(family.representatives || []).some(r => r.members.every(p => copies.includes(p)));
+    card.append(node("p", "Identical in this tree alignment: " + ids.join(", ") + "." + detail +
+      (unresolved ? " Representative unresolved." : "")));
+  }
+  for (const proposal of family.representatives || []) {
+    if (!c.members.includes(proposal.members[0])) continue;
+    const controls = node("div"), pick = node("select"), caption = node("label", "Tree representative ");
+    controls.className = "tools";
+    const reference = proposal.kind === "reference_coverage";
+    options(pick, proposal.members.map(p => [p, label(p)]));
+    caption.append(reference ? node("strong", label(proposal.members[0])) : pick);
+    const approve = node("button", reference ? "Approve " + label(proposal.members[0]).split("_").at(-1) + " for this tree" : "Approve representative");
+    const detail = node("p");
+    function describe() {
+      const other = proposal.members.filter(p => p !== pick.value).map(label);
+      const basis = reference ? "Reference-supported choice. Full CDSs differ." : "Identical full CDS and filtered rows.";
+      detail.textContent = basis + " Keep " + label(pick.value) + "; exclude " +
+        other.join(", ") + " from the full-family tree input. " +
+        (pick.selectedIndex ? "Reviewer-selected representative." : proposal.reason.replace(/\.$/, "") + ".") +
+        (proposal.spans?.[pick.value] ? " Aligned transcript span: " + proposal.spans[pick.value] + " nt." : "");
     }
-    card.append(node("strong", "Why flagged"), reasons);
-    const saved = family.state.full?.[p], hasRow = Object.hasOwn(family.seqs, p);
-    const excluded = saved?.value === "exclude";
-    const status = node("dl");
-    status.className = "copy-outcome";
-    const exportStatus = node("dd", !hasRow ? "Absent from reviewed alignment" : excluded ? "Excluded" : "Included");
-    exportStatus.className = "status " + (!hasRow ? "outside" : excluded ? "excluded" : "included");
-    const decisionText = !saved ? "No decision saved" :
-      (excluded ? "Exclude" : "Include") + " · " + saved.reviewer + " · revision " + saved.revision;
-    status.append(node("dt", "Next full-family FASTA"), exportStatus,
-      node("dt", "Saved full-family decision"), node("dd", decisionText));
-    if (saved) status.append(node("dt", "Reviewer’s reason"), node("dd", saved.reason));
-    card.append(status);
-    const actions = node("div");
-    actions.className = "tools";
-    for (const peer of peers.size ? peers : [""]) {
-      const inspect = node("button", peer ? "Compare with " + label(peer) : "Inspect evidence");
-      inspect.onclick = () => {
-        choose(p, peer);
-        $("codons").scrollIntoView({block: "start"});
-      };
-      actions.append(inspect);
+    describe();
+    pick.onchange = describe;
+    approve.onclick = async () => {
+      const id = group;
+      approve.disabled = true;
+      try {
+        await api("decision", {revision: family.revision, evidence: family.evidence,
+          decision: {family: id, scope: "representative", target: pick.value, proposal: proposal.key}});
+        queue = await api("queue");
+        if (queue.live) drawLive();
+        if (group === id) await loadFamily(id);
+        notice("Representative decision saved for " + id + ".");
+      } catch (err) { notice(err); } finally { approve.disabled = false; }
+    };
+    controls.append(caption, approve);
+    card.append(detail, controls);
+  }
+  const grid = node("table"), head = grid.createTHead().insertRow(), tbody = grid.createTBody();
+  for (const title of ["Transcript / parent", "Reference placement", "Coding ends", "Full-family export"]) head.append(node("th", title));
+  for (const p of c.members) renderCaseCopy(tbody.insertRow(), p, item);
+  const scroll = node("div");
+  scroll.className = "scroll case-table"; scroll.append(grid); card.append(scroll);
+  return card;
+}
+
+function renderCaseCopy(tr, p, item) {
+  tr.dataset.copy = p;
+  const rows = family.exceptions.filter(row => row.protein_id === p);
+  const saved = family.state.full?.[p], hasRow = Object.hasOwn(family.seqs, p);
+  const sampleExcluded = family.state.sample?.[family.copies[p]?.taxon]?.value === "exclude";
+  const excluded = saved?.value === "exclude";
+  const placement = family.placements?.[p];
+  const ident = tr.insertCell();
+  ident.append(node("strong", label(p)), node("small", placement?.parent || "Parent unassessed"));
+  const reference = tr.insertCell();
+  reference.append(node("span", [placement?.chrom, placement?.gene].filter(Boolean).join(" · ") || "—"),
+    node("small", readable(placement?.disposition) || "Unassessed"));
+  const terminals = tr.insertCell();
+  terminals.textContent = (family.terminal_intervals?.[p] || []).map(t => (t.side === "left" ? "5′ " : "3′ ") + readable(t.decision)).join(" · ") || "—";
+  const controls = tr.insertCell();
+  const badge = node("span", !hasRow ? "Absent" : excluded || sampleExcluded ? "Excluded" : "Included");
+  badge.className = "status " + (!hasRow ? "outside" : badge.textContent.toLowerCase());
+  controls.append(badge);
+  const reasons = node("ul"), peers = new Set();
+  const ends = family.terminal_intervals?.[p];
+  if (ends?.length) {
+    const button = node("button", "Inspect " + ends.map(e => e.side === "left" ? "5′" : "3′").join(" and ") + " coding end");
+    button.onclick = () => { choose(p); $("terminalPanel").open = true; $("terminalPanel").scrollIntoView({block: "start"}); };
+    const item = node("li");
+    item.append(button);
+    reasons.append(item);
+  }
+  for (const row of rows) {
+    if (row.peer_id) {
+      peers.add(row.peer_id);
+      reasons.append(node("li", label(row.peer_id) + " shares " + row.overlap_aa + " aligned amino acids on reference protein " + row.reference_protein + "."));
     }
-    if (hasRow) {
-      const action = node("button", excluded ? "Include this copy again…" : "Exclude only this copy…");
-      action.className = "copy-action";
+    if (row.evidence_note || !row.peer_id) reasons.append(node("li", row.evidence_note || readable(row.trigger)));
+  }
+  const ref = item.reference_loci, rare = ref?.flags?.[p];
+  const pairs = ref?.corset_pairs?.[p] || [];
+  for (const pair of pairs) {
+    peers.add(pair.peer);
+    if (pair.status === "distinct") {
+      reasons.append(node("li", label(p) + " → " + pair.gene + " (" + pair.other_taxa + " other vouchers); " +
+        label(pair.peer) + " → " + pair.peer_gene + " (" + pair.peer_other_taxa + " other vouchers)."));
+    } else if (pair.status === "shared") {
+      reasons.append(node("li", "Both map to " + pair.gene + ". Inspect coding overlap and splice junctions with " + label(pair.peer) + "."));
+    } else {
+      reasons.append(node("li", "The placements for " + label(p) + " and " + label(pair.peer) + " do not establish two unique reference genes."));
+    }
+  }
+  if (!pairs.length && family.exceptions.some(r => r.protein_id === p && r.trigger.split(";").includes("trinity_corset_disagreement"))) {
+    reasons.append(node("li", "Paired reference placements unassessed."));
+  }
+  if (rare) {
+    const locus = r => r.chrom + " " + r.gene;
+    const counts = ref.recurrent.map(r => locus(r) + " (" + r.vouchers + "/" + ref.placed_vouchers + ")").join(", ");
+    reasons.append(node("li", "Rare reference locus · " + locus(rare) + " occurs in 1 of " + ref.placed_vouchers + " confidently placed vouchers. Recurrent loci: " + counts + "."));
+    if (rare.sample_at.length) reasons.append(node("li", "Other aligned copies from this voucher also map confidently to " + rare.sample_at.map(locus).join(", ") + "."));
+  }
+  if (screen()?.flags?.includes(p)) reasons.append(node("li", "Changing the representative introduces a conflicting split with at least " + screen().threshold + "% projected bootstrap support."));
+  for (const row of family.rescue_screen || []) {
+    if (row.protein_id !== p || !["priority_review", "isolated_copy"].includes(row.warning)) continue;
+    const metric = (v, scale = 1) => v == null ? "unassessed" : (scale * v).toFixed(2);
+    reasons.append(node("li", "Rescue screen · " + readable(row.warning) + " (" + row.alignment_role + "). Identity ratio " + metric(row.identity_ratio) + ", terminal branch ratio " + metric(row.branch_ratio) + ", GC3 difference " + metric(row.gc3_difference, 100) + " percentage points. Fit SHA-256 " + (row.tree_sha256 || "unassessed") + "."));
+  }
+  const body = node("div");
+  body.className = "case-evidence";
+  body.append(reasons);
+  if (saved) body.append(node("p", "Saved " + readable(saved.value) + " · " + saved.reviewer + " · " + saved.reason));
+  if (sampleExcluded) body.append(node("p", "The sample is excluded for this family."));
+  const actions = node("div");
+  actions.className = "tools";
+  for (const peer of peers.size ? peers : [""]) {
+    const inspect = node("button", peer ? "Compare with " + label(peer) : "Inspect evidence");
+    inspect.onclick = () => {
+      choose(p, peer);
+      $("codons").scrollIntoView({block: "start"});
+    };
+    actions.append(inspect);
+  }
+  body.append(actions);
+  const detail = node("details");
+  detail.append(node("summary", "Evidence and alignment"), body);
+  ident.append(detail);
+  if (hasRow && !sampleExcluded) {
+    const choices = node("div");
+    choices.className = "tools";
+    for (const [value, title] of [["include", "Keep…"], ["exclude", "Exclude…"]]) {
+      const action = node("button", title);
+      action.disabled = saved?.value === value;
       action.onclick = () => {
         $("scope").value = "full";
         choose(p);
-        $("value").value = excluded ? "include" : "exclude";
+        $("value").value = value;
         updateSaveLabel();
         $("decisions").scrollIntoView({block: "start"});
         $("reason").focus({preventScroll: true});
       };
-      actions.append(action);
+      choices.append(action);
     }
-    card.append(actions);
-    panel.append(card);
+    controls.append(choices);
   }
-  const copyTriggers = new Set(["copy_assessment", "alignment_only_nomination", "overlapping_reference_span", "trinity_corset_disagreement"]);
-  const familyIssues = family.exceptions.filter(row => !row.protein_id).flatMap(row => row.trigger.split(";")).filter(k => !copyTriggers.has(k));
-  if (familyIssues.length) panel.append(node("p", familyIssues.map(k => reasonNames[k] || readable(k)).join(" · ")));
 }
+
+$("flagView").onchange = () => { flagPage = 0; renderReasons(); };
+$("flagSearch").oninput = () => { flagPage = 0; renderReasons(); };
+$("flagPrev").onclick = () => { if (flagPage > 0) flagPage--; renderReasons(); };
+$("flagNext").onclick = () => { flagPage++; renderReasons(); };
 
 function updateSaveLabel() {
   $("save").textContent = $("scope").value === "full" && selected && Object.hasOwn(family.seqs, selected)
@@ -533,10 +806,63 @@ function choose(pid = "", peer = "", origin = null) {
   renderAlignment();
 }
 let nucleotideObserver;
-function colorWindow(element, seq) {
+let windowsByCopy = new Map();
+function renderAlignmentAdvisory() {
+  const panel = $("alignmentAdvisory"), evidence = family.alignment_advisory;
+  windowsByCopy = new Map();
+  panel.replaceChildren();
+  if (!evidence) return;
+  if (evidence.status !== "assessed") {
+    panel.append(node("small", "Alignment advisory unassessed. " + evidence.reason));
+    return;
+  }
+  for (const w of evidence.windows) {
+    for (const p of w.copies) {
+      if (!windowsByCopy.has(p)) windowsByCopy.set(p, []);
+      windowsByCopy.get(p).push(w);
+    }
+  }
+  if (!evidence.windows.length && !evidence.splits.length && !evidence.extreme) {
+    panel.append(node("small", evidence.evaluable_windows ? "No alignment advisory triggered." : "Local disagreement unassessed · insufficient comparable peers or flanking codons."));
+    return;
+  }
+  panel.append(node("h3", "Alignment advisories"), node("p", "These observations leave tree eligibility and copy membership unchanged."));
+  if (evidence.extreme) panel.append(node("p", "Extreme divergence · median amino-acid identity across eligible cross-taxon copy pairs is " + percent(evidence.median_identity) + "."));
+  if (!evidence.evaluable_windows) panel.append(node("small", "Local disagreement unassessed · insufficient comparable peers or flanking codons."));
+  for (const w of evidence.windows) {
+    const line = node("div"), jump = node("button", "Show codons " + w.start + "–" + w.end);
+    jump.onclick = () => { const row = Array.from(document.querySelectorAll(".aln-row")).find(r => r.dataset.copy === w.copies[0]); row?.querySelectorAll("[data-start]")[Math.floor((w.start-1)/alignmentBlockCodons)]?.scrollIntoView({block:"center",inline:"start"}); };
+    line.className = "advisory-window";
+    line.append(jump, node("span", w.copies.map(pretty).join(" · ")));
+    panel.append(line);
+  }
+  if (evidence.windows.length) panel.append(node("small", "Outlined codons mark the tested window on each affected copy. Other copies provide the comparison."));
+  if (evidence.splits.length) {
+    const context = node("details");
+    context.append(node("summary", "Deeply separated copy groups · " + evidence.groups.length + " groups"));
+    context.append(node("p", "Strong similarity within groups can persist across ancient paralogs. Inspect the homology of columns shared between groups."));
+    for (const g of evidence.groups) {
+      const detail = node("details");
+      detail.append(node("summary", "Group " + g.id + " · " + g.copies.length + " copies across " + g.taxa + " taxa · " + percent(g.within) + " within-group identity"));
+      for (const pid of g.copies) {
+        const button = node("button", pretty(pid)); button.onclick = () => choose(pid);
+        detail.append(button);
+      }
+      context.append(detail);
+    }
+    for (const pair of evidence.splits) context.append(node("p", "Groups " + pair.first + " and " + pair.second + " · " + percent(pair.identity) + " median between-group identity"));
+    panel.append(context);
+  }
+}
+function colorWindow(element, seq, startCodon, windows) {
   for (let i = 0; i < seq.length; i += 3) {
     const codon = node("span");
+    const position = startCodon + i / 3 + 1;
     codon.className = "codon";
+    if (windows?.some(w => position >= w.start && position <= w.end)) {
+      codon.classList.add("disputed-codon");
+      codon.title = "Codon " + position + " · local amino-acid disagreement window";
+    }
     for (const c of seq.slice(i, i + 3)) {
       const base = node("span", c);
       base.className = "base " + baseClass(c);
@@ -602,7 +928,7 @@ function renderAlignment() {
       if (isIntersecting && !block.hasChildNodes()) {
         const seq = family.seqs[block.closest(".aln-row").dataset.copy],
           start = Number(block.dataset.start);
-        colorWindow(block, seq.slice(start, start + alignmentBlockCodons * 3));
+        colorWindow(block, seq.slice(start, start + alignmentBlockCodons * 3), start / 3, windowsByCopy.get(block.closest(".aln-row").dataset.copy));
       } else if (!isIntersecting) {
         block.replaceChildren();
       }
@@ -795,7 +1121,15 @@ async function loadFamily(id, preferred) {
   const seq = ++loadSequence,
     next = await api("family/" + encodeURIComponent(id));
   if (seq !== loadSequence) return;
+  if (id !== group) {
+    flagPage = 0;
+    $("flagSearch").value = "";
+    $("flagView").value = "pending";
+    openFlags.clear();
+    $("terminalPanel").open = false;
+  }
   family = next;
+  renderAlignmentAdvisory();
   group = id;
   latestPreview = null;
   $("previewStatus").textContent = "";
@@ -832,8 +1166,10 @@ async function loadFamily(id, preferred) {
     value: JSON.parse(row.value)
   }));
   table($("history"), historyRows, ["revision", "reviewer", "utc", "scope", "target", "value", "reason"], "No decisions saved for this family.");
+  const projections = family.rescue_projections || [];
   const models = family.rescue_models || [];
-  $("rescuePanel").hidden = !models.length;
+  $("rescuePanel").hidden = !projections.length && !models.length;
+  $("fusionDetails").hidden = !projections.length;
   table($("rescueModels"), models.map(m => {
     const h = m.family_homology, p = m.genomic_placement;
     return {
@@ -853,6 +1189,14 @@ async function loadFamily(id, preferred) {
       candidate_interval: m.contig + " (" + m.strand + ") " + m.exons.map(([a,b]) => (a+1) + "–" + b).join(", ")
     };
   }), undefined, "No saved candidate alignment comparisons.");
+  table($("rescueChecks"), projections.map(r => ({
+    taxon: r.taxon, rank: r.rank, replay: r.selected ? "Selected" : "Outside replay budget",
+    native_check: {possible_fusion: "Possible fusion", unassessed: "Unassessed", no_warning: "No fusion warning"}[r.status],
+    basis: readable(r.reason),
+    native_genes: r.loci.map(l => l.gene + " (" + l.unique_bp + " unique bp)").join(", ") || "—",
+    scaffold: r.contig + " (" + r.strand + ")",
+    projected_exons_1_based: r.exons.map(([a,b]) => (a+1) + "–" + b).join(", ")
+  })));
   const evidenceRows = family.exceptions.map(row => ({
     applies_to: row.protein_id ? pretty(row.protein_id) : "Whole family",
     trigger: readable(row.trigger),

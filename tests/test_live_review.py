@@ -595,3 +595,147 @@ def test_resume_migrates_old_live_exclusions_and_other_sessions_see_them(tmp_pat
     _decide(other, G1, value="baseline")
     groups = {row["id"]: row for row in live._queue(_history(live.db))["groups"]}
     assert groups[G1]["decision"] == "baseline"
+
+
+def test_attach_reference_placements_once_and_preserve_decisions(tmp_path):
+    args = _args(tmp_path)
+    _completed(args.align[0], G1)
+    live = _LiveReview(args)
+    live._queue([])
+    baseline = live._context(G1, [])[1]
+    _decide(live, G1)
+    path = tmp_path / "placements.tsv"
+    path.write_text("family\tpid\ttaxon\n" + G1 + "\tA__copy\tA\n")
+    args.placements = path
+    revised = _LiveReview(args)
+    history = _history(revised.db)
+    revised._queue(history)
+    assert len(history) == 1 and revised._context(G1, history)[1] != baseline
+    assert revised.placed[G1]["A__copy"]["taxon"] == "A"
+    path.write_text(path.read_text() + G1 + "\tB__copy\tB\n")
+    with pytest.raises(TwigError, match="evidence changed"):
+        _LiveReview(args)
+
+
+def test_scoped_placements_stay_bound_to_completed_family(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    source = _completed(root, G1)
+    family = source.with_name("family.json")
+    report = tmp_path / "reference"
+    report.mkdir()
+    table = report / "placements.tsv"
+    table.write_text("family\tpid\ttaxon\n" + G1 + "\tA__copy\tA\n")
+    args.placements = report
+    rec = dict(
+        baseline=str(root),
+        baseline_sha256="older run status",
+        family_receipts={G1: digest_file(family)},
+        status="completed",
+        files={"placements.tsv": digest_file(table)},
+    )
+    _atomic_json(report / "review.json", rec)
+    live = _LiveReview(args)
+    live._queue([])
+    assert (
+        live._context(G1, [])[0]["families"][G1]["placements"]["A__copy"]["taxon"]
+        == "A"
+    )
+    family.write_text(family.read_text() + "\n")
+    live._queue([])
+    with pytest.raises(TwigError, match="receipt"):
+        live._context(G1, [])
+
+
+def test_native_fusion_evidence_visible_without_changing_gate(tmp_path):
+    args = _args(tmp_path)
+    root = args.align[0]
+    nt = _completed(root, G1)
+    # A reviewer can attach the completed rescue to an existing baseline session.
+    _LiveReview(args)
+    args.rescue = tmp_path / "rescue"
+    args.rescue.mkdir()
+    path = args.rescue / "chains.json"
+    check = dict(
+        status="possible_fusion",
+        reason="two_or_more_native_loci",
+        min_unique_bp=90,
+        loci=[
+            dict(gene=g, unique_bp=120, transcripts=[g + ".1"]) for g in ("g1", "g2")
+        ],
+    )
+    _atomic_json(
+        path,
+        [
+            dict(
+                contig="chr",
+                strand="-",
+                exons=[[240, 360], [0, 120]],
+                native_fusion=check,
+            )
+        ],
+    )
+    entry = dict(
+        family=G1,
+        taxon="Target",
+        path=path.name,
+        sha256=digest_file(path),
+        family_sha256=digest_file(nt.parent / "family.json"),
+    )
+    _atomic_json(
+        args.rescue / "rescue.json",
+        dict(
+            status="completed",
+            baseline_sha256=digest_file(root / "run.json"),
+            max_genomic_candidates=2,
+            chain_reports=[entry],
+        ),
+    )
+    live = _LiveReview(args)
+    live._refresh()
+    data, version, _ = live._context(G1, [])
+    item = data["families"][G1]
+    assert item["family"]["decision"] == "baseline"
+    assert len(item["seqs"]) == 5
+    assert item["rescue_projections"] == [
+        dict(
+            taxon="Target",
+            rank=1,
+            selected=True,
+            contig="chr",
+            strand="-",
+            exons=[[240, 360], [0, 120]],
+            **check,
+        )
+    ]
+    args.rescue = None
+    resumed = _LiveReview(args)
+    resumed._refresh()
+    assert resumed._context(G1, [])[1] == version
+    _atomic_json(path, [])
+    with pytest.raises(TwigError, match="Stale evidence"):
+        _LiveReview(args)
+
+    from twig.review.live import _rescue_checks
+
+    chains = [
+        dict(
+            contig="chr",
+            strand="-",
+            exons=[[0, 120]],
+            native_fusion=check,
+            selected=value,
+        )
+        for value in (True, False, True)
+    ]
+    _atomic_json(path, chains)
+    report_path = path.parent / "rescue.json"
+    report = json.loads(report_path.read_text())
+    report["chain_reports"][0]["sha256"] = digest_file(path)
+    _atomic_json(report_path, report)
+    visible = _rescue_checks(path.parent, {G1: root}, {})[G1]["rows"]
+    assert [(row["rank"], row["selected"]) for row in visible] == [
+        (1, True),
+        (2, False),
+        (3, True),
+    ]

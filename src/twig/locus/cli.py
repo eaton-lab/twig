@@ -394,7 +394,7 @@ Guide
         "--groups",
         nargs="+",
         metavar="FAMILY",
-        help="Search these families for each rescue taxon",
+        help="Select families for targeted rescue or placement-only reference review",
     )
     targets.add_argument(
         "--rescue-taxa",
@@ -409,6 +409,11 @@ Guide
         help="Explicit pairs with family and taxon columns",
     )
     targets.add_argument(
+        "--one-per-locus",
+        action="store_true",
+        help="Prefer distinct loci when selecting the top two projections",
+    )
+    targets.add_argument(
         "--miniprot",
         type=Path,
         help="Protein-to-genome search executable (default: miniprot on PATH)",
@@ -418,6 +423,17 @@ Guide
         type=Path,
         help="Cases with an existing family member and its validated source CDS",
         metavar="JSON",
+    )
+    targets.add_argument(
+        "--placements-only",
+        action="store_true",
+        help="Map completed families from --reference-baseline without realignment",
+    )
+    targets.add_argument(
+        "--reference-prepared",
+        type=Path,
+        metavar="DIR",
+        help="Read a verified external reference from another prepare project for placement only",
     )
     source.add_argument(
         "--reference-baseline",

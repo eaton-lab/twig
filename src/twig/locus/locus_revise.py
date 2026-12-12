@@ -425,14 +425,16 @@ def run_locus_revise(args) -> Path:
     Args
     ----
     args : argparse.Namespace
-        A genomic manifest, an alignment baseline for transcript placement, or a
-        completed reference review for reporting retained transcript pairs.
-        Alignment trials also accept backend paths, cache and sensitivity options.
+        A genomic manifest, a completed alignment project and explicit rescue
+        targets, a reference-linked alignment baseline for transcript placement,
+        or a completed reference review for reporting retained transcript pairs.
+        Targeted searches accept miniprot and genome index cache options.
 
     Returns
     -------
     Path
-        Completed evidence directory for the selected analysis.
+        Completed evidence directory. Targeted rescue publishes a separate
+        alignment project for each tested model and records its path.
 
     Raises
     ------
@@ -443,6 +445,32 @@ def run_locus_revise(args) -> Path:
     ValueError
         If the manifest or recorded JSON is invalid.
     """
+    placements_only = getattr(args, "placements_only", False)
+    if placements_only and not getattr(args, "reference_baseline", None):
+        raise TwigError("--placements-only requires --reference-baseline")
+    if getattr(args, "reference_prepared", None) and not placements_only:
+        raise TwigError("--reference-prepared requires --placements-only")
+    if getattr(args, "aligned", None):
+        from twig.locus.targeted_rescue import _run
+
+        if (
+            args.macse
+            or args.trimal
+            or args.tool_resource
+            or args.coverage_test
+            or args.mem_length_test
+            or args.diamond
+            or args.minimap2
+        ):
+            raise TwigError("Targeted rescue replays the saved alignment settings")
+        return _run(args)
+    if any(
+        getattr(args, flag, None)
+        for flag in ("rescue_taxa", "targets", "miniprot", "one_per_locus")
+    ):
+        raise TwigError("Targeted rescue options require -i/--aligned")
+    if getattr(args, "groups", None) and not placements_only:
+        raise TwigError("--groups requires targeted rescue or --placements-only")
     retained_review = getattr(args, "retained_copy_review", None)
     if retained_review or getattr(args, "reference_baseline", None):
         if (
@@ -575,6 +603,13 @@ def run_locus_revise(args) -> Path:
             )
             proposals, skipped = _proposals(
                 record, context, models, args.max_genomic_candidates
+            )
+            print(
+                f"[locus-revise] Case {index + 1}/{len(cases)} {case['case_id']}: "
+                f"original CDS and {len(proposals) - 1} alternative model(s), "
+                f"{len(variants)} settings per model, {len(skipped)} omitted.",
+                file=sys.stderr,
+                flush=True,
             )
             omitted.append(dict(case_id=case["case_id"], proposals=skipped))
             for proposal_index, proposal in enumerate(proposals):
@@ -717,6 +752,13 @@ def run_locus_revise(args) -> Path:
         _write_table(run.root / "comparison.tsv", comparison, list(comparison[0]))
         run.artifact(run.root / "comparison.tsv", "output_comparison.tsv", retain=False)
         run.finish("completed")
+        print(
+            f"[locus-revise] Completed {len(trials)} alignment comparisons "
+            f"({sum(t['cache']['status'] == 'hit' for t in trials)} cache hits). "
+            f"Review {run.root / 'comparison.tsv'} before choosing a model. "
+            "Gene-tree inference is a separate step.",
+            file=sys.stderr,
+        )
         return run.root
     except BaseException as exc:
         run.finish("failed", str(exc))

@@ -583,3 +583,63 @@ main.live-detail { grid-template-columns: minmax(0,1fr) 155px; max-width: 1250px
 #liveRows tbody tr:hover, #liveRows tbody tr:focus-within { background: #eef4fb; }
 #liveRows button { border: 0; padding: 2px 0; background: transparent; color: inherit; }
 #liveRows td:last-child button { color: #204977; text-decoration: underline; }
+
+.flag-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 12px 0;
+}
+.flag-controls[hidden] { display: none; }
+.flag-controls label { display: grid; gap: 3px; }
+.flag-controls input { width: min(230px, 100%); }
+#flagRange { margin: 0 auto 4px 4px; font-size: 13px; color: var(--muted); }
+#overview .flag-entry {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+#overview .flag-entry:first-child { border-top: 1px solid var(--line); }
+.flag-entry > summary {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  list-style: none;
+}
+.flag-entry > summary::-webkit-details-marker { display: none; }
+.flag-entry > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.flag-entry[open] > summary::before { transform: rotate(135deg); }
+.flag-entry > summary:hover, .flag-entry[open] > summary { background: var(--tint); }
+.flag-entry > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.flag-lead { display: grid; overflow-wrap: anywhere; line-height: 1.35; }
+.flag-lead strong { font-size: 14px; }
+.flag-lead small { color: var(--muted); font-size: 12px; font-weight: normal; }
+.flag-evidence { padding: 4px 8px 12px 28px; font-size: 14px; overflow-wrap: anywhere; }
+.flag-evidence ul { margin: 4px 0; padding-left: 1.15em; }
+
+.case-table { margin: 0 6px 12px; }
+.case-table table { width: 100%; }
+.case-table td { vertical-align: top; }
+.case-table td small { display: block; color: var(--muted); }
+.case-table td:first-child { overflow-wrap: anywhere; }
+.case-table td details { margin: 4px 0; }
+.case-table .tools { margin: 4px 0; gap: 4px; }
+.case-evidence ul { padding-inline-start: 1.2em; }
+.flag-entry > p { margin: 4px 12px; }
+
+#alignmentAdvisory .advisory-window { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin: .4rem 0; }
+#alignmentAdvisory details { margin: .5rem 0; }
+#alignment .disputed-codon { box-shadow: inset 0 -3px #a95a0b; outline: 1px solid #a95a0b; }
+#alignment .advisory-copy { border-left: 4px solid #a95a0b; }

@@ -1,6 +1,7 @@
 """Bind the review to immutable alignment, tree and reference observations."""
 
 import csv
+import hashlib
 import re
 from argparse import Namespace
 from collections import defaultdict
@@ -16,7 +17,8 @@ from twig.review.terminal import _terminal_evidence
 from twig.review.trees import _screen, _tree, _view
 from twig.seqlab.align_cds import _profile_records
 from twig.seqlab.align_review import _checked, _index, _rows
-from twig.seqlab.review_exceptions import _run_exceptions
+from twig.seqlab.isoform_naming import _read_parent_map
+from twig.seqlab.review_exceptions import _archived_parent_file, _run_exceptions
 from twig.treelab.root_checks import _edges
 from twig.treelab.tree_infer import _plan
 from twig.utils import TwigError
@@ -39,6 +41,8 @@ def _placements(path, align_sha, pins):
         info = _json(_pin(receipt, pins))
         if info.get("baseline_sha256") != align_sha:
             raise TwigError("Reference placements belong to a different alignment run")
+        if info.get("status", "completed") != "completed":
+            raise TwigError("Reference placement report is incomplete")
         expected = info["files"]
         reference = info.get("reference", {})
     for row in _rows(_pin(path, pins, expected.get(path.name)), "family pid taxon"):
@@ -54,6 +58,29 @@ def _placements(path, align_sha, pins):
             for hit in csv.DictReader(stream, fieldnames=fields, delimiter="\t"):
                 hits[hit.pop("query")].append(hit)
     return placed, hits, reference
+
+
+def _source_parents(align, group, copies, pins):
+    """Bind copy identity to the sample's archived parent map independently of external hits."""
+    source_pins = {}
+    path = _archived_parent_file(align, group, source_pins)
+    for source, digest in source_pins.items():
+        if pins.setdefault(str(source), digest) != digest:
+            raise TwigError(
+                f"{group}: parent evidence changed while loading the family"
+            )
+    if path is None:
+        return {}
+    result = {}
+    for pid, (sample, contig, gene, kind) in _read_parent_map(path).items():
+        if pid not in copies:
+            continue
+        if sample != copies[pid]["taxon"]:
+            raise TwigError(
+                f"{pid}: native parent map disagrees with the family roster"
+            )
+        result[pid] = dict(kind=kind, contig=contig, gene=gene)
+    return result
 
 
 def _markers(align, g, code, pins):
@@ -94,6 +121,9 @@ def _markers(align, g, code, pins):
                 ]
                 data[pid]["Original CDS"] = dict(
                     path=str(source),
+                    unambiguous_sha256=hashlib.sha256(seq.encode()).hexdigest()
+                    if set(seq) <= set("ACGT")
+                    else None,
                     length=len(seq),
                     trailing_bases=len(seq) % 3,
                     internal_stop_starts=stops if code == 1 else "unassessed",
@@ -293,6 +323,7 @@ def _build(args):
             families[group] = dict(
                 family=family,
                 copies=copies[group],
+                source_parents=_source_parents(align, group, copies[group], pins),
                 seqs=seqs,
                 tree=tree,
                 exceptions=exceptions[group],

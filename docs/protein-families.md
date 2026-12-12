@@ -3,11 +3,27 @@
 Twig takes paired protein and coding sequence files through family inference,
 codon alignment, review, and gene-tree rooting. Start with a
 [reference genome](reference-genome-data.md) or [transcriptome](transcriptome-data.md)
-manifest. The examples below use one project directory and keep each stage's
+manifest. For the reference-genome run, see the
+[worked guide](examples/reference-genome-panel.md). The examples below use one project directory and keep each stage's
 outputs alongside its inputs.
 
 You need DIAMOND and MCL for family inference, DIAMOND, MAFFT, MACSE and trimAl
 for default alignment, and IQ-TREE for gene-tree inference. [Install Twig](installation.md)
+
+For a production run, start with the same sample manifest and use Slurm arrays
+for the search, alignment, and tree inference stages. The directory handoffs
+below apply to both execution modes. [Running Twig on HPC](hpc.md)
+
+| Command | Output passed to the next stage |
+| --- | --- |
+| [`diamond-pw`](diamond-pw.md) | Completed search directory with directed hits, inventory, and receipt. |
+| [`families`](families.md) | Native `memberships.tsv`. |
+| [`prepare`](prepare.md) | Prepared CDS, isoform parents, and eligible-family work list. |
+| [`align-calibrate`](align-calibrate.md), optional | A selected profile under `settings/` to use with `align --settings`. |
+| [`align`](align.md) | Filtered codon alignments and per-family and per-copy ledgers. |
+| [`review`](align-review.md) | Published `gene-trees/input-manifest.tsv` and the selected FASTAs. |
+| [`tree-infer`](tree-infer.md) | Unrooted gene trees and the copy-to-taxon ledger. |
+| [`tree-root`](tree-root.md) | Rooted trees and root-edge scores, using a supplied rooted species tree. |
 
 ## Search proteins, infer families, and export CDS
 
@@ -257,7 +273,11 @@ its exceptions and record decisions and reasons before applying it.
 twig review worksheet --align alignments -o worksheet
 # Review and edit worksheet/exceptions.tsv before applying it.
 twig review apply --align alignments --worksheet worksheet/exceptions.tsv -o reviewed
-twig tree-infer --reviewed reviewed --threads 2 --workers 2 -o gene-trees
+twig tree-infer \
+  -i reviewed/ \
+  --threads 2 \
+  --workers 2 \
+  -o gene-trees/
 ```
 
 The review lists the selected FASTA paths and checksums in
@@ -284,4 +304,4 @@ command as `--inferred`.
 The command scores possible root edges by reconciliation against the species
 tree and reports the optimal placements. Inspect tied optima before
 interpreting the history of a family.
-[Root scoring and outputs](tree-infer.md#evaluate-roots-against-a-species-tree)
+[Root scoring and outputs](tree-root.md)

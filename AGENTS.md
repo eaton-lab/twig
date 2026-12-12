@@ -21,3 +21,12 @@ All **user-exposed functions** must include comprehensive docstrings.
 - [ ] Public functions documented?
 - [ ] Ruff linting/formatting passed?
 - [ ] Complex blocks annotated?
+
+## Development installations
+
+Use the editable Twig checkout installed in the active Conda environment
+(`twig` locally, `twig-dev` on brain and Burg). Before editing or testing,
+verify that `python -c "import twig; print(twig.__file__)"` points inside
+this checkout and that `command -v twig` resolves inside `$CONDA_PREFIX/bin`.
+Keep PYTHONPATH unset. Synchronize changes through Git. Do not run from
+staged source copies or patch site-packages directly.

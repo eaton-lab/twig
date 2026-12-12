@@ -1,6 +1,13 @@
 # Running Twig on HPC
 
-Twig 0.0.7a1 and later can generate a Slurm array template with `--slurm-init`.
+Use this guide to run the [orthology workflow](protein-families.md) on Slurm.
+The workflow guide shows direct commands so you can see what each stage reads
+and writes. Switching to Slurm changes how work is scheduled. The search,
+prepared-family, alignment, and tree directories still serve as the handoffs.
+
+Twig can generate Slurm arrays for `diamond-pw`, `align`, and `tree-infer`
+with `--slurm-init`. Run `families` and `prepare` as individual jobs in compute
+allocations. Review the alignments before submitting tree inference.
 Run initialization with Twig and its tools available, using a new output
 directory on a filesystem shared by the compute nodes. Use a compute allocation
 for initialization if your cluster restricts work on login nodes. Activate the
@@ -10,6 +17,25 @@ Initialization writes `batches.tsv`, an `.sbatch` template, and a `logs/`
 directory. When `sbatch` is available, Twig checks the template with
 `sbatch --test-only`. Inspect the template and submit it with `sbatch` when
 ready. The last successful batch publishes the project-wide results.
+
+## From search to rooted trees
+
+| Stage | How to run it on Slurm | Check before continuing |
+| --- | --- | --- |
+| `diamond-pw` | Initialize and submit the search array. | `search/search.json` is present. |
+| `families` → `prepare` | Run each command in a compute allocation, or put both commands in an `sbatch` script with `set -euo pipefail`. | `families/memberships.tsv` and the prepared eligible work list are present. |
+| `align` | Initialize and submit an array from the prepared work list. | Inspect `alignments/families.tsv`, `copies.tsv`, and any families that lost coverage. |
+| `review` | Review the worksheet or publish from an interactive session. | `reviewed/gene-trees/input-manifest.tsv` contains the alignments selected for inference. |
+| `tree-infer` | Initialize an array from the published review handoff. | Inspect `gene-trees/trees.tsv` for failed and held families. |
+| `tree-root` | Run in a compute allocation with the rooted species tree. | Inspect the per-family rooting results and tied optima. |
+
+Use `sbatch --dependency=afterok:ARRAY_JOB_ID next.sbatch` for a follow-on
+job whose prerequisites are fully automatic. Include a check for the expected
+Twig handoff in that script so it stops if the output is missing. Keep review
+as a decision point before tree inference. For a failed array, inspect the
+per-task logs and accounting, resubmit the failed indices against the same
+plan, and run the command's `--finalize` option if publication is still
+pending.
 
 ## Choose batches and resources
 
@@ -54,8 +80,10 @@ and block size.
 
 ### Portable example
 
-This example uses 32 batches for a manifest with at least 32 samples and lets
-up to eight tasks run at once. Replace `YOUR_ACCOUNT` and `YOUR_PARTITION`
+This example uses 30 batches for the [30-genome panel](examples/reference-genome-panel.md)
+and lets up to eight tasks run at once. The reference-panel walkthrough uses
+direct execution on brain. This is the Slurm submission example for the same
+manifest. Replace `YOUR_ACCOUNT` and `YOUR_PARTITION`
 with the values for your cluster, and adjust the 12-hour limit for that
 partition. For a smaller manifest, set the explicit array range to match the
 planned batch count, or omit the `array=` line and let Twig generate it.
@@ -64,7 +92,7 @@ planned batch count, or omit the `array=` line and let Twig generate it.
 twig diamond-pw \
   -i samples.tsv \
   -o search/ \
-  --batches 32 \
+  --batches 30 \
   --jobs 1 \
   --threads 4 \
   --slurm-init \
@@ -73,12 +101,12 @@ twig diamond-pw \
     cpus-per-task=4 \
     mem=32G \
     time=12:00:00 \
-    array=0-31%8
+    array=0-29%8
 
 sbatch search/diamond-pw.sbatch
 ```
 
-### Pedicularis on Columbia Ginsburg (Burg)
+### Production example on Columbia Ginsburg (Burg)
 
 The full 90-sample `samples.tsv` yields 8,100 directed comparisons, including
 within-sample searches. Use the `dsi` account and the shared `short` partition
@@ -121,3 +149,46 @@ representative large families, including families that take the MACSE fallback
 route. The alignment workload differs from the pairwise search, so use its
 own memory and runtime measurements. See [`twig align`](align.md) for its
 inputs and output tables.
+
+
+```bash
+twig align \
+  --prepared prepared/ \
+  --workers 4 \
+  -o alignments/ \
+  --slurm-init \
+    account=YOUR_ACCOUNT \
+    partition=YOUR_PARTITION \
+    cpus-per-task=4 \
+    mem=32G \
+    time=12:00:00
+
+sbatch alignments/align.sbatch
+```
+
+Twig sets the array bounds from the eligible prepared batches. Check the
+generated template and adjust the resource requests for your cluster before
+submission.
+
+## Infer trees on Slurm
+
+After publishing the reviewed alignments, budget CPUs per array task as
+`--workers` × `--threads`. Tree inference verifies the selected FASTAs and
+copy identities. Its output is the same input used by
+[`twig tree-root`](tree-root.md) in the direct workflow.
+
+```bash
+twig tree-infer \
+  -i reviewed/ \
+  --workers 2 \
+  --threads 2 \
+  -o gene-trees/ \
+  --slurm-init \
+    account=YOUR_ACCOUNT \
+    partition=YOUR_PARTITION \
+    cpus-per-task=4 \
+    mem=32G \
+    time=12:00:00
+
+sbatch gene-trees/tree-infer.sbatch
+```

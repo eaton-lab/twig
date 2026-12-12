@@ -271,6 +271,8 @@ def _target(args, wd, taxon, sample, specs, peptides, aliases, sources):
     }
     mapping = _maps(args.parent_maps, taxon)
     inputs = {k: str(v) for k, v in files.items() if k in {"genome", "gff", "pep"}}
+    if "genome" in files:
+        inputs["genome_sha256"] = digest_file(files["genome"])
     inputs["parent_map"] = str(mapping) if mapping else None
     (wd / "inputs.json").write_text(json.dumps(inputs, indent=2) + "\n")
     if (

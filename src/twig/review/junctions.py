@@ -12,7 +12,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 
-def _junction_index(manifest, directory, pins):
+def _junction_index(manifest, directory, pins, *, read_only=False):
     if not manifest:
         return None
     manifest = _pin(manifest, pins)
@@ -54,6 +54,8 @@ def _junction_index(manifest, directory, pins):
         ]
     )
     target = directory / ("junctions-v1-" + signature + ".sqlite")
+    if read_only and not target.is_file():
+        raise TwigError("Saved splice evidence index is missing")
     if not target.exists():
         # Build in private storage before publication so a failed import or a
         # concurrent reader cannot see an incomplete set of libraries.

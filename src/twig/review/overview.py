@@ -1,12 +1,14 @@
 """Read-only inventory and sequence inspection for a frozen review session."""
 
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
 from twig.locus.annotation import _unique_fasta
 from twig.review.evidence import _json
 from twig.seqlab.align_review import _checked
+from twig.seqlab.protein_identity import _source_id
 from twig.utils import TwigError
 
 
@@ -59,6 +61,65 @@ def _reference_locus_screen(family):
     )
 
 
+def _corset_placements(family):
+    """Compare placements only between retained alternatives named by the Corset screen."""
+    groups = defaultdict(list)
+    support = defaultdict(set)
+    places = family.get("placements", {})
+    nominated = {
+        row["protein_id"]
+        for row in family["exceptions"]
+        if "trinity_corset_disagreement" in row["trigger"].split(";")
+    }
+    if not nominated or not places:
+        return {}
+    comparisons = defaultdict(list)
+    for pid in family.get("seqs", {}):
+        row = places.get(pid, {})
+        taxon = family["copies"][pid]["taxon"]
+        locus = (row.get("chrom"), row.get("gene"))
+        confident = (
+            row.get("disposition") == "concordant_unique"
+            and not row.get("split_flag")
+            and all(locus)
+        )
+        if confident:
+            support[locus].add(taxon)
+        if pid not in nominated:
+            continue
+        match = re.fullmatch(
+            r"(TRINITY_DN\d+_c\d+_g\d+)_(i\d+)(?:\.p\d+)?", _source_id(taxon, pid)
+        )
+        if match:
+            groups[taxon, match[1]].append(
+                (pid, match[2], row.get("parent"), locus if confident else None)
+            )
+    for (taxon, _), members in groups.items():
+        for pid, iso, parent, locus in members:
+            for other, other_iso, other_parent, second in members:
+                if (
+                    iso == other_iso
+                    or not parent
+                    or not other_parent
+                    or parent == other_parent
+                ):
+                    continue
+                status = "unresolved"
+                if locus and second:
+                    status = "shared" if locus == second else "distinct"
+                comparisons[pid].append(
+                    dict(
+                        peer=other,
+                        status=status,
+                        gene=locus[1] if locus else None,
+                        peer_gene=second[1] if second else None,
+                        other_taxa=len(support[locus] - {taxon}) if locus else 0,
+                        peer_other_taxa=len(support[second] - {taxon}) if second else 0,
+                    )
+                )
+    return comparisons
+
+
 def _overview(family, species_available):
     tree = family["tree"]
     screen = (tree or {}).get("screen", {})
@@ -81,6 +142,8 @@ def _overview(family, species_available):
         issues = sorted(set(issues) | {"disputed_terminal_interval"})
     issues = sorted(set(issues) | {"rescue_" + r["warning"] for r in rescue_flags})
     reference = _reference_locus_screen(family)
+    if pairs := _corset_placements(family):
+        reference["corset_pairs"] = pairs
     if reference["flags"]:
         issues = sorted(set(issues) | {"rare_reference_locus"})
         flagged = sorted(set(flagged) | reference["flags"].keys())

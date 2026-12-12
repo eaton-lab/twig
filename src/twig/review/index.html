@@ -73,14 +73,59 @@
         <button id="backToList">Back to alignment review</button></div>
     </div>
     <p id="summary"></p>
+    <div class="tools picker">
+      <label>Inspect transcript <select id="copy"></select></label>
+      <button type="button" id="clear">Clear selection</button>
+    </div>
+    <section id="codons"><h2>Codon alignment</h2>
+      <div id="isoformComparison" aria-label="Isoform comparison" tabindex="-1" hidden></div>
+      <div id="alignmentAdvisory" aria-label="Alignment evidence"></div>
+      <p id="alnHelp"></p><div id="baseLegend" aria-label="Nucleotide colors"></div>
+      <div id="membershipLegend" role="group" aria-label="Sequence label colors"></div>
+      <div id="alignment" role="region" aria-label="Scrollable codon alignment" tabindex="0"></div>
+      <details id="codonExclusions" hidden>
+        <summary>Codon exclusions for tree inference</summary>
+        <div class="tools">
+          <label>Codon range <input id="codonRangeEdit" placeholder="e.g. 12-16"/></label>
+          <label>Reason <input id="codonExclusionReason"/></label>
+          <button id="excludeCodons">Exclude range</button>
+        </div>
+        <ul id="excludedCodonRanges"></ul>
+      </details>
+      <details id="terminalPanel">
+        <summary>Disputed coding ends</summary>
+        <div id="terminalEvidence"></div>
+      </details>
+      <div id="pairPanel" hidden><label>Compare with <select id="peer"></select></label><p id="pair"></p></div>
+      <div id="sequenceFocus" hidden><div id="transcriptStatus" class="tools"></div><details id="sequenceDetails"><summary>Last available sequence and trimming evidence</summary>
+        <p id="sequenceSource"></p><pre id="archiveSeq"></pre><div id="markers"></div>
+      </details></div>
+    </section>
     <section id="overview" aria-labelledby="routing">
       <h2 id="routing"></h2>
       <p id="guidance"></p>
+      <div id="familyFlags"></div>
       <section id="rescuePanel" hidden>
         <h3>Targeted rescue models</h3>
         <p>Neighborhood-supported copies appear first within each taxon. When the flanks are insufficient, use the family homology column to assess the candidate. For a placement conflict, compare the candidate’s coordinates with the supported copy, if one is available.</p>
         <div id="rescueModels"></div>
+        <details id="fusionDetails"><summary>Projected exons and native gene checks</summary>
+        <p>A possible fusion uses at least 90 unique coding bases from each of two native genes. Check the exon boundaries and splice evidence. A fragmented native annotation can also produce this pattern.</p>
+        <div id="rescueChecks"></div></details>
       </section>
+      <div class="flag-controls" id="flagControls" hidden>
+        <label>Show <select id="flagView">
+          <option value="pending">Priority cases</option>
+          <option value="low">Low priority</option>
+          <option value="explained">Explained by reference</option>
+          <option value="decided">Decision recorded</option>
+          <option value="all">All cases</option>
+        </select></label>
+        <label>Find a case <input id="flagSearch" type="search" placeholder="Voucher, gene, or transcript"></label>
+        <span id="flagRange" role="status"></span>
+        <button type="button" id="flagPrev" aria-label="Previous cases">Previous</button>
+        <button type="button" id="flagNext" aria-label="Next cases">Next</button>
+      </div>
       <div id="flags"></div>
       <details><summary>How to review a family</summary>
         <p>Start with a flagged pair, a tree tip, or a row in the reference table. The gene tree and alignment follow your selection. Clear selection returns to the family overview.</p>
@@ -88,10 +133,6 @@
         <p>Use Decisions to record a reason for inclusion in the full-family alignment export, a named ortholog lineage, or codon eligibility. Each scope has its own decisions.</p>
       </details>
     </section>
-    <div class="tools picker">
-      <label>Inspect transcript <select id="copy"></select></label>
-      <button type="button" id="clear">Clear selection</button>
-    </div>
     <section id="treePanel" aria-labelledby="treeHeading">
       <div class="section-head"><h2 id="treeHeading" tabindex="-1">Gene tree</h2><button id="expand">Full screen</button></div>
       <p id="treeStatus"></p>
@@ -121,29 +162,6 @@
       <div class="roster scroll" id="placement"></div>
       <div id="placementFocus" hidden><h3 id="placementTitle"></h3><p>Genomic coordinates are zero-based, with the end excluded.</p><div id="coords"></div>
         <details><summary>Competing protein hits</summary><div id="hits"></div></details></div>
-    </section>
-    <section id="codons"><h2>Codon alignment</h2>
-      <div id="isoformComparison" aria-label="Isoform comparison" tabindex="-1" hidden></div>
-      <p id="alnHelp"></p><div id="baseLegend" aria-label="Nucleotide colors"></div>
-      <div id="membershipLegend" role="group" aria-label="Sequence label colors"></div>
-      <div id="alignment" role="region" aria-label="Scrollable codon alignment" tabindex="0"></div>
-      <details id="codonExclusions" hidden>
-        <summary>Codon exclusions for tree inference</summary>
-        <div class="tools">
-          <label>Codon range <input id="codonRangeEdit" placeholder="e.g. 12-16"/></label>
-          <label>Reason <input id="codonExclusionReason"/></label>
-          <button id="excludeCodons">Exclude range</button>
-        </div>
-        <ul id="excludedCodonRanges"></ul>
-      </details>
-      <section id="terminalPanel" aria-labelledby="terminalTitle">
-        <h3 id="terminalTitle">Disputed coding ends</h3>
-        <div id="terminalEvidence"></div>
-      </section>
-      <div id="pairPanel" hidden><label>Compare with <select id="peer"></select></label><p id="pair"></p></div>
-      <div id="sequenceFocus" hidden><div id="transcriptStatus" class="tools"></div><details id="sequenceDetails"><summary>Last available sequence and trimming evidence</summary>
-        <p id="sequenceSource"></p><pre id="archiveSeq"></pre><div id="markers"></div>
-      </details></div>
     </section>
     <section id="decisions">
      <h2>
@@ -224,10 +242,10 @@
    </article>
    <nav id="contents" aria-label="On this page" hidden>
      <strong>On this page</strong>
-     <a href="#overview">Family overview</a>
+     <a href="#codons">Codon alignment</a>
+     <a href="#overview">Review flags</a>
      <a href="#treePanel">Gene tree</a>
      <a href="#references">Reference placements</a>
-     <a href="#codons">Codon alignment</a>
      <a href="#decisions">Decisions</a>
    </nav>
   </main>

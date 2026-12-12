@@ -98,7 +98,7 @@ def _attributes(text):
     return dict(re.findall(r'(\S+)\s+"([^"]*)"', text))
 
 
-def _annotation(path):
+def _annotation(path, *, unlinked_cds=None):
     """Group CDS segments by explicit transcript IDs and retain structural issues."""
     models = defaultdict(
         lambda: {"features": [], "stop_features": [], "issues": [], "attributes": {}}
@@ -137,12 +137,31 @@ def _annotation(path):
             parents = attrs.get("Parent") or attrs.get("transcript_id")
             if not parents and f[2] == "stop_codon":
                 continue
-            if not parents:
+            if not parents and unlinked_cds is None:
                 raise TwigError(f"CDS lacks Parent/transcript_id at line {number}")
             try:
                 start, end = int(f[3]) - 1, int(f[4])
             except ValueError as exc:
                 raise TwigError(f"Invalid coordinates at line {number}") from exc
+            if not parents:
+                # Unlinked CDSs can veto a unique-locus claim in targeted rescue.
+                # They cannot supply a released transcript for replay.
+                if start < 0 or end <= start or f[6] not in {"+", "-"}:
+                    raise TwigError(
+                        f"Invalid unlinked CDS coordinates or strand at line {number}"
+                    )
+                unlinked_cds.append(
+                    dict(
+                        contig=unquote(f[0]),
+                        strand=f[6],
+                        start=start,
+                        end=end,
+                        native_gene=unquote(attrs["gene_id"])
+                        if attrs.get("gene_id")
+                        else None,
+                    )
+                )
+                continue
             for parent in parents.split(","):
                 parent = unquote(parent)
                 direct_cds = (
@@ -178,6 +197,26 @@ def _annotation(path):
             model["attributes"].get(
                 "Parent", model["features"][0]["attributes"].get("gene_id", "")
             )
+        )
+        # Resolve native loci only from explicit gene links. Transcript IDs alone
+        # cannot distinguish two isoforms from genes at two separate loci.
+        raw_parent = model["attributes"].get("Parent", "")
+        parents = {unquote(p) for p in raw_parent.split(",") if p}
+        if mid in gene_ids:
+            parents = {mid}
+        if not parents:
+            parents = {
+                unquote(attrs["gene_id"])
+                for attrs in (
+                    model["attributes"],
+                    *(f["attributes"] for f in model["features"]),
+                )
+                if attrs.get("gene_id")
+            }
+        model["native_gene"] = (
+            next(iter(parents))
+            if len(parents) == 1 and mid not in duplicate_metadata
+            else None
         )
         flags = [
             model["attributes"],

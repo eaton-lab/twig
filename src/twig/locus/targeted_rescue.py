@@ -10,6 +10,8 @@ from pathlib import Path
 
 from twig.locus.annotation import _annotation, _extract, _strip_stop, _translate
 from twig.locus.cache import _cached_stage
+from twig.locus.context import _union
+from twig.locus.fusion import _cds_bins, _fusion_check
 from twig.locus.homolog_recover import _command
 from twig.locus.locus_summary import _write_table
 from twig.locus.locus_revise import _trace_post
@@ -42,7 +44,7 @@ def _targets(args, groups, samples):
     return pairs
 
 
-def _models(hits, annotations):
+def _models(hits, annotations, unlinked=()):
     """Rank independent exon chains by taxon support and retain every query origin."""
     chains = defaultdict(list)
     for h in hits:
@@ -54,17 +56,9 @@ def _models(hits, annotations):
         )
         chains[key].append(h)
     rows = []
+    index = _cds_bins(annotations, unlinked)
     for (contig, strand, exons), evidence in chains.items():
-        overlaps = sorted(
-            mid
-            for mid, m in annotations.items()
-            if any(
-                f["contig"] == contig
-                and f["strand"] == strand
-                and any(f["start"] < b and a < f["end"] for a, b in exons)
-                for f in m["features"]
-            )
-        )
+        overlaps, check = _fusion_check(contig, strand, exons, index)
         queries = sorted({h["query_id"] for h in evidence})
         rows.append(
             dict(
@@ -72,6 +66,7 @@ def _models(hits, annotations):
                 strand=strand,
                 exons=exons,
                 overlaps=overlaps,
+                native_fusion=check,
                 queries=queries,
                 query_taxa=len({q.split("__", 1)[0] for q in queries}),
                 best_coverage=max(h["query_coverage"] for h in evidence),
@@ -81,6 +76,27 @@ def _models(hits, annotations):
         rows,
         key=lambda r: (-r["query_taxa"], -r["best_coverage"], r["contig"], r["exons"]),
     )
+
+
+def _selected_ranks(chains, limit, one_per_locus):
+    """Return original, one-based chain ranks for the targeted projection budget."""
+    leading = list(range(1, min(limit, len(chains)) + 1))
+    if not one_per_locus or len(leading) < 2:
+        return leading
+    # Targeted rescue has at most two slots. Compare to the fixed first
+    # representative, so a bridging chain cannot merge two nearby genes.
+    first = chains[0]
+    first_len = _union(first["exons"])
+    for rank, chain in enumerate(chains[1:], 2):
+        if (first["contig"], first["strand"]) != (chain["contig"], chain["strand"]):
+            return [1, rank]
+        # Inclusion-exclusion counts coding bases once, even for overlapping
+        # exons or opposite exon orders. Introns never contribute to overlap.
+        length = _union(chain["exons"])
+        overlap = first_len + length - _union([*first["exons"], *chain["exons"]])
+        if 2 * overlap < min(first_len, length):
+            return [1, rank]
+    return leading
 
 
 def _discover(work, inputs, executable, args, cache, queries):
@@ -134,15 +150,27 @@ def _discover(work, inputs, executable, args, cache, queries):
     if not hits:
         return [], []
     gff = inputs.get("gff")
+    unlinked = []
     annotations = (
-        _annotation(_locked_path(Path(gff["path"]), gff["sha256"])) if gff else {}
+        _annotation(
+            _locked_path(Path(gff["path"]), gff["sha256"]), unlinked_cds=unlinked
+        )
+        if gff
+        else {}
     )
-    chains = _models(hits, annotations)
-    # Keep all alternative loci in the evidence even when only the leading chains are replayed.
+    chains = _models(hits, annotations, unlinked)
+    if not gff:
+        for chain in chains:
+            chain["native_fusion"]["reason"] = "no_native_gff"
+    ranks = _selected_ranks(
+        chains, args.max_genomic_candidates, getattr(args, "one_per_locus", False)
+    )
+    for rank, chain in enumerate(chains, 1):
+        chain["selected"] = rank in ranks
     _atomic_json(work / "chains.json", chains)
-    selected = chains[: args.max_genomic_candidates]
     models = {}
-    for i, r in enumerate(selected, 1):
+    for i in ranks:
+        r = chains[i - 1]
         models["projected", i] = dict(
             features=[
                 dict(contig=r["contig"], strand=r["strand"], start=a, end=b)
@@ -157,9 +185,9 @@ def _discover(work, inputs, executable, args, cache, queries):
     candidates = []
     for (kind, key), m in models.items():
         chain = (
-            next(r for r in selected if key in r["overlaps"])
+            next(chains[i - 1] for i in ranks if key in chains[i - 1]["overlaps"])
             if kind == "released"
-            else selected[key - 1]
+            else chains[key - 1]
         )
         mid = (
             key
@@ -187,6 +215,7 @@ def _discover(work, inputs, executable, args, cache, queries):
                 strand=chain["strand"],
                 exons=[(f["start"], f["end"]) for f in m["features"]],
                 sequence=sequence,
+                native_fusion=chain["native_fusion"] if kind == "projected" else None,
                 issues=issues,
                 overlapping_transcript=mid,
                 parent_gene=annotations[mid]["attributes"].get("Parent", mid)
@@ -349,6 +378,22 @@ def _case(
         f"{group} / {taxon}: {len(chains)} distinct projected exon chains; "
         f"testing {len(candidates)} projected and annotated models. Replaying the original family."
     )
+    if getattr(args, "one_per_locus", False):
+        ranks = ", ".join(
+            str(c["model"]) for c in candidates if c["kind"] == "projected"
+        )
+        _log(
+            f"{group} / {taxon}: --one-per-locus selected original chain ranks {ranks}."
+        )
+    flagged = [
+        chain
+        for chain in chains
+        if chain["native_fusion"]["status"] == "possible_fusion"
+    ]
+    if flagged:
+        _log(
+            f"{group} / {taxon}: possible native gene fusion in {len(flagged)} projected chains, including {sum(c['selected'] for c in flagged)} selected for replay. Inspect chains.json."
+        )
     settings = root / "profile.json"
     warn = signature.get("shared_core_warning", False)
     control = work / "baseline"
@@ -380,6 +425,7 @@ def _case(
             **common,
             kind=kind,
             model=c["model"],
+            native_fusion=c["native_fusion"]["status"] if c["native_fusion"] else "",
             status="unresolved",
             reason=",".join(c["issues"]),
         )
@@ -467,9 +513,13 @@ def _source_frame(raw, final, pid, sequence):
 
 
 def _run(args):
-    if args.threads < 1 or args.timeout <= 0 or args.max_genomic_candidates < 1:
+    if (
+        args.threads < 1
+        or args.timeout <= 0
+        or args.max_genomic_candidates not in (1, 2)
+    ):
         raise TwigError(
-            "Targeted rescue requires positive threads, timeout and candidate limit"
+            "Targeted rescue requires positive threads and timeout, and a candidate limit of 1 or 2"
         )
     baseline = args.aligned.resolve()
     signature = json.loads((baseline / "run.json").read_text())["signature"]
@@ -505,7 +555,9 @@ def _run(args):
         miniprot=executable,
         miniprot_sha256=digest_file(Path(executable)),
         max_genomic_candidates=args.max_genomic_candidates,
+        one_per_locus=getattr(args, "one_per_locus", False),
         targets=pairs,
+        chain_reports=[],
         status="running",
     )
     _atomic_json(root / "rescue.json", report)
@@ -530,12 +582,30 @@ def _run(args):
                 _log(
                     f"{group} / {taxon}: {result[0]['status']} ({result[0]['reason']})."
                 )
+            chains_file = root / group / taxon / "chains.json"
+            if chains_file.is_file():
+                report["chain_reports"].append(
+                    dict(
+                        family=group,
+                        taxon=taxon,
+                        path=str(chains_file.relative_to(root)),
+                        sha256=digest_file(chains_file),
+                        candidates_sha256=digest_file(
+                            chains_file.with_name("candidates.json")
+                        ),
+                        genome_sha256=prep["samples"][taxon]["genome"]["sha256"],
+                        family_sha256=digest_file(
+                            baseline / "twig-post" / group / "family.json"
+                        ),
+                    )
+                )
             rows.extend(result)
             _write_table(
                 root / "comparison.tsv",
                 rows,
-                "family taxon kind model status reason tips coverage retained codon_columns shared_codons shared_in_source_frame original_copies_lost other_copies_gained protein_id alignment".split(),
+                "family taxon kind model native_fusion status reason tips coverage retained codon_columns shared_codons shared_in_source_frame original_copies_lost other_copies_gained protein_id alignment".split(),
             )
+        report["comparison_sha256"] = digest_file(root / "comparison.tsv")
         report["status"] = "completed"
     except Exception as exc:
         report.update(status="failed", error=str(exc))

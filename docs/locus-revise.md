@@ -1,22 +1,138 @@
-# Bounded locus revision
+# twig locus-revise
 
-`twig locus-revise` makes and tests explicit alternatives to an original CDS
-alignment. It runs the existing `align-pre`, `align-cds`, and `align-post` stages
-in separate worker processes and compares actual participation, trimming,
-frameshift markers, and masking. It never overwrites or promotes a candidate to
-the selected CDS/PEP or alignment release, and never runs OrthoFinder.
+Use `twig locus-revise` when a particular family warrants another look. A close relative might be missing from its gene tree, a transcript might map to a competing locus, or a released coding model might disagree with its genome. For a missing taxon, supply an existing alignment project, the family, and the sample name. Twig finds candidate loci and **runs the family alignments**. You decide which comparisons merit a **separate** [gene-tree fit](tree-infer.md).
 
-This initial version supports nuclear code-1 validation inputs and small local
-revision panels. It is not an automated gene reannotation or pseudogene caller.
+| Input mode | What Twig does |
+|---|---|
+| `-i aligned/` with family–taxon targets | Searches the target genome, replays the baseline for families with hits, and aligns one alternative CDS at a time. Publishes ordinary alignment projects for tree inference. |
+| `--manifest revision.json` | Tests replacements for an exact CDS already present in a frozen family input. Runs the pre-alignment, codon-alignment and post-filtering stages, with verified cache reuse. Writes a revision evidence bundle. |
+| `--reference-baseline aligned/` | Checks previously submitted transcripts against an external genome. Reuses the original alignment and realigns at most one proposed representative or parent change per family. |
+| `--retained-copy-review reference-review/` | Reads saved placements to report retained copies with overlapping reference spans. This is a report-only pass. |
 
-## Command
+## Worked example — the missing lettuce homolog in OG0012322
+
+The original family had 38 submitted sequences. The alignment retained 34, including the sunflower copy, *Helianthus annuus* HanXRQChr16g0501351. Lettuce (*Lactuca sativa*) was on the study roster but had no member assigned to this family. The source OrthoFinder table listed its released protein among the unassigned sequences. No lettuce sequence reached alignment filtering.
+
+**“Baseline plus” specifies the input to a new alignment.** These are independent comparisons. The two lettuce sequences describe competing models of the same physical locus and each enters its own trial.
+
+| Comparison | Input to the aligner | Question |
+|---|---|---|
+| Baseline | The 38 original family CDSs, with their original parent map | Can we reproduce the archived filtered NT and AA alignments under the saved settings? |
+| Baseline plus released CDS | Those same 38, plus the lettuce CDS extracted using the released GFF exon coordinates | How much homologous sequence does the published annotation contribute? |
+| Baseline plus projection | Those same 38, plus a CDS extracted from lettuce genomic bases at exon coordinates proposed by protein-to-genome alignment | Does a different exon or splice model change the supported coding span? |
+
+“Plus” does not freeze the existing alignment columns. Each alternative goes through trimming, isoform selection, alignment and post-filtering with the original settings and taxon-coverage rule. Existing sequences can change alignment or fall out. The output records changes in copy membership.
+
+From the public example project on brain, using its development environment with miniprot on PATH:
 
 ```bash
-twig locus-revise --manifest revision-manifest.json \
-  --macse /path/to/macse --trimal /path/to/trimal \
-  --tool-resource /path/to/macse.jar --tool-resource /path/to/java \
-  --cache-dir PROJECT/cache/locus-revise \
-  -o PROJECT/analyses/locus-revise
+twig locus-revise \
+  -i aligned-profile-05/ \
+  --groups OG0012322 \
+  --rescue-taxa Lactuca_sativa \
+  --threads 4 \
+  --timeout 1800 \
+  --cache-dir targeted-rescue-cache/ \
+  -o revision-lettuce/
+```
+
+The family and taxon are the only biological targets supplied. Twig reads the target genome and optional GFF from the prepared study. It translates the original CDSs of retained family members and uses proteins of at least 30 residues without internal stops as miniprot queries. This lets a genomic hit reveal a missed locus even when the annotated peptide gives a weak match. The mode currently assumes the standard nuclear genetic code. It addresses taxa missing from the submitted family. For a submitted copy that dropped out during alignment, inspect its copy ledger first.
+
+Twig groups identical projected exon chains, ranks them by the number of distinct query taxa supporting them and then by best query coverage, and tests the leading two by default. It also tests annotated transcripts whose coding exons overlap those projections on the same strand. A released-model trial uses the supplied GFF and genome; a reduced pilot CDS FASTA may omit that transcript. Candidates with unsupported annotation conventions or incomplete initial codons remain unresolved. Projection support measures agreement among related sequences. It does not verify that the plant expressed that splice form.
+
+For a batch, replace `--groups` and `--rescue-taxa` with `--targets requests.tsv`, a tab-separated table with `family` and `taxon` columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, `--max-genomic-candidates` accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (`not_assessable`).
+
+### Selecting candidates from different loci
+
+The default tests the highest-ranked exon chains, which can be alternative models of one gene. Add `--one-per-locus` when a missing taxon may have multiple copies. With a two-projection budget, Twig keeps the first chain and selects the highest-ranked chain on a distinct coding footprint. Two chains share a locus if they are on the same contig and strand and overlap at least half the coding bases of the shorter chain. If every hit shares the first locus, Twig tests the second-ranked chain there.
+
+With a one-projection budget the first choice is identical in both modes. The budget applies to projections; overlapping released annotations are still tested separately. Inspect the `selected` field in `chains.json` or the original projected model rank in `comparison.tsv`. This option applies to family–taxon targets missing from the submitted family.
+
+For example, with *Mimulus guttatus* withheld from OG0011037:
+
+```bash
+twig locus-revise \
+  -i held-out-alignment/ \
+  --groups OG0011037 \
+  --rescue-taxa Mimulus_guttatus \
+  --one-per-locus \
+  -o rescue-distinct/
+```
+
+### Does a projection cross native gene boundaries?
+
+Each projected exon chain gets a native fusion check when a GFF is supplied. Twig flags a **possible fusion** when projected exons cover at least 90 coding bases unique to **each** of two or more same-strand native genes. Isoforms of one gene share a parent. Introns and coding bases shared by two genes do not contribute. An unlinked native CDS can prevent a unique assignment. A confirmed coding region split between two annotated gene IDs can trigger the same warning as a fused projection.
+
+Open the baseline alignment and the completed rescue together:
+
+```bash
+twig review \
+  -i aligned-profile-05/ \
+  --rescue targeted-rescue/ \
+  -o review/
+```
+
+Select the family and look under **Targeted rescue projections**. Check which gene IDs contribute coding bases, which splice boundaries would connect them, and how the model ranks. The panel shows the selected projections and any additional flagged ranks. Exon coordinates in the browser are one-based inclusive. In `chains.json` they are zero-based half-open. `comparison.tsv` records the check for each projected trial. **Unassessed** indicates missing overlapping native CDS evidence or an unresolved parent. **No fusion warning** means fewer than two linked gene models met the threshold. Neither outcome establishes that a projection is correct. Use splice evidence or curated copy boundaries when the native annotation may itself be fragmented or fused. The warning preserves the candidate and its replay eligibility.
+
+
+### What the blind run found
+
+Twig rediscovered *Lactuca sativa* Lsat_1_v5_gn_8_121381.1 on linkage group 8 with no lettuce gene ID, coordinates or sunflower query specified. Its search with all 34 retained family proteins reported ten distinct projected exon chains. The two leading chains overlapped the same released transcript. The default limit therefore produced three candidate alignments in addition to the baseline.
+
+| Trial | Retained copies | Alignment length | Shared lettuce codons | Of those, in the submitted frame |
+|---|---:|---:|---:|---:|
+| Original family | 34 | 81 codons | — | — |
+| Released annotation (228 nt) | 35 | 81 codons | 64 | 17 |
+| Projection 1 (237 nt, five query taxa) | 35 | 81 codons | 74 | 74 |
+| Projection 2 (264 nt, four query taxa) | 35 | 81 codons | 79 | 79 |
+
+The [downloadable comparison table](examples/public-200/lettuce-revision.tsv) lists the relative alignment paths and the independent checksum matches. All three trials retained every original tip. The baseline, released model and projection 2 reproduced the NT **and** AA files of the earlier independently staged comparisons byte for byte. The released model preserved all original columns; projection 2 changed five columns among the original tips. Projection 1 is an additional splice hypothesis surfaced by the multi-query search. The numbers support a lettuce homolog, but independent lettuce RNA spanning the disputed junction would be needed to distinguish the expressed models.
+
+The first run on brain took 6 min 3 s with four miniprot threads and a peak of 20.1 GiB, including creation of the lettuce genome index. With the index available, the complete comparison took 2 min 37 s and peaked at 4.4 GiB. These timings apply to this family and genome.
+
+We also withheld all lettuce members from two other families. Every other input CDS and parent assignment was retained, and both masked baselines passed the original coverage rule. In OG0013600, Twig recovered the known chromosome 4 CDS exactly. In OG0011900, it recovered the known chromosome 2 CDS exactly and found the second known locus on chromosome 9. The chromosome 9 hit ranked 11th among 23 exon chains, so it did not enter the two default projection trials. Thus all three known loci had genomic hits and two of the three were realigned. In a multicopy family, inspect the competing loci in `chains.json` before interpreting a missing copy as a loss. [Held-out results](examples/public-200/lettuce-holdouts.tsv)
+
+Selected log lines from the warm run:
+
+```text
+[locus-revise] OG0012322 / Lactuca_sativa: searching the target genome with 34 retained family proteins.
+[locus-revise] OG0012322 / Lactuca_sativa: 10 distinct projected exon chains; testing 3 projected and annotated models. Replaying the original family.
+[locus-revise] OG0012322 / Lactuca_sativa: released trial retained 35 copies, 64 shared candidate codons; coverage eligible.
+```
+
+### Read the results and choose the next step
+
+Open `comparison.tsv` at the output root. Each row identifies the model, whether the candidate survived filtering, the number of shared codons and the alignment project for that comparison. A shared codon has three callable sense bases in the candidate and a callable sense codon in at least two other taxa at the same column. `shared_in_source_frame` counts the subset aligned in the candidate's submitted reading frame when an exact coordinate trace is available. `unassessed` means the trace could not be established. Check `coverage` before submitting a tree.
+
+Under each family/taxon directory, `queries.fa` and `hits.gff` record which proteins hit the target and where. `chains.json` lists the distinct exon chains, query support and overlapping annotations when hits were found. `candidates.json` preserves both the genomic coordinates (zero-based, half-open) and extracted sequence of the trial models. A search with no reported hit leaves absence unresolved.
+
+For an eligible candidate, pass the **alignment directory from its row** to tree inference. For example, to fit the tree for the first released annotation trial:
+
+```bash
+twig tree-infer \
+  -i revision-lettuce/OG0012322/Lactuca_sativa/released-01/aligned/ \
+  --iqtree ./iqtree3_intel \
+  --threads 1 \
+  -o revision-lettuce/tree-released/
+```
+
+This separate command reproduced the earlier 35-tip released-model tree byte for byte. Sunflower and lettuce were sisters with 95.8% SH-aLRT and 99% ultrafast bootstrap support. The baseline tree paired sunflower with *Cornus florida* at 0% and 11%, respectively.
+
+Use the same tree settings for the baseline and each projection that you want to compare, with separate output directories. The baseline alignment project ends in `baseline/`; projected alignment projects end in `projected-01/aligned/`, etc. A successful alignment or a strongly supported sister group establishes neither the true splice junction nor suitability for a codon-selection test. Record those decisions separately.
+
+## Revising a copy already in the family
+
+In OG0010156, nine annotated models from a 15-sequence panel were submitted as manifest cases. All nine original controls survived filtering, and the validation evidence proposed zero alternative extractions. Eight cases reused the first alignment from cache. The *Mimulus guttatus* model MgNONTOL.O0080.1.p contributed 315 callable bases across the 513 final NT columns, compared with 510 for GWHPBHPV004306 (*Orobanche cumana*). A retained tip can still contribute much less information than its neighbors.
+
+```bash
+twig locus-revise \
+  --manifest revision-manifest.json \
+  --macse /path/to/macse \
+  --trimal /path/to/trimal \
+  --tool-resource /path/to/macse.jar \
+  --tool-resource /path/to/java \
+  --cache-dir project/cache/locus-revise/ \
+  -o project/analyses/locus-revise/
 ```
 
 The original model establishes a reference using the filtering defaults.
@@ -153,8 +269,14 @@ twig prepare \
   --external-reference reference.tsv \
   --min-taxa 6 \
   -o prepared/
-twig align --prepared prepared --groups OG0000012 OG0000134 -o baseline
-twig locus-revise --reference-baseline baseline --threads 4 -o reference-review
+twig align \
+  -i prepared/ \
+  --groups OG0000012 OG0000134 \
+  -o baseline/
+twig locus-revise \
+  --reference-baseline baseline/ \
+  --threads 4 \
+  -o reference-review/
 ```
 
 Occupancy and family membership come from the vouchers. The external reference
@@ -188,8 +310,13 @@ output tables for later inspection.
 
 ### Review pairs that survived alignment
 
-`twig locus-revise --retained-copy-review reference-review -o retained-copies`
-uses the saved placements and checks the original family alignments. In each
+```bash
+twig locus-revise \
+  --retained-copy-review reference-review/ \
+  -o retained-copies/
+```
+
+This report uses the saved placements and checks the original family alignments. In each
 voucher and family it compares retained transcripts with distinct assembler
 parents and source transcripts. A pair is reported when both have a concordant
 unique assignment to the same reference protein and gene, and at least 90% of
@@ -199,9 +326,17 @@ Several pairs can involve the same transcript. An overlap can reflect a shared
 exon, an unrepresented paralog, or redundant assembly. Partial overlaps and
 competing placements can still merit individual review.
 
-Pass `retained-copies/copy-evidence.tsv`, or a reviewed copy, to
-`twig review apply --align baseline --reviews family-decisions.tsv --copy-evidence
-copy-evidence.tsv -o reviewed`. For each assessed protein, retain the baseline
+Use the retained-copy evidence with a batch review:
+
+```bash
+twig review apply \
+  --align baseline/ \
+  --reviews family-decisions.tsv \
+  --copy-evidence retained-copies/copy-evidence.tsv \
+  -o reviewed/
+```
+
+For each assessed protein, retain the baseline
 alignment SHA-256, cite the evidence, record the reason and set
 `retained_copy_decision` to `unresolved`, `keep`, or `sensitivity_only`. The last
 label records testing that tip in a sensitivity comparison. Actual tree
@@ -212,7 +347,9 @@ membership comes from the selected alignment and appears in `tree_included`.
 Run the optional check on a completed alternative `twig tree-infer` fit.
 
 ```bash
-twig review screen --inferred trees/rescue -o review/rescue-warnings.tsv
+twig review screen \
+  --inferred trees/rescue/ \
+  -o review/rescue-warnings.tsv
 ```
 
 The check writes one row per newly included copy. It compares that copy with baseline-retained copies from other taxa in the same tree. Other rescued copies cannot serve as references. Comparisons need at least 30 shared callable codons, three comparator taxa, and three cross-taxon reference pairs. Both identity and third-position GC use matched sites. Multiple copies from a single taxon are summarized by their median before combining taxa. The identity ratio compares the rescue to the typical cross-taxon reference pair. The branch ratio compares its terminal length to the median reference terminal length.

@@ -5,6 +5,7 @@ import csv
 import pytest
 
 from twig.review.live import _LiveReview
+from twig.review.packet import _cases
 from twig.review.rescue_placement import _ConservedIntervals
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -109,7 +110,7 @@ def _seal(trace):
     )
 
 
-def test_models_in_live_review(evidence):
+def test_models_in_live_review_and_packet(evidence):
     args, trace = evidence
 
     def inspect():
@@ -137,6 +138,8 @@ def test_models_in_live_review(evidence):
     assert released["genomic_placement"]["status"] == "supported"
     assert released["genomic_placement"]["tested"] == 1
     assert released["genomic_placement"]["matching_brackets"] == ["source"]
+    packet = next(_cases(G1, item, {}, "receipt", updated))
+    assert packet["evidence"]["rescue_models"] == item["rescue_models"]
     args.conserved_neighborhoods = None
     assert inspect()[1] == updated
     with (trace / "intervals.tsv").open("a") as f:
@@ -165,6 +168,10 @@ def test_missing_flank_preserves_homology_candidates(evidence):
     )
     assert [m["family_homology"]["shared_codons"] for m in models] == [187, 184]
     assert family["family"]["decision"] == "baseline"
+    assert (
+        next(_cases(G1, family, {}, "receipt", version))["evidence"]["rescue_models"]
+        == models
+    )
 
 
 def test_competitors_strand_bounds_and_assembly(evidence):

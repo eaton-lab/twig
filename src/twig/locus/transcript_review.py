@@ -41,8 +41,9 @@ def _checked_baseline(baseline, panel):
     rows = {}
     for group, (cds, parents) in panel.items():
         rec = json.loads((baseline / "twig-post" / group / "family.json").read_text())
-        if rec["inputs"] != dict(
-            cds_sha256=_sha256(cds), parent_sha256=_sha256(parents) if parents else None
+        inputs = rec["inputs"]
+        if inputs["cds_sha256"] != _sha256(cds) or inputs["parent_sha256"] != (
+            _sha256(parents) if parents else None
         ):
             raise TwigError(f"{group}: baseline and prepared inputs disagree")
         for name, digest in rec["files"].items():
@@ -445,19 +446,25 @@ def _review(args):
     signature = json.loads((baseline / "run.json").read_text())["signature"]
     prepared = Path(signature["prepared"])
     prep = json.loads((prepared / "prepare.json").read_text())
-    ref = prep.get("external_reference")
+    placement_only = getattr(args, "placements_only", False)
+    reference_prep = getattr(args, "reference_prepared", None)
+    ref = (
+        json.loads((reference_prep / "prepare.json").read_text())
+        if reference_prep
+        else prep
+    ).get("external_reference")
     if not ref:
         raise TwigError("Prepare with --external-reference before running the baseline")
-    files = {
-        k: _locked_path(Path(pin["path"]), pin["sha256"])
-        for k, pin in ref["files"].items()
-    }
+    selected = getattr(args, "groups", None) or signature["groups"]
+    if set(selected) - set(signature["groups"]):
+        raise TwigError("Requested family is outside the alignment run")
     panel, policy, post_options, pin = _load_panel(
-        Namespace(prepared=prepared, groups=signature["groups"]), all_eligible=True
+        Namespace(prepared=prepared, groups=selected), all_eligible=True
     )
     if pin != signature["selection_sha256"] or policy != signature["coverage"]:
         raise TwigError("Baseline family selection or coverage rule differs")
-    for name, digest in signature["code_and_tools"].items():
+    # Placement-only uses checked baseline products without replaying its backends.
+    for name, digest in () if placement_only else signature["code_and_tools"].items():
         path = (
             Path(sys.prefix) / "bin" / name.removeprefix("binary:")
             if name.startswith("binary:")
@@ -465,6 +472,10 @@ def _review(args):
         )
         _locked_path(path, digest)
     recs = _checked_baseline(baseline, panel)
+    files = {
+        k: _locked_path(Path(pin["path"]), pin["sha256"])
+        for k, pin in ref["files"].items()
+    }
     root.mkdir(parents=True)
     # Keep failed or interrupted trials and their tool logs inspectable. Only a
     # completed receipt identifies a review whose family decisions are final.
@@ -477,6 +488,10 @@ def _review(args):
         baseline=str(baseline),
         baseline_sha256=_sha256(baseline / "run.json"),
         automatic_promotion=False,
+        placements_only=placement_only,
+        family_receipts={
+            g: _sha256(baseline / "twig-post" / g / "family.json") for g in recs
+        },
     )
     _atomic_json(root / "review.json", receipt)
     try:
@@ -534,7 +549,7 @@ def _review(args):
                         comparison_peer=peer,
                         source_winner=orig,
                         hypothesis=kind,
-                        attempted=i == 0 and b[1] == "completed",
+                        attempted=not placement_only and i == 0 and b[1] == "completed",
                     )
                 )
             before = {r["pid"] for r in members if r["post"] == "retained"}
@@ -555,7 +570,9 @@ def _review(args):
                 lost="",
             )
             alternative_states = {}
-            if options and b[1] == "completed":
+            if placement_only:
+                record["trial_status"] = "placements_only"
+            elif options and b[1] == "completed":
                 print(
                     f"[locus-revise] {group}: realigning to test {options[0][4]} "
                     f"for {options[0][1]}.",

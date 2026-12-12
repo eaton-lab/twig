@@ -115,7 +115,9 @@ def _slurm_options(tokens, command, batches, cpus):
     return options
 
 
-def _initialize(root, command, batches, options, configuration, runtime, *, unit="loci"):
+def _initialize(
+    root, command, batches, options, configuration, runtime, *, unit="loci"
+):
     """Publish the plan and validate the exact template without queuing work."""
     if any(c in str(root) for c in '\r\n"\\%'):
         raise TwigError(f"Unsupported character in Slurm output directory: {root}")
@@ -206,7 +208,7 @@ def _lock(path, *, blocking=True):
         yield stream.fileno()
 
 
-def _finalize(root, plan, pin, publish, *, required=False):
+def _finalize(root, plan, pin, publish, *, required=False, product=None):
     """Publish under a short lock once every batch has recorded success."""
     with _lock(root / ".slurm-finalize.lock"):
         missing = []
@@ -222,12 +224,13 @@ def _finalize(root, plan, pin, publish, *, required=False):
                 raise TwigError(f"Unfinished Slurm batches: {_array(missing)}")
             return False
         marker = root / ".slurm-finalized.json"
-        if not marker.is_file():
+        sealed = marker.is_file()
+        if sealed and json.loads(marker.read_bytes())["plan_sha256"] != pin:
+            raise TwigError(f"Slurm plan changed after finalization: {root}")
+        if not sealed or (product is not None and not product.is_file()):
             publish()
             _atomic_json(marker, dict(plan_sha256=pin, finished_at=_now()))
             logger.info("Finalized {}", root)
-        elif json.loads(marker.read_bytes())["plan_sha256"] != pin:
-            raise TwigError(f"Slurm plan changed after finalization: {root}")
         return True
 
 

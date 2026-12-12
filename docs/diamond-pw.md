@@ -207,3 +207,21 @@ for `twig families`. Retry a batch with
 `twig diamond-pw -o search/ --batch ID`. Run
 `twig diamond-pw -o search/ --finalize` to recover a publication interrupted
 after the last batch finished.
+
+
+### Check array progress
+
+```bash
+twig diamond-pw \
+  -o search/ \
+  --status
+```
+
+Status uses batch receipts for completed batches and pair receipts and hit
+file presence for unfinished batches. It reports the number of recorded and
+remaining directed pairs and whether `search.json` has been published.
+
+Manual finalization reports progress from all pair receipts and lists any
+batches with missing results. Twig requires a success receipt for every
+batch and verifies hit checksums before publishing. If `search.json` is
+missing after finalization, rerun `--finalize` to verify and restore it.

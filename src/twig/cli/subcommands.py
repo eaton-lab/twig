@@ -472,7 +472,7 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         parser,
         "diamond-pw",
         "Validate protein IDs and run all-pairs DIAMOND BLASTP.",
-        usage="twig diamond-pw -i TSV [-o DIR] [options]",
+        usage="twig diamond-pw -i TSV [-o DIR] [options] | twig diamond-pw -o DIR --status",
         epilog=dedent(r"""
             Examples
             --------
@@ -491,6 +491,10 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
                 --extend-from search/ \
                 -o search-v2/ \
                 --plan
+
+              twig diamond-pw \
+                -o search/ \
+                --status
 
             Workflow and output files
               https://eaton-lab.org/twig/diamond-pw/
@@ -543,19 +547,31 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Validate sample and protein IDs. Print protein counts and SHA-256 digests. No DIAMOND executable or search directory needed.",
     )
     mode.add_argument(
-        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        "--slurm-init",
+        nargs="*",
+        metavar="KEY=VALUE",
         help="Freeze the inventory and pair batches, then write and validate a Slurm template.",
     )
     mode.add_argument(
-        "--batch", type=int, metavar="ID",
+        "--batch",
+        type=int,
+        metavar="ID",
         help="Run or resume one batch of an initialized Slurm search.",
     )
     mode.add_argument(
-        "--finalize", action="store_true",
-        help="Publish search.json once every Slurm batch succeeds.",
+        "--finalize",
+        action="store_true",
+        help="Report pair progress and publish search.json once every Slurm batch succeeds.",
+    )
+    mode.add_argument(
+        "--status",
+        action="store_true",
+        help="Read Slurm search progress without publishing results.",
     )
     runtime.add_argument(
-        "--batches", type=int, metavar="N",
+        "--batches",
+        type=int,
+        metavar="N",
         help="Maximum number of target batches for --slurm-init (default: 64).",
     )
     search.add_argument(
@@ -1530,7 +1546,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         parser,
         "align",
         "Align coding sequences by family and record which copies pass filtering.",
-        usage="twig align -i DIR -o DIR [options]",
+        usage="twig align -i DIR -o DIR [options] | twig align -o DIR --status",
         epilog=dedent(r"""
             Examples
             --------
@@ -1552,6 +1568,10 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
                 -i prepared/ \
                 -o specific-profile/ \
                 --settings calibration/settings/profile-02.json
+
+              twig align \
+                -o aligned/ \
+                --status
 
             Workflow and profile settings
               https://eaton-lab.org/twig/align/
@@ -1582,7 +1602,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--output",
         type=Path,
         required=True,
-        help="New directory for alignments and per-copy decisions.",
+        help="Alignment project directory. Choose a new directory to start a run.",
         metavar="DIR",
     )
     selection = io.add_mutually_exclusive_group()
@@ -1645,12 +1665,20 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     )
     distributed = runtime.add_mutually_exclusive_group()
     distributed.add_argument(
-        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        "--slurm-init",
+        nargs="*",
+        metavar="KEY=VALUE",
         help="Write a Slurm batch plan and template. Validate with sbatch --test-only when available.",
     )
     distributed.add_argument(
-        "--finalize", action="store_true",
+        "--finalize",
+        action="store_true",
         help="Publish tables for an initialized Slurm project after all batches finish.",
+    )
+    distributed.add_argument(
+        "--status",
+        action="store_true",
+        help="Read Slurm batch progress from an initialized alignment project.",
     )
     return parser
 
@@ -2611,15 +2639,20 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
     )
     distributed = result.add_argument_group("Slurm").add_mutually_exclusive_group()
     distributed.add_argument(
-        "--slurm-init", nargs="*", metavar="KEY=VALUE",
+        "--slurm-init",
+        nargs="*",
+        metavar="KEY=VALUE",
         help="Freeze the tree inputs and write a Slurm batch plan and template.",
     )
     distributed.add_argument(
-        "--batch", type=int, metavar="ID",
+        "--batch",
+        type=int,
+        metavar="ID",
         help="Run or resume a batch of an initialized Slurm project.",
     )
     distributed.add_argument(
-        "--finalize", action="store_true",
+        "--finalize",
+        action="store_true",
         help="Publish tables for an initialized Slurm project after all batches finish.",
     )
     return result

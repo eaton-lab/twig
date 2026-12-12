@@ -24,6 +24,9 @@ def _locked_path(path, expected):
     return path
 
 
+_PROJECT_HIT_CACHE = object()
+
+
 def _load_panel(args, *, all_eligible=False):
     """Select eligible groups only and use the source checksums from prepare."""
     root = args.prepared.resolve()
@@ -113,6 +116,7 @@ def _align_steps(
     cache=None,
     core_policy=None,
     checkpoints=None,
+    hit_cache=_PROJECT_HIT_CACHE,
 ):
     """Execute the alignment stages for production, calibration, or locus revision."""
     settings = settings or {}
@@ -132,7 +136,10 @@ def _align_steps(
                 ]
             )
         if settings["align-pre"].get("fragment-policy") == "reviewed":
-            pre_options.extend(["--hit-cache", pre.parents[2] / ".twig-hit-cache"])
+            if hit_cache is _PROJECT_HIT_CACHE:
+                hit_cache = pre.parents[2] / ".twig-hit-cache"
+            if hit_cache is not None:
+                pre_options.extend(["--hit-cache", hit_cache])
     if revision and "trim-method" not in settings.get("align-pre", {}):
         pre_options.extend(["--trim-method", "macse"])
     if revision:

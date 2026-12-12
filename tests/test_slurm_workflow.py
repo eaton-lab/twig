@@ -193,6 +193,12 @@ else:
     # Align may finish or change later. This run reads its initialization snapshot.
     _ready(source, groups[1])
     (source / "twig-post" / groups[0] / "filtered.nt.fa").unlink()
+    shard = out / ".slurm-inputs/task-0.json"
+    original = shard.read_bytes()
+    assert set(json.loads(original)["tips"]) == {groups[0]}
+    shard.write_bytes(b"{}")
+    assert main(f"tree-infer -o {out} --batch 0") == 1
+    shard.write_bytes(original)
 
     def execute(batch):
         return subprocess.run(
@@ -219,6 +225,10 @@ else:
     assert json.loads((more / "slurm-plan.json").read_text())["batches"] == {
         "0": [groups[1]]
     }
+    # Legacy array plans only had the full work list, without worker files.
+    legacy = json.loads((more / "slurm-plan.json").read_text())
+    del legacy["configuration"]["task_sha256"]
+    _atomic_json(more / "slurm-plan.json", legacy)
     assert main(f"tree-infer -o {more} --batch 0") == 0
     with (more / "trees.tsv").open() as f:
         assert {

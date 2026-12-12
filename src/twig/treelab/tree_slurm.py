@@ -1,6 +1,7 @@
 """Freeze tree inputs and infer independent batches in one project."""
 
 import csv
+import hashlib
 import json
 import os
 import shutil
@@ -156,6 +157,26 @@ def _initialize_trees(
             raise TwigError("Reviewed source tables changed during initialization")
         worklist = frozen / "families.json"
         _atomic_json(worklist, dict(families=families, copies=copies, header=header))
+        # Each worker needs only its own alignments and selected IDs. Reading
+        # the multi-gigabyte copy ledger once per task overwhelms shared storage.
+        shards = {}
+        for batch, groups in batches.items():
+            path = frozen / f"task-{batch}.json"
+            _atomic_json(
+                path,
+                dict(
+                    families={g: families[g] for g in groups},
+                    tips={
+                        g: [
+                            pid
+                            for pid, row in copies[g].items()
+                            if row["tree_included"] == "True"
+                        ]
+                        for g in groups
+                    },
+                ),
+            )
+            shards[batch] = digest_file(path)
         run = out / "run.json"
         _atomic_json(
             run, dict(**meta, **invocation.fields(finished=False), status="running")
@@ -165,7 +186,11 @@ def _initialize_trees(
             "tree-infer",
             batches,
             options,
-            {"worklist_sha256": digest_file(worklist), "run": meta},
+            {
+                "worklist_sha256": digest_file(worklist),
+                "task_sha256": shards,
+                "run": meta,
+            },
             "",
         )
     return out
@@ -257,20 +282,43 @@ def _tree_batch(args):
 
     root = args.output.resolve()
     plan, pin = _load_slurm(root, "tree-infer")
-    path = root / ".slurm-inputs" / "families.json"
-    if digest_file(path) != plan["configuration"]["worklist_sha256"]:
-        raise TwigError("Frozen tree work list changed after Slurm initialization")
-    work = json.loads(path.read_bytes())
-    families, copies, header = (work[k] for k in ("families", "copies", "header"))
-    cfg = plan["configuration"]["run"]
+    config = plan["configuration"]
+    cfg = config["run"]
+
+    def load(path, expected):
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise TwigError("Frozen tree work list changed after Slurm initialization")
+        return json.loads(raw)
+
+    def full():
+        return load(root / ".slurm-inputs" / "families.json", config["worklist_sha256"])
+
+    ledger_cache = None
 
     def publish():
-        _publish_trees(root, families, copies, header)
+        ledger = ledger_cache if ledger_cache is not None else full()
+        _publish_trees(root, ledger["families"], ledger["copies"], ledger["header"])
 
     if args.finalize:
         _finalize(root, plan, pin, publish, required=True)
         return root
     batch = str(args.batch)
+    if batch not in plan["batches"]:
+        raise TwigError(f"Batch {batch} is absent from the tree plan")
+    if "task_sha256" in config:
+        work = load(
+            root / ".slurm-inputs" / f"task-{batch}.json", config["task_sha256"][batch]
+        )
+        families = work["families"]
+        copies = {
+            g: {p: {"tree_included": "True"} for p in tips}
+            for g, tips in work["tips"].items()
+        }
+    else:
+        # Plans initialized before task shards still pin the complete ledger.
+        work = ledger_cache = full()
+        families, copies = work["families"], work["copies"]
     invocation = _Invocation(args)
     with _run_batch(root, plan, pin, args.batch) as lock_fd:
         if lock_fd is not None:

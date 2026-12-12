@@ -1,0 +1,1770 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/align-review/">
+      
+      
+        <link rel="prev" href="../align/">
+      
+      
+        <link rel="next" href="../tree-infer/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Choose reviewed alignments for gene trees - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#choose-reviewed-alignments-for-gene-trees" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Choose reviewed alignments for gene trees
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome to twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig for development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Twig on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthofamily inference and analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-calibrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-profile-05-alignments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 profile-05 alignments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reviewing-a-running-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing a running project
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-review-with-an-editable-worksheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch review with an editable worksheet
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch review with an editable worksheet">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#default-alignment-only-screen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default alignment-only screen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-retained-trinity-isoforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review retained Trinity isoforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supply-family-decisions-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supply family decisions directly
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-copies-over-ssh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review copies over SSH
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Review copies over SSH">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-puts-a-copy-into-the-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What puts a copy into the queue?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-newly-rescued-copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review newly rescued copies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#export-or-replay-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Export or replay decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-for-a-shared-region-before-codon-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check for a shared region before codon alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resume-an-interrupted-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resume an interrupted family
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-disputed-coding-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect disputed coding ends
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reviewing-rescue-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing rescue models
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-revise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bounded locus revision
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-prep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macse-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-profile-05-alignments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 profile-05 alignments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reviewing-a-running-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing a running project
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-review-with-an-editable-worksheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batch review with an editable worksheet
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch review with an editable worksheet">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#default-alignment-only-screen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default alignment-only screen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-retained-trinity-isoforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review retained Trinity isoforms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supply-family-decisions-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supply family decisions directly
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-copies-over-ssh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review copies over SSH
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Review copies over SSH">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-puts-a-copy-into-the-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What puts a copy into the queue?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-newly-rescued-copies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review newly rescued copies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#export-or-replay-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Export or replay decisions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-for-a-shared-region-before-codon-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check for a shared region before codon alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resume-an-interrupted-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resume an interrupted family
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-disputed-coding-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect disputed coding ends
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reviewing-rescue-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing rescue models
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="choose-reviewed-alignments-for-gene-trees">Choose reviewed alignments for gene trees</h1>
+<h2 id="worked-example-200-profile-05-alignments">Worked example — 200 profile-05 alignments</h2>
+<p>Start in the same project directory as the <a href="../align/">standalone alignment run</a>. Supply the alignment project root, which contains the family and copy receipts as well as the FASTAs. Run on brain:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--align<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>-o<span class="w"> </span>review-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--ssh-host<span class="w"> </span>brain<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>--port<span class="w"> </span><span class="m">8896</span>
+</code></pre></div>
+<p>The server prints <code>ssh -N -L 8896:127.0.0.1:8896 brain</code> and a private browser URL. Run the SSH command on your workstation and open that URL. Once all family receipts were indexed, the browser reported:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>200 ready for inference · 0 held · 0 awaiting alignment · 0 aligning · 0 with trees
+</code></pre></div>
+<p><strong>No family required a decision before inference.</strong> All 200 met the project's taxon-coverage rule and had at least four retained tips. Of 7,842 retained sequences, 1,688 had advisory flags. Disputed coding ends appeared in 195 families. Of these, 51 also contained a copy nominated by the alignment screen. The five families with no flags were OG0011266, OG0011659, OG0011849, OG0012099 and OG0012397. <a href="../examples/public-200/profile-05-review.tsv">Initial decisions and reasons for every family</a></p>
+<table>
+<thead>
+<tr>
+<th>Find family</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OG0011855</td>
+<td>Joint MACSE fallback recovered coverage. Twenty of its 43 retained copies have flags. Inspect the nominated copies and disputed ends before considering a membership change.</td>
+</tr>
+<tr>
+<td>OG0011511</td>
+<td>Disputed coding ends affect 37 of 45 retained copies. Inspect the terminal intervals against the shared coding region before interpreting those ends.</td>
+</tr>
+<tr>
+<td>OG0011266</td>
+<td>All 48 sequences passed without an advisory flag. The baseline can go directly into the tree handoff.</td>
+</tr>
+</tbody>
+</table>
+<p>Select a family row to see its evidence. Keep the baseline to carry its reviewed alignment forward, or record a hold and reason when the evidence warrants it. <strong>Publish tree inputs</strong> freezes the current decisions and shows the command for inference. <strong>Awaiting</strong> in the gene-tree column means a matching tree has yet to be attached.</p>
+<h2 id="reviewing-a-running-project">Reviewing a running project</h2>
+<p>The session directory stores command and timing details in <code>review.json</code> and keeps individual session invocations in <code>invocations/</code>. Worksheet, apply, and export runs write <code>invocation.json</code> in their output directories.</p>
+<p>Open a review as soon as <code>twig align</code> has created its run directory on the server.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>review<span class="w"> </span>--align<span class="w"> </span>project/alignments<span class="w"> </span>-o<span class="w"> </span>project/review<span class="w"> </span>--ssh-host<span class="w"> </span>brain
+</code></pre></div>
+<p>Forward the port with the SSH command printed in the terminal, then open the private URL. Run the same review command to resume. The browser refreshes every ten seconds. Each family becomes reviewable when its alignment writer publishes the final checksum receipt. Partially written sequence files never enter the queue. Indexing a large completed backlog can take several refreshes.</p>
+<ol>
+<li><strong>Review alignments.</strong> The table shows coverage, copy counts, alignment length, informative sites and flagged copies. Families passing the original taxon rule with at least four retained tips can go straight to inference. Click a family to inspect a flag or record a reason to hold it. Restore the baseline decision to withdraw a manual hold. Flags remain advisory.</li>
+<li><strong>Save exclusions.</strong> Hold a locus or exclude a transcript, all copies from a sample in that locus, or a range of codons. Codon ranges are one-based and inclusive. Twig binds them to the reviewed alignment checksum. Saving applies the decision to <code>exclusions.tsv</code> in the alignment directory. Run <code>twig tree-infer</code> directly on that directory to use the exclusions and all completed, eligible loci. Twig rechecks coverage and the four-tip minimum after exclusions.</li>
+<li><strong>Inspect trees in this session.</strong> Choose <strong>Attach an existing tree-infer run</strong> and enter its directory on the server. Twig associates finished trees with their loci and the exact alignment checksum. <strong>Publish tree inputs</strong> remains available to freeze an explicit handoff and watch its tree output.</li>
+<li><strong>Resume.</strong> Restart with <code>twig review -o project/review</code> and set <code>--reviewer NAME</code> when handing the session to another analyst. The session retains family holds, copy decisions, watched directories and publications.</li>
+</ol>
+<p>Use <code>--groups OG0016322 OG0000016</code> to limit the live queue. One or more <code>--align</code> paths can share a session when their selected families are disjoint and their coverage rules agree. Optional <code>--species-tree</code>, <code>--outgroup</code> and <code>--placements</code> attach available biological evidence at creation. The full-family tree publication and a copy's codon-selection eligibility are independent decisions.</p>
+<h2 id="batch-review-with-an-editable-worksheet">Batch review with an editable worksheet</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>twig<span class="w"> </span>review<span class="w"> </span>worksheet<span class="w"> </span>--align<span class="w"> </span>project/alignments<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>--retained-copy-review<span class="w"> </span>project/retained-copies<span class="w"> </span>-o<span class="w"> </span>project/worksheet
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Edit the decision and reason cells in worksheet/exceptions.tsv, then apply.</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>twig<span class="w"> </span>review<span class="w"> </span>apply<span class="w"> </span>--align<span class="w"> </span>project/alignments<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--worksheet<span class="w"> </span>project/worksheet/exceptions.tsv<span class="w"> </span>-o<span class="w"> </span>project/reviewed
+</code></pre></div>
+<p>Open <code>family-status.tsv</code> to see how every family was routed. Open <code>exceptions.tsv</code> to see the actual decisions requested. An eligible family with no supplied flag proceeds with its baseline. A family with a coverage exception, nominated trial or copy, or manual nomination gets a family row. Each flagged retained copy gets its own row. Families flagged for inspection still follow the existing coverage policy when you leave the sheet blank.</p>
+<table>
+<thead>
+<tr>
+<th>Row</th>
+<th>What to edit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Family (empty <code>protein_id</code>)</td>
+<td>Enter <code>baseline</code>, <code>alternative</code> or <code>hold</code> and the reason. An alternative requires a verified candidate alignment. Holding the family excludes its alignment from this tree handoff.</td>
+</tr>
+<tr>
+<td>Retained copy</td>
+<td>Enter <code>keep</code>, <code>unresolved</code> or <code>sensitivity_only</code> and the reason. These record what is known about the copy. The selected FASTA determines whether it occurs in the primary tree.</td>
+</tr>
+</tbody>
+</table>
+<p>Leave both editable cells empty to use the proposed action. You may reorder rows. Keep all rows, the issued evidence cells and the companion <code>issued.json</code>. Twig checks the family and copy ledgers, source receipts, and reviewed alignment checksums before publishing. The output preserves the submitted worksheet, the issued evidence, and the normalized family and copy decisions.</p>
+<h3 id="default-alignment-only-screen">Default alignment-only screen</h3>
+<p><code>twig review worksheet --align project/alignments -o project/worksheet</code> screens the retained CDS rows in each available baseline alignment. It records the number screened in <code>family-status.tsv</code>. A flagged transcript appears in <code>exceptions.tsv</code> with its evidence, the baseline FASTA and its checksum. Open the worksheet in <code>twig review serve</code> to inspect the transcript under <strong>Flagged copies</strong>. An untouched alignment-only nomination keeps the copy. If a copy already has a supplied assessment, the worksheet retains that assessment's proposed action alongside the new evidence.</p>
+<p>The screen uses the standard nuclear genetic code and one-based alignment codon positions. Only unambiguous A/C/G/T triplets count as callable. It flags:</p>
+<ul>
+<li>A stop followed by another callable codon.</li>
+<li>Coverage of fewer than half of at least 50 peer-covered codons. A site needs an amino acid in at least half the other represented taxa, with a minimum of four taxa.</li>
+<li>A 20-codon window with at least 16 conserved, callable positions and at least six positions where no other taxon has the focal amino acid. At a conserved position, at least 80% of the callable peer taxa agree unanimously within each taxon. All copies of the focal taxon are left out of the comparison. The worksheet reports the window with the most such differences, breaking ties by comparable sites and then earliest position.</li>
+</ul>
+<p>These thresholds identify alignments worth looking at, including partial transcripts and divergent homologs. Review decisions about copy membership, disruption, and codon-model eligibility remain separate. No reference genome or tree is needed.</p>
+<h3 id="review-retained-trinity-isoforms">Review retained Trinity isoforms</h3>
+<p>When the alignment used a Corset parent map, the worksheet also checks the transcripts that survived post-alignment filtering. The <code>trinity_corset_disagreement</code> flag means that two different isoforms of the same Trinity gene in the same sample survived under different Corset clusters. Open <strong>Flagged copies</strong> to see each isoform and its cluster. The evidence links to the exact parent table used by <code>align-pre</code>. Different predicted ORFs of a single transcript alone do not trigger the flag.</p>
+<p>Compare those tips in the final codon alignment. Synonymous differences can be informative even when the peptides are identical. Both assembly methods can group or split closely related copies, so the default keeps both tips for the full family tree. If available, reference placements and the inferred tree can help distinguish alternatives from paralogs. Record any representative choice for a named lineage separately from the full-family decision.</p>
+<p>During worksheet creation you can also supply any of the following.</p>
+<ul>
+<li><code>--retained-copy-review DIR</code> reads a completed retained-copy screen from <code>locus-revise</code>. For each flagged copy, the worksheet shows the peer with the largest overlapping reference span and links to the full pair table. <code>overlap_aa</code> and <code>shorter_span_aa</code> are measured on the homologous protein. <code>shared_callable</code>, <code>differing_bases</code> and <code>copy_only_callable</code> count A/C/G/T in the filtered nucleotide alignment.</li>
+<li><code>--copy-evidence TSV</code> adds a checksum-bound retained-copy assessment, including a copy nominated after inspecting a tree. Use <code>orthogroup</code>, <code>protein_id</code>, <code>retained_copy_status</code>, <code>retained_copy_decision</code>, <code>retained_copy_reason</code>, <code>baseline_alignment_sha256</code> and <code>evidence_reference</code>. Separate disruption and selection assessments use the existing <code>--reviews</code> workflow below.</li>
+<li><code>--candidates TSV</code> nominates one trial per family using <code>orthogroup</code>, <code>evidence</code> and optional <code>trial_id</code>, as described below. The verified candidate checksum appears beside the baseline checksum.</li>
+<li><code>--flag-family OG1 OG2</code> adds families you want to inspect even when the other evidence supplies no flag. Species-tree discordance can motivate a nomination. The worksheet does not calculate a gene-tree discordance statistic.</li>
+</ul>
+<h2 id="supply-family-decisions-directly">Supply family decisions directly</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>twig<span class="w"> </span>review<span class="w"> </span>apply<span class="w"> </span>--align<span class="w"> </span>project/alignments<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>--reviews<span class="w"> </span>project/reviews.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>-o<span class="w"> </span>project/reviewed
+</code></pre></div>
+<p>Use a tab-separated review file with the following columns. With <code>--align</code>, include only families that need an explicit decision. A header-only review file carries forward the existing coverage decisions for every family.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>orthogroup</code></td>
+<td>Family ID from the alignment project</td>
+</tr>
+<tr>
+<td><code>decision</code></td>
+<td><code>baseline</code>, <code>alternative</code>, or <code>hold</code></td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>Reviewer's reason for this decision</td>
+</tr>
+<tr>
+<td><code>evidence</code></td>
+<td>Optional path to a rescue <code>decision.json</code> or a genomic locus-revision run's <code>trials.jsonl</code>. Relative paths start at the review TSV. Keep the original run and its evidence files accessible.</td>
+</tr>
+<tr>
+<td><code>trial_id</code></td>
+<td>Required for <code>trials.jsonl</code>. Identifies the precise proposal and parameter trial.</td>
+</tr>
+<tr>
+<td><code>alignment_sha256</code></td>
+<td>Required for <code>alternative</code>. Use the SHA-256 of the exact nucleotide alignment you reviewed. Optional for <code>baseline</code>. Leave blank for <code>hold</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>For example, a minimal review can put a family on hold while other eligible families proceed.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>orthogroup  decision    reason
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>OG0000042   hold    Check the competing genomic copy before tree inference
+</code></pre></div>
+<p>An unlisted family with eligible baseline coverage keeps that baseline. Other unlisted families are held. For a rescue, inspect the placement evidence and use <code>alternative_sha256</code> from the rescue receipt to approve the alternative. For a genomic revision, inspect the specific trial and its exported post-alignment nucleotide FASTA. Twig checks its archived stage manifests, snapshots, original-control family and proposed sequence. A change to the selected alignment's bytes invalidates approval.</p>
+<p>For archived trials without a <code>twig align</code> project, omit <code>--align</code> and provide an evidence path for every family. In this mode the reviewer supplies the association between each legacy trial and its family ID. With a project, Twig can also check the evidence against that project's baseline or family input. An explicit approval can select a recorded alignment even if it failed the original coverage policy. Record the justification in <code>reason</code>.</p>
+<h2 id="outputs">Outputs</h2>
+<ul>
+<li><code>gene-trees/input-manifest.tsv</code> lists each selected FASTA, its SHA-256 and the decision. Resolve its paths relative to the <strong>review output directory</strong>. The selected FASTAs are stored alongside the manifest under <code>gene-trees/alignments/</code>.</li>
+<li><code>families.tsv</code> records every family decision, reason, source, trial and selected digest, including holds.</li>
+<li><code>copies.tsv</code> records baseline retention, trial inclusion where assessed, and actual membership in the selected FASTA. It also preserves pointers to model evidence, a disruption assessment and eligibility for codon-based selection analysis. A held family has no selected tree tips.</li>
+<li><code>reviews.tsv</code>, optional <code>copy-evidence.tsv</code> and <code>review.json</code> preserve the submitted decisions and source receipt checksums.</li>
+</ul>
+<p>Use <code>--copy-evidence assessments.tsv</code> to add a reviewed assessment for individual copies. Required columns are <code>orthogroup</code>, <code>protein_id</code> and <code>evidence_reference</code> (a traceable record, path or citation). Optional columns are <code>disruption_status</code>, <code>selection_eligibility</code> and <code>alignment_sha256</code>. Any explicit <code>eligible</code> or <code>ineligible</code> selection assessment requires the selected alignment's SHA-256. Eligibility also requires the copy to occur in that alignment. Other copies retain <code>unassessed</code>. This field records the supplied assessment for downstream tools. The command does not test selection or diagnose pseudogenes.</p>
+<h2 id="review-copies-over-ssh">Review copies over SSH</h2>
+<p>Pre-tree review starts from the completed <code>twig align</code> baseline. When a suitable annotated genome is available, include reference placement as the first part of this step. Register the genome during <code>twig prepare</code> with <code>--external-reference reference.tsv</code>. The reference TSV supplies the taxon, genome, GFF, CDS and PEP. <a href="../locus-revise/#use-an-external-annotated-genome-to-review-transcriptome-families">Reference inputs and matching rules</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span>--reference-baseline<span class="w"> </span>project/alignments<span class="w"> </span>-o<span class="w"> </span>project/reference-review
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>twig<span class="w"> </span>review<span class="w"> </span>worksheet<span class="w"> </span>--align<span class="w"> </span>project/alignments<span class="w"> </span>-o<span class="w"> </span>project/pre-tree-worksheet
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>twig<span class="w"> </span>review<span class="w"> </span>serve<span class="w"> </span>--session<span class="w"> </span>project/pre-tree-session<span class="w"> </span>--reviewer<span class="w"> </span>Deren<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--align<span class="w"> </span>project/alignments<span class="w"> </span>--worksheet<span class="w"> </span>project/pre-tree-worksheet/exceptions.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span>--placements<span class="w"> </span>project/reference-review<span class="w"> </span>--genetic-code<span class="w"> </span><span class="m">1</span><span class="w"> </span>--ssh-host<span class="w"> </span>brain
+</code></pre></div>
+<p>With <code>--placements</code>, the server flags a <strong>rare reference locus</strong> when retained copies from just one voucher map to a reference gene and another locus in the family occurs in at least four vouchers and at least two thirds of confidently placed vouchers. Only <code>concordant_unique</code> protein and genome placements with a chromosome, a gene ID and no split-placement warning count. Twig uses the sample key from the roster as the voucher identifier. Multiple transcripts from one voucher count once per locus. A voucher can support several loci. The card shows each recurrent gene, its voucher count, and any of those genes also represented in the flagged voucher. Sparse reference coverage limits what the comparison can establish. The flag nominates a possible alternative family member for inspection and leaves FASTA membership to the reviewer.</p>
+<p>The standard worksheet supplies alignment-only nominations and can also take <code>--copy-evidence</code> for prior assessments. For an alignment-only review, omit the reference command and <code>--placements</code>. Both paths can run before gene-tree inference.</p>
+<p>For a later pass with tree evidence, start a separate session on the host that can read the original evidence. Supply the worksheet produced above. The tree, reconciliation, reference-placement, and species-tree inputs are optional.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>twig<span class="w"> </span>review<span class="w"> </span>serve<span class="w"> </span>--session<span class="w"> </span>project/review-session<span class="w"> </span>--reviewer<span class="w"> </span>Deren<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--align<span class="w"> </span>project/alignments<span class="w"> </span>--worksheet<span class="w"> </span>project/worksheet/exceptions.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--trees<span class="w"> </span>project/inferred-trees<span class="w"> </span>--roots<span class="w"> </span>project/reconciliation<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--placements<span class="w"> </span>project/reference-review<span class="w"> </span>--species-tree<span class="w"> </span>project/species.nwk<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--outgroup<span class="w"> </span>OUTGROUP_TAXON<span class="w"> </span>--genetic-code<span class="w"> </span><span class="m">1</span><span class="w"> </span>--ssh-host<span class="w"> </span>brain
+</code></pre></div>
+<p>Replace <code>OUTGROUP_TAXON</code> with the exact taxon label shared by the species tree and the copy table. Use <code>--genetic-code 1</code> for an assessment of internal stops in nuclear CDS translated from base one under the standard code. Without that option, original-CDS stop status is unassessed. The original-CDS evidence and MACSE markers have separate coordinate systems. Lowercase spans in the archived pre-trim mask use one-based inclusive positions. An ambiguous nucleotide in the final alignment does not identify the cause of masking.</p>
+<p>Run the printed forwarding command <strong>on your laptop</strong>, e.g. <code>ssh -N -L 8765:127.0.0.1:8765 brain</code>. Open the private URL printed by Twig. Keep the terminal with the SSH tunnel open. The session database stays on the server. Treat the URL as a credential. Each new server process issues a new URL.</p>
+<ol>
+<li>Open a family from <strong>Exceptions</strong>, <strong>Automatic</strong>, or <strong>All families</strong>. Each opens at the family overview, with the input count, retained copies, distinct flagged transcripts, and status of tree screening. Reference-overlap and worksheet nominations can occur before a gene tree is available. Select a concern to highlight the copy or both members of its pair. <strong>Clear selection</strong> restores the overview.</li>
+<li>Inspect the full-width gene tree and its reference annotations. Internal edges show SH-aLRT / UFBoot when available. Use the branch-length layout to compare substitutions per site, or expand the species-tree comparison. The sortable reference table includes every original transcript and distinguishes the genomic overlap from the protein hit. Selecting a row shows its coordinates, MAPQ, competing hits and stage evidence. In the colored codon alignment, page through codons with the labels fixed at the left. The roster gives an upstream-excluded transcript a link to its most recent available sequence under <strong>Last available sequence and trimming evidence</strong>. Its original alignment columns apply only within the indicated stage.</li>
+<li>Choose a decision scope. <strong>Full-family alignment</strong> starts with all sequences in the approved FASTA. <strong>Named ortholog lineage</strong> accepts at most one copy per taxon. Enter a lineage name, select a tested combination or choose members manually, and select an outgroup transcript or leave the preview unrooted. <strong>Codon selection</strong> includes only copies explicitly marked eligible. A decision in one scope leaves the other scopes independently editable.</li>
+<li>Each <strong>Flagged copies</strong> entry shows why the transcript was flagged, whether it is included in the next full-family FASTA, and its latest saved full-family decision. <strong>Exclude only this copy…</strong> selects the transcript and prepares an exclusion in the full-family form. Enter a reason and click <strong>Save exclusion for this copy</strong>. An excluded copy shows <strong>Include this copy again…</strong>. For an unflagged aligned transcript, select it, set <strong>Scope</strong> to <strong>Full-family alignment</strong>, choose <strong>exclude</strong>, enter a <strong>Reason</strong>, and click <strong>Save exclusion for this copy</strong>. Every other transcript keeps its current membership. Open <strong>Decision history</strong> to check the saved revision. To revise it later, save another decision for the same transcript and scope. Worksheet evidence remains available across revisions. <strong>Preview membership</strong> is optional and available when a tree is loaded. The preview prunes the inferred topology and retains path distances. If a species tree is available, its comparison view uses the shared taxa. Support on the original edges remains available in the original tree. Enter the evidence for the choice and save. Multiple lineages can share copies. Adding an upstream-excluded copy that lacks aligned columns first requires an approved rescue or revision alignment.</li>
+<li>For a reviewer handoff, stop the serving process and resume it with <code>twig review serve --session project/review-session --reviewer Rachel --ssh-host brain</code> under the session owner's account. Rachel can use her own SSH login for forwarding and receive the new private URL. The reviewer name is an attribution supplied at startup. One writer owns the session at a time, and stale browser edits are rejected.</li>
+</ol>
+<h3 id="what-puts-a-copy-into-the-queue">What puts a copy into the queue?</h3>
+<p>Twig reads the supported full-family tree and archived bootstrap replicates from <code>tree-infer</code>. To propose candidate lineages it looks for an internal edge with at least 95% original UFBoot, at least two shared taxa across the split, and at least four taxa on each side. It prioritizes taxon overlap, then balance and support, using a reproducible split order for ties. Without such a split, it tests the full family. These are hypotheses for review.</p>
+<p>Within each candidate lineage, Twig compares sets containing one copy per shared taxon. It holds all other choices fixed when evaluating a copy substitution. A conflicting split must be incompatible with a resolved species split. Each bootstrap replicate gets at most one vote for each projected split. The default review threshold is 95% projected UFBoot for a conflict introduced by changing one copy. Set <code>--min-ufboot</code> when creating the session to change that threshold. Support for the immediate sister edge is a separate observation.</p>
+<p>The first 64 combinations per lineage are tested in deterministic order. The interface lists the actual combinations and marks truncated comparisons incomplete. Families lacking the inputs for a comparison show tree evidence as unassessed and keep their worksheet routing. A flag places a copy in the review queue. Exclusion requires a saved decision.</p>
+<p>The transcript roster distinguishes the reviewed alignment from a later membership decision. <strong>In full-family alignment</strong> means the transcript has aligned columns and is selected for the full-family export. A reviewer can exclude it from that export while inspecting the original alignment. A held family can still have baseline or candidate evidence. None of these states establishes horizontal transfer.</p>
+<p>At <code>align-post</code>, trimAl can remove rows and Twig then tests the surviving pairs for a minimum number of shared nonmissing nucleotide sites (<code>--min-pair-overlap</code>, default 10). A copy can pass this test while covering only a small fraction of the family. A pairwise-overlap exclusion records the observed count, threshold and limiting partner in the stage evidence. A later reviewer nomination about sparse coverage applies to a retained copy.</p>
+<p>For an upstream exclusion, the page reads the alignment attempt’s checksummed event logs. An isoform row names the transcript that <code>align-pre</code> selected within the group. Click <strong>Inspect selected isoform</strong> to highlight the representative and open its comparison with the alternative. The panel shows whether the representative reached the reviewed alignment and compares the ranking criteria when both score records are available. <strong>Return to alternative isoform</strong> takes you back. Inspecting either transcript leaves the saved decision unchanged. For other exclusions the page shows the recorded filter, or marks the reason unavailable when it has only a membership record.</p>
+<h3 id="review-newly-rescued-copies">Review newly rescued copies</h3>
+<p>When <code>--trees</code> contains an approved alternative alignment, Twig runs the same per-copy screen as <code>twig review screen</code>. To inspect a trial for a held or sensitivity-only rescue, add <code>--rescue-trees PATH</code> when creating a session. This repeatable option takes a completed <code>tree-infer</code> directory. The trial alignment must match the SHA-256 of the selected alignment or the candidate nominated on the issued worksheet. The screen works without a species tree.</p>
+<p>To write the same measurements without opening a server, run:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>twig<span class="w"> </span>review<span class="w"> </span>screen<span class="w"> </span>--inferred<span class="w"> </span>project/rescue-trees<span class="w"> </span>-o<span class="w"> </span>project/rescue-screen.tsv
+</code></pre></div>
+<p>The queue puts <strong>priority review</strong> first when a rescued copy combines low relative amino-acid identity, a long terminal branch, and a shift in third-position GC. <strong>Isolated copy</strong> flags low relative identity and a long branch for inspection. The family view shows the measurements and identifies the selected or candidate alignment used to compute them. A result of <strong>no joint warning</strong> or <strong>insufficient evidence</strong> leaves the rescue unflagged by this screen. Each copy keeps its prior alignment decision and selection eligibility until a reviewer saves an edit.</p>
+<h3 id="export-or-replay-decisions">Export or replay decisions</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--session<span class="w"> </span>project/review-session<span class="w"> </span>--revision<span class="w"> </span><span class="m">0</span><span class="w"> </span>-o<span class="w"> </span>project/export-baseline
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--session<span class="w"> </span>project/review-session<span class="w"> </span>-o<span class="w"> </span>project/export-v1
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>twig<span class="w"> </span>tree-infer<span class="w"> </span>--reviewed<span class="w"> </span>project/export-v1/full<span class="w"> </span>-o<span class="w"> </span>project/trees-full-v1
+</code></pre></div>
+<p>Each export writes to a new directory. <code>full/</code>, <code>selection/</code>, and each saved <code>lineages/NAME/</code> contain per-copy ledgers, alignments, coverage results, and a tree-inference manifest. An untouched full-family export preserves its prior approval. Each new membership is checked against the study's original taxon rule. The tree handoff also requires at least four tips for a new membership. <code>coverage.tsv</code> records membership and failed groups, including sets held from the tree handoff. Named-lineage tables record the analyst's outgroup separately from the original minimal-DLC results. <code>export.json</code> records the evidence version, revision, and file checksums. <code>decisions.tsv</code> lists reviewer, UTC time, reason and scope for each event.</p>
+<p>For batch decisions, prepare a tab-separated file with the columns <code>evidence</code>, <code>family</code>, <code>scope</code>, <code>target</code>, <code>value</code>, and <code>reason</code>. Use the snapshot's evidence digest from <code>export.json</code>. The value is JSON, e.g. <code>"exclude"</code> for a full-family copy, <code>"eligible"</code> for a selection copy, or <code>{"members":["P1","P2"],"root":"P1"}</code> for a named lineage. Use JSON <code>null</code> for an unrooted lineage. With the server stopped, run the following, replacing 3 with the current revision.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>twig<span class="w"> </span>review<span class="w"> </span>import<span class="w"> </span>--session<span class="w"> </span>project/review-session<span class="w"> </span>--reviewer<span class="w"> </span>Rachel<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--revision<span class="w"> </span><span class="m">3</span><span class="w"> </span>--input<span class="w"> </span>project/batch-decisions.tsv
+</code></pre></div>
+<p>Batch edits are applied together. To reproduce a historical export with its original attribution, use <code>review export --revision N</code>. Importing a table appends actions under the current reviewer.</p>
+<h3 id="check-for-a-shared-region-before-codon-alignment">Check for a shared region before codon alignment</h3>
+<p><code>twig align --shared-core-warning</code> computes an optional single-threaded MAFFT protein guide after trimming and isoform selection. In the live review table, choose <strong>Weak shared core</strong> to see families where the guide suggests that the copies cover different parts of a gene. A warning can appear while codon alignment is still running. The family keeps its ordinary coverage and tree-publication decision.</p>
+<p>Twig looks for a contiguous 25-amino-acid window in which the same individual copies each have at least 20 callable residues. The clean copies must represent the taxa required by the prepared coverage rule. Twig also warns if fewer than 80% of all copies cover the best window or fewer than half of callable residues fall in columns that meet the taxon rule. Multiple copies of one taxon count once toward each taxon minimum. A failed guide is recorded as unassessed. The per-family <code>pre.nt.fa.shared-core.json</code> records the window in zero-based, half-open guide coordinates, the covered and uncovered copies, and the reason for review. Weak overlap can arise from genuine alternative domains, partial transcripts, or an erroneous family assignment.</p>
+<h3 id="resume-an-interrupted-family">Resume an interrupted family</h3>
+<p>Repeat the original <code>twig align</code> command with <code>--resume</code>. Keep the same prepared data, selection, warning option and settings. Worker count and timeout can change. Twig checks saved outputs and their evidence after each completed stage. An interruption during <code>align-cds</code> can reuse a verified <code>align-pre</code>. An interruption during <code>align-post</code> can reuse both preceding stages. A missing evidence file or a changed alignment invalidates that stage and everything downstream. Twig retains prior attempts. The new attempt records reused stages in <code>stages.json</code>. For a different scientific profile or executable, choose a new output directory.</p>
+<p>If the main process stops, its isolated family workers and their alignment tools also stop. The project lock protects the run until those workers exit, so a resumed run can safely reuse the last fully recorded stage.</p>
+<p>On completion, the family table, copy table and tree-input manifest are published
+together. If publication is interrupted, the preceding complete set stays available.
+For a script that reads several tables while another run publishes, resolve
+<code>project/alignments/.align-summaries/current</code> once and read all three tables
+from that directory. Its <code>alignments/&lt;family&gt;/filtered.nt.fa</code> links to the
+selected attempt, alongside its protein alignment and provenance. A malformed
+checkpoint is preserved in <code>.align-checkpoints/&lt;family&gt;.invalid-*.json</code>;
+resume rebuilds the affected family from verified inputs.</p>
+<h3 id="inspect-disputed-coding-ends">Inspect disputed coding ends</h3>
+<p>In the family queue, <strong>Disputed coding end</strong> means the homolog-blocks screen found a terminal interval with limited support across the family. Open <strong>Disputed coding ends</strong> and select a copy. Coordinates refer to the original input CDS and start at 1. The panel shows the first and last triplets, nearby in-frame ATGs and stops, the genomic segments of the disputed interval when verified, and how much of it the external protein reference covers. The reason and any proposed trim come from the original align-pre receipt. A proposal alone leaves the copy eligible under the ordinary filtering rules.</p>
+<p>To add existing splice evidence to a new session, supply a tab-separated manifest.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>twig<span class="w"> </span>review<span class="w"> </span>--align<span class="w"> </span>project/align<span class="w"> </span>--splice-junctions<span class="w"> </span>junctions.tsv<span class="w"> </span>-o<span class="w"> </span>project/review-rna
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>taxon   genome_sha256   library star_junctions
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>Pedicularis_groenlandica    &lt;assembly FASTA SHA-256&gt;    bud rna/bud-SJ.out.tab
+</code></pre></div>
+<p>Use one row per library, the sample label used by prepare, and the checksum of the assembly used for mapping. Paths may be absolute or relative to the manifest. Twig accepts STAR’s native nine-column <code>SJ.out.tab</code> files, including gzip-compressed files. It checks the taxon, assembly, strand and both intron boundaries before counting reads at the junction adjoining the first or last coding exon. Expand <strong>RNA counts by library</strong> to see uniquely mapped reads, multimapping reads and maximum overhang. A zero is a surveyed library with no matching stranded junction. <strong>Unassessed</strong> means Twig lacks the evidence for that comparison. A supported junction corroborates use of the exon. Translation start and stop positions require separate evidence.</p>
+<h2 id="reviewing-rescue-models">Reviewing rescue models</h2>
+<p>Open the original alignment project and supply the finished targeted rescue. To assess the location of each candidate, also supply the neighborhood trace directory produced by <code>twig hgt-evidence --anchors</code>. Its focal proteins must identify retained members of the family in other samples.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>-i<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--rescue<span class="w"> </span>targeted-rescue/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span>--conserved-neighborhoods<span class="w"> </span>neighborhood-trace/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span>-o<span class="w"> </span>review-rescue/
+</code></pre></div>
+<p>Open a family and look under <strong>Targeted rescue models</strong>. Each row is a separate trial of a released CDS or a genome projection. Two trials at the same coordinates can represent competing models of one locus.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Family homology</td>
+<td>Did the candidate survive filtering? How many aligned codons are callable in the candidate and at least two other taxa? When available, Twig also counts those in the submitted reading frame. Compare counts with alignment length. Even a short conserved domain can supply shared codons.</td>
+</tr>
+<tr>
+<td>Genomic placement</td>
+<td>Does a resolved pair of flanking genes from another family member enclose this candidate on the same target assembly? <strong>Supported</strong> requires complete containment and a qualifying same-strand genomic hit whose span covers at least half the candidate's coding bases. A qualifying competing hit elsewhere in the tested brackets leaves placement <strong>unresolved</strong>. This is support for the neighborhood; paralogy within a duplicated block can still require review.</td>
+</tr>
+</tbody>
+</table>
+<p>Neighborhood-supported copies appear first within each target taxon, alongside their native gene IDs when available. <strong>Insufficient flank evidence</strong> means that none of the tested flanking pairs defined a unique interval. Keep the homology candidate for consideration, especially near a contig end. <strong>Placement conflict</strong> means the candidate falls outside every resolved interval on the verified assembly. Compare it with any supported alternative and inspect gaps before deciding. <strong>Unassessed</strong> means that comparable evidence was unavailable, for example because the target assembly could not be matched. Bracket counts include overlapping tests. The underlying <code>intervals.tsv</code> and <code>genomic-hits.tsv</code> identify the flanking genes, intervals and genomic hits.</p>
+<p>Both fields are advisory.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

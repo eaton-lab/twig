@@ -1,0 +1,1369 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/macse-prep/">
+      
+      
+        <link rel="prev" href="../homolog-recovery/">
+      
+      
+        <link rel="next" href="../macse-align/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Prepare CDSs for alignment - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#prepare-cdss-for-alignment" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Prepare CDSs for alignment
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome to twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig for development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Twig on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthofamily inference and analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-calibrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-revise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bounded locus revision
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#run-one-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run one family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-fragment-trimmers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare fragment trimmers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare fragment trimmers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#review-proposed-fragment-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review proposed fragment boundaries
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experimental-fragment-decisions-and-cached-searches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental fragment decisions and cached searches
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macse-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#run-one-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run one family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-fragment-trimmers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare fragment trimmers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare fragment trimmers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#review-proposed-fragment-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review proposed fragment boundaries
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#experimental-fragment-decisions-and-cached-searches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental fragment decisions and cached searches
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="prepare-cdss-for-alignment">Prepare CDSs for alignment</h1>
+<p><code>twig align-pre</code> takes an unaligned family of coding sequences, trims poorly
+supported fragments and selects representatives for the supplied isoform
+parents. The output is an unaligned nucleotide FASTA for <code>twig align-cds</code>.
+Keep the original CDS and parent map from <code>twig prepare</code> so that every
+exclusion can be traced back to the input transcript and locus.</p>
+<h2 id="run-one-family">Run one family</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">family</span><span class="o">=</span>prepared/orthogroups/OG0000016
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>twig<span class="w"> </span>align-pre<span class="w"> </span>-i<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/input.cds.fa"</span><span class="w"> </span>--isoform-parent-map<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/isoform-parents.tsv"</span><span class="w"> </span>-o<span class="w"> </span>run/pre.nt.fa
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>twig<span class="w"> </span>align-cds<span class="w"> </span>-i<span class="w"> </span>run/pre.nt.fa<span class="w"> </span>-o<span class="w"> </span>run/aligned.nt.fa
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>twig<span class="w"> </span>align-post<span class="w"> </span>-i<span class="w"> </span>run/aligned.nt.fa<span class="w"> </span>-o<span class="w"> </span>run/filtered
+</code></pre></div>
+<p>The last step produces <code>filtered.nt.fa</code> and <code>filtered.aa.fa</code>. For multiple
+prepared families, <code>twig align</code> runs the same stages and takes a <code>--workers</code>
+option to distribute families across cores. Its default preset uses reviewed
+homolog-blocks followed by hybrid codon alignment. Use <code>twig align --preset
+macse</code> for MACSE pretrimming and joint MACSE.</p>
+<p>With <code>--trim-method macse</code>, <code>align-pre</code> uses MACSE's <code>trimNonHomologousFragments</code> to find
+homologous translated fragments. Use <code>--mem-length</code> to set the amino-acid
+anchor length. The homology settings distinguish coverage across the whole CDS
+from coverage between internal anchors. Twig can also filter by retained CDS
+length and number of surviving sequences. Run <code>twig align-pre --help</code> for
+current thresholds, sample-selection options and alternatives to an explicit
+parent map.</p>
+<h2 id="compare-fragment-trimmers">Compare fragment trimmers</h2>
+<p>A direct <code>twig align-pre</code> run defaults to <code>homolog-blocks</code> with reviewed fragment decisions. This method
+works on unaligned CDSs in the standard nuclear genetic code. Both methods use
+the same parent map to choose one isoform per locus and keep distinct loci
+separate. Give each method its own output prefix.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">family</span><span class="o">=</span>prepared/orthogroups/OG0000016
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>twig<span class="w"> </span>align-pre<span class="w"> </span>-i<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/input.cds.fa"</span><span class="w"> </span>--isoform-parent-map<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/isoform-parents.tsv"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span>--trim-method<span class="w"> </span>macse<span class="w"> </span>-o<span class="w"> </span>baseline/pre.nt.fa
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>twig<span class="w"> </span>align-pre<span class="w"> </span>-i<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/input.cds.fa"</span><span class="w"> </span>--isoform-parent-map<span class="w"> </span><span class="s2">"</span><span class="nv">$family</span><span class="s2">/isoform-parents.tsv"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span>--trim-method<span class="w"> </span>homolog-blocks<span class="w"> </span>--prepared<span class="w"> </span>prepared<span class="w"> </span>--reference-cache<span class="w"> </span>trial/reference-cache<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span>-o<span class="w"> </span>trial/pre.nt.fa
+</code></pre></div>
+<p>Homolog-blocks searches the three forward translations of each
+distinct CDS against the family's distinct annotated-frame proteins using
+DIAMOND. For each query it scores up to eight of the best-supported other
+taxa (more when the requested quorum exceeds eight) and keeps evidence from
+competing hits. Multiple isoforms in one taxon contribute one vote per base.
+By default three other taxa must support an interval. An insertion is eligible
+for trimming when homologs join its flanks in order, the interval meets the
+internal length threshold and the evaluated hits provide no support for its
+bases. Twig removes whole codons and saves the intervals needed to recover
+the coordinates of every retained base. Terminal extensions, possible frame
+changes and internal stops receive review flags. Family size, missing quorum
+and reference-only support are recorded separately. Long, retained intervals
+between anchors that lack the peer quorum appear in <code>internal_review_intervals</code>.
+An exon supported by a reference alone can therefore be retained and flagged
+at the same time. A masked interval is a
+decision about alignment suitability. Its biological origin needs independent
+evidence.</p>
+<p>For genome-backed samples, a candidate insertion is retained for an own-genome
+splice review when the prepared metadata supplies the genome. For transcriptomes
+the family provides the comparative panel. Supplying <code>--prepared</code> also uses its
+optional external PEP reference as independent comparative evidence, except
+when the reference taxon is the query itself. The method ranks eligible isoforms
+by bases supported across taxa, bases supported by the external reference,
+and fraction covered before applying the existing tie breaks. The reference
+protein search does not verify splice junctions against genomic DNA or RNA.</p>
+<p>The <code>.homolog-blocks.json</code> sidecar records original-CDS intervals (zero-based,
+half-open), chosen hits, source type, per-copy flags, coverage and the output
+coordinate crosswalk. The provenance directory retains the input sequences,
+DIAMOND hit tables, trim scores and isoform decisions. The external protein
+database can be reused across families via <code>--reference-cache</code>. For a
+prepared-panel comparison use
+<code>--vary align-pre.trim-method=macse,homolog-blocks</code> in <code>twig align-calibrate</code>
+or set <code>align-pre.trim-method</code> in the stages of a saved <code>twig align</code> profile.</p>
+<h3 id="review-proposed-fragment-boundaries">Review proposed fragment boundaries</h3>
+<p>With <code>--trim-method homolog-blocks</code>, open <code>&lt;output&gt;.fragment-review.tsv</code> to see
+each disputed interval. The interval and proposed mask use zero-based, half-open
+coordinates in the original CDS. <code>already_masked_nt</code> counts bases removed by
+the experimental trimmer's existing internal mask. The new <code>keep</code>,
+<code>trim_candidate</code> and <code>uncertain</code> decisions report evidence for review.
+Terminal proposals leave the submitted sequence intact. The JSON sidecar
+retains the identities and reading frames behind the counts.</p>
+<p>A <code>keep</code> decision requires a local alignment that spans the disputed sequence
+and its available flanks on one protein in the annotated frame. A short match
+to a repeated protein domain, a conflicting frame, or a partial end can leave
+the interval uncertain. An internal trim proposal requires independent taxa
+whose individual protein alignments bridge the interval. For terminal proposals,
+the default quorum is three other taxa with intact, concordant annotated ends
+and coverage across the core. A 3′ proposal needs a stop at the supported end
+followed by extra sequence. A 5′ proposal needs an upstream in-frame stop
+before the supported start. Both proposals preserve the boundary codon.
+These patterns also warrant inspection for genuine disrupted genes.</p>
+<p>For mixed studies, supply each study genome and its GFF on its own sample
+row. If you have run <code>twig locus-validate</code>, add the optional study-sample
+column <code>validation_manifest</code> with the path to that run's <code>manifest.json</code>.
+<code>twig prepare</code> checks the genome and GFF checksums and indexes the validated
+model coordinates once. A disputed interval gets genomic coordinates only for
+a unique matching model with an exact reconstructed CDS. Separate stop features
+outside the reconstructed CDS can leave the projection unassessed. Genomic
+agreement confirms that the annotated bases exist. RNA support for splicing
+and information about competing copies remain separate lines of evidence.
+De novo samples use other family proteins and the optional, named external
+reference. The workflow can run without RNA reads.</p>
+<h3 id="experimental-fragment-decisions-and-cached-searches">Experimental fragment decisions and cached searches</h3>
+<p>Use a fresh output prefix to compare the reviewed internal masks against the original homolog-blocks method.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>align-pre<span class="w"> </span>-i<span class="w"> </span>input.cds.fa<span class="w"> </span>-o<span class="w"> </span>trial/pre.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span>--isoform-parent-map<span class="w"> </span>isoform-parents.tsv<span class="w"> </span>--prepared<span class="w"> </span>prepared<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span>--trim-method<span class="w"> </span>homolog-blocks<span class="w"> </span>--fragment-policy<span class="w"> </span>reviewed<span class="w"> </span>--hit-cache<span class="w"> </span>trial/hits
+</code></pre></div>
+<p>The reviewed policy masks whole codons where the original mask overlaps an internal fragment classified as a trim candidate. Other disputed intervals stay in the submitted CDS. An uncertain interval with two anchors on the same peer protein can receive a bounded peptide realignment across the interval and its flanks. That comparison can support retaining an interval. Weak comparisons, alternate frames, stops, private ends and conflicting genomic evidence remain visible. Terminal trim proposals are advisory. A genome-backed sample keeps its own genomic-coordinate veto. The reviewed policy governs interval masks. The usual copy-level filters and parent-based representative selection still run.</p>
+<p>Inspect <code>pre.fa.fragment-review.tsv</code> for input coordinates and masked base counts. The JSON sidecar <code>pre.fa.homolog-blocks.json</code> also records the original mask, the applied mask, tested local windows and their evidence, and a digest of each trimmed CDS. Supply this sidecar to a subsequent experimental alignment. The cache stores DIAMOND tracebacks, including empty searches, by peptide, database identity, executable and search options. Twig recalculates taxon votes and isoform decisions for the current family. A different family database invalidates its cached queries. The reviewed policy pins query-indexed DIAMOND seeding for the external proteome and double-indexed seeding within the family, in both cached and uncached searches. The original policy uses DIAMOND’s automatic algorithm unless an explicit cache is requested. A composed alignment or calibration using the reviewed policy shares a traceback cache in its output directory.</p>
+<p>For an explicit MACSE sensitivity test, <code>--trim-method macse --reuse-identical-cds --isoform-parent-map isoform-parents.tsv</code> trims each exact CDS once per mapped sample and parent and restores the original records before selection. The alias crosswalk and trim-score evidence are retained. Removing duplicate observations can change the evidence available to MACSE, the retained intervals, and the selected representatives. Use full-input MACSE for a baseline.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,1614 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/align-calibrate/">
+      
+      
+        <link rel="prev" href="../prepare/">
+      
+      
+        <link rel="next" href="../align/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>twig align-calibrate - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#twig-align-calibrate" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              twig align-calibrate
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome to twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig for development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Twig on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthofamily inference and analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#compare-engines-or-tune-settings-within-an-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare engines or tune settings within an engine
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare engines or tune settings within an engine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tune-homolog-blocks-with-hybrid-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune homolog-blocks with hybrid fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-hybrid-grid-on-200-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default hybrid grid on 200 families
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 families
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#read-the-ranking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the ranking
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#replay-or-vary-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replay or vary settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-revise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bounded locus revision
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-prep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macse-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#compare-engines-or-tune-settings-within-an-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare engines or tune settings within an engine
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare engines or tune settings within an engine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tune-homolog-blocks-with-hybrid-fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune homolog-blocks with hybrid fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-hybrid-grid-on-200-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default hybrid grid on 200 families
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 families
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#read-the-ranking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the ranking
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#replay-or-vary-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replay or vary settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="twig-align-calibrate">twig align-calibrate</h1>
+<p>Use <code>align-calibrate</code> after <code>prepare</code> to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the <strong>same families</strong> under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.</p>
+<h2 id="compare-engines-or-tune-settings-within-an-engine">Compare engines or tune settings within an engine</h2>
+<p>With no <code>--vary</code> options, Twig tests 12 combinations on the same families. All use reviewed homolog-blocks trimming and hybrid codon alignment. Each family runs pretrimming twice, once per homology quorum. For each quorum it tests two backbone lengths. The three post-filters share the resulting raw alignment, so comparing them costs only the post-filter step.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default calibration grid</th>
+<th>What changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>align-pre.min-homology-coverage</code></td>
+<td>3, 2</td>
+<td>Distinct peer taxa required to support an interval during trimming</td>
+</tr>
+<tr>
+<td><code>align-cds.backbone-min-sites</code></td>
+<td>25, 40</td>
+<td>Shared amino-acid positions required in every clean backbone row</td>
+</tr>
+<tr>
+<td><code>align-post.trimal-algorithm</code></td>
+<td><code>automated1</code>, <code>gappyout</code>, <code>strict</code></td>
+<td>Column filtering on the same raw codon alignment</td>
+</tr>
+</tbody>
+</table>
+<p>For a comparison with joint MACSE <strong>alignment</strong>, include <code>--vary align-cds.engine=hybrid,macse</code>. For MACSE <strong>pretrimming</strong>, select <code>--preset macse</code> or explicitly vary <code>align-pre.trim-method</code>. The two choices act at different stages.</p>
+<p>To <strong>calibrate each engine</strong>, vary <code>align-cds.engine</code> and at least one scientific setting. Twig tests every requested combination on the same families. You can vary pretrimming, codon alignment or post-filtering. A value applies only where the selected method uses it. The best-tested profile for each engine and the overall recommendation are saved in <code>recommendation.json</code>. When several profiles tie, Twig records all of them and chooses one for replay. An engine must have at least one profile assessable across the panel to receive a recommendation. Its selected settings file can be passed directly to <code>twig align --settings</code>.</p>
+<h3 id="tune-homolog-blocks-with-hybrid-fixed">Tune homolog-blocks with hybrid fixed</h3>
+<p>With the default preset, supplying explicit <code>--vary</code> axes replaces the default grid. Any stage setting omitted from the grid keeps its preset value. For example, this grid tests how many independent peer taxa must support homology during trimming and which trimAl algorithm to use after alignment. All four profiles use hybrid. The peer quorum concerns support for a sequence interval; the family still has to meet the study's separate taxon-coverage rule.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--max-members<span class="w"> </span><span class="m">80</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span>--vary<span class="w"> </span>align-pre.min-homology-coverage<span class="o">=</span><span class="m">2</span>,3<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span>--vary<span class="w"> </span>align-post.trimal-algorithm<span class="o">=</span>automated1,gappyout<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span>-o<span class="w"> </span>calibration-hybrid/
+</code></pre></div>
+<p>Other homolog-blocks axes include <code>align-pre.mem-length</code> (anchor length) and <code>align-pre.min-trim-length-homology-internal</code> (minimum internal interval length). Inspect changed masks and isoform choices before accepting a gain in coverage. The hybrid controls below can be varied independently. Each is also a flag on <code>twig align-cds</code> and is saved for replay by <code>twig align --settings</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Hybrid setting</th>
+<th style="text-align: right;">Default</th>
+<th>When it is used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>align-cds.backbone-min-taxa</code></td>
+<td style="text-align: right;">3</td>
+<td>Once at least two clean CDS are available, count distinct identified taxa. The same threshold also defines occupancy at a shared position. Minimum 2.</td>
+</tr>
+<tr>
+<td><code>align-cds.backbone-min-sites</code></td>
+<td style="text-align: right;">25</td>
+<td>After MAFFT, count shared positions in each backbone row. Minimum 1.</td>
+</tr>
+<tr>
+<td><code>align-cds.fallback-max-refine-iter</code></td>
+<td style="text-align: right;">−1</td>
+<td>Passed to MACSE only if hybrid realigns the <strong>whole family</strong>. −1 uses the MACSE default. MACSE addition to a successful backbone does not use this setting.</td>
+</tr>
+</tbody>
+</table>
+<p>To compare refinement budgets on difficult families, use <code>--groups</code> with families that previously needed fallback and add <code>--vary align-cds.fallback-max-refine-iter=-1,0</code>. For the separate joint MACSE engine, use <code>align-cds.max-refine-iter</code>. <a href="../align/#how-hybrid-selects-an-alignment-route">Hybrid routing and diagnostics</a></p>
+<h2 id="default-hybrid-grid-on-200-families">Default hybrid grid on 200 families</h2>
+<p>The <a href="../prepare/#worked-example-200-families-from-50-plant-genomes">prepared example</a> contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">200</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--max-members<span class="w"> </span><span class="m">80</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span>-o<span class="w"> </span>calibration-hybrid-grid/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span>&gt;<span class="w"> </span>calibration-hybrid-grid.stdout.log<span class="w"> </span><span class="m">2</span>&gt;<span class="w"> </span>calibration-hybrid-grid.log
+</code></pre></div>
+<p>All <strong>2,400 trials completed</strong> in 24 minutes 10 seconds with 24 workers on brain. The winner was <strong><code>settings/profile-05.json</code></strong>. It required three peer taxa during trimming, used a three-taxon backbone with at least 40 shared residues per row, and applied <code>gappyout</code>. All 200 families met the original coverage rule. The median post-filter time within each profile was 3.6–3.8 seconds, and varying trimAl reused the same raw alignment.</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th style="text-align: right;">Peer taxa</th>
+<th style="text-align: right;">Backbone sites</th>
+<th>trimAl</th>
+<th style="text-align: right;">Families eligible</th>
+<th style="text-align: right;">Mean utility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>02</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">25</td>
+<td>gappyout</td>
+<td style="text-align: right;">199/200</td>
+<td style="text-align: right;">0.9591</td>
+</tr>
+<tr>
+<td>04</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">40</td>
+<td>automated1</td>
+<td style="text-align: right;">200/200</td>
+<td style="text-align: right;">0.8211</td>
+</tr>
+<tr>
+<td><strong>05</strong></td>
+<td style="text-align: right;"><strong>3</strong></td>
+<td style="text-align: right;"><strong>40</strong></td>
+<td><strong>gappyout</strong></td>
+<td style="text-align: right;"><strong>200/200</strong></td>
+<td style="text-align: right;"><strong>0.9637</strong></td>
+</tr>
+<tr>
+<td>06</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">40</td>
+<td>strict</td>
+<td style="text-align: right;">200/200</td>
+<td style="text-align: right;">0.7976</td>
+</tr>
+<tr>
+<td>08 and 11</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">25 or 40</td>
+<td>gappyout</td>
+<td style="text-align: right;">199/200</td>
+<td style="text-align: right;">0.9578</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Which settings mattered?</strong> Profile 05 checked both backbone thresholds in 200 families. Six used protein alignment and codon projection alone, 193 added uncertain copies to the backbone with MACSE, and one used joint MACSE. Comparing profiles 02 and 05 isolates the backbone length threshold: only OG0011855 changed. With the two-peer trimming quorum, changing the backbone threshold produced identical final nucleotide alignments for all 200 families at each trimAl setting. At three peers and 40 sites, switching from <code>automated1</code> to <code>gappyout</code> changed the final nucleotide alignment for 161 families. All 200 nucleotide and amino-acid checksums from profile 02 reproduced the earlier standalone run. <a href="../examples/public-200/hybrid-profiles.tsv">All 12 profiles and per-stage times</a> · <a href="../examples/public-200/hybrid-setting-usage.tsv">Family counts for every setting</a></p>
+<p><strong>OG0011855 explains the coverage gain.</strong> With three peers, 25 backbone sites and <code>gappyout</code>, hybrid enrichment retained 36 copies from 16 taxa and only nine of the ten required additional taxa. Requiring 40 sites triggered joint fallback. With normal refinement, it kept 43 copies from 17 taxa, met the ten-taxon requirement and retained 110 shared codons. A matched follow-up on the identical pretrimmed CDS tested zero refinement. The codon alignment stage took 35.6 seconds versus 548.5 seconds with normal refinement. It retained the same counts of copies and taxa, but only 67 shared codons after <code>gappyout</code>. Keep normal fallback refinement for this panel. One naturally affected family gives limited evidence for other datasets.</p>
+<p>To replay the coverage-ranked profile in your own run directory, use</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--settings<span class="w"> </span>calibration-hybrid-grid/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-hybrid-grid/
+</code></pre></div>
+<p>A separate control used OG0010936 to check the fallback controls. Requiring 100 backbone taxa deliberately exceeds the 50-taxon roster. With <code>align-cds.fallback-max-refine-iter=0</code>, the engine receipt records a joint fallback with a refinement limit of zero. The usage table counts one family for the taxon check and fallback, and zero for the site check. The control retained 49 copies from 39 taxa and passed coverage. Control results are excluded from the ranking.</p>
+<h2 id="worked-example-200-families">Worked example — 200 families</h2>
+<p><strong>Earlier hybrid versus joint-MACSE benchmark.</strong> This explicit grid is useful for comparing alignment engines. The <a href="#default-hybrid-grid-on-200-families">current default calibration</a> tunes the hybrid workflow.</p>
+<p>The <a href="../prepare/#worked-example-200-families-from-50-plant-genomes">public plant panel</a> contains 200 families from 50 genome-backed samples. The project requires at least three parasite taxa, three named outgroups and ten other taxa in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and <strong>800 family trials</strong>. The lookup order is the order of the two <code>--vary</code> axes and the values within them.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">200</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span>--max-members<span class="w"> </span><span class="m">80</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--vary<span class="w"> </span>align-cds.engine<span class="o">=</span>hybrid,macse<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span>--vary<span class="w"> </span>align-post.trimal-algorithm<span class="o">=</span>automated1,gappyout<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">  </span>-o<span class="w"> </span>calibration/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">  </span>&gt;<span class="w"> </span>calibration.stdout.log<span class="w"> </span><span class="m">2</span>&gt;<span class="w"> </span>calibration.log
+</code></pre></div>
+<p><code>-i</code> points at the completed <code>prepare</code> directory. Twig verifies the CDS and parent-map checksums, then samples the eligible families in seeded order. Automatic sampling defaults to eight families, at most 32 members and at most 3,000 bases in the longest CDS. Here the size limits admit the whole example panel. For a larger project, sample a panel that includes the family sizes and sequence problems you expect in production.</p>
+<p>The log shows the panel size at startup and confirms all trials were accounted for. Twig returned a nonzero exit status because two families had incomplete hybrid alignments. It still wrote the trial records and ranking.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>YYYY-MM-DD HH:mm:ss | INFO | Calibration grid (families × profiles): 200 × 4. Trials: 800. Preset: hybrid. Workers: 24.
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>YYYY-MM-DD HH:mm:ss | INFO | Trials recorded: 800/800
+</code></pre></div>
+<p>Every completed alignment retained at least three parasites, three named outgroups and ten other taxa. Both hybrid settings stopped on the same two families. The coverage column uses the full 200-family panel. To compare utility and time fairly across engines, the last two columns use the 198 families for which every trial completed and every unfiltered alignment preserved the submitted bases.</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Engine</th>
+<th>trimAl setting</th>
+<th style="text-align: right;">Retained coverage</th>
+<th style="text-align: right;">Mean utility on 198</th>
+<th style="text-align: right;">Estimated serial time on 198</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>profile-01</code></td>
+<td>Hybrid</td>
+<td><code>automated1</code></td>
+<td style="text-align: right;">198/200</td>
+<td style="text-align: right;">0.8202</td>
+<td style="text-align: right;">1.05 h</td>
+</tr>
+<tr>
+<td><code>profile-02</code></td>
+<td>Hybrid</td>
+<td><code>gappyout</code></td>
+<td style="text-align: right;">198/200</td>
+<td style="text-align: right;"><strong>0.9629</strong></td>
+<td style="text-align: right;"><strong>1.05 h</strong></td>
+</tr>
+<tr>
+<td><code>profile-03</code></td>
+<td>Joint MACSE</td>
+<td><code>automated1</code></td>
+<td style="text-align: right;">200/200</td>
+<td style="text-align: right;">0.8095</td>
+<td style="text-align: right;">13.67 h</td>
+</tr>
+<tr>
+<td><code>profile-04</code></td>
+<td>Joint MACSE</td>
+<td><code>gappyout</code></td>
+<td style="text-align: right;">200/200</td>
+<td style="text-align: right;"><strong>0.9616</strong></td>
+<td style="text-align: right;">13.67 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Choosing settings.</strong> Switching trimAl to <code>gappyout</code> improved measured utility within both engines without costing any family its required coverage. On the matched 198 families, hybrid's <code>profile-02</code> scored slightly higher than joint MACSE's <code>profile-04</code> and used about one-thirteenth the summed stage time. I would use hybrid with <code>gappyout</code> for similar families and review alignment failures individually. On the full 200, Twig recommends <code>profile-04</code> and leaves the hybrid recommendation empty because neither hybrid setting completed the panel. <a href="../examples/public-200/recommendation.json">Full-panel ranking</a> · <a href="../examples/public-200/matched-ranking.json">Matched-panel ranking</a></p>
+<p><strong>What happened in the two exceptions?</strong> This calibration predates the IUPAC-preserving MACSE handoff. The <a href="../align/#results">standalone hybrid replay</a> shows the outcomes of those same families after the fix.  The hybrid alignment step detected a change to a submitted nucleotide and stopped. Joint MACSE completed both alignments, but checking the unfiltered nucleotide alignments against <code>pre.nt.fa</code> found one ambiguity change in each. The original inputs remain available. <a href="../examples/public-200/outcomes.tsv">Coverage, timing, copy IDs and nucleotide checks for every trial</a></p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Affected CDS</th>
+<th>Input base</th>
+<th>Joint MACSE output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OG0011451</td>
+<td><em>Phtheirospermum japonicum</em>, GFP95763.1</td>
+<td><code>S</code> (G or C)</td>
+<td><code>N</code></td>
+</tr>
+<tr>
+<td>OG0011855</td>
+<td><em>Hordeum vulgare</em>, HORVU0Hr1G025120.2</td>
+<td><code>K</code> (G or T)</td>
+<td><code>N</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="read-the-ranking">Read the ranking</h2>
+<table>
+<thead>
+<tr>
+<th>File in <code>calibration/</code></th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>calibration.json</code></td>
+<td>Which families, profiles, seed and coverage policy were tested? Records the command, UTC start and finish times, elapsed seconds, status, and trial counts.</td>
+</tr>
+<tr>
+<td><code>setting-usage.tsv</code></td>
+<td>How many families in each profile reached a step using this setting? <code>exercised</code> includes reuse of a verified upstream result; it does not imply that changing the value changed the alignment. <code>inactive</code> means the route skipped this setting. <code>unassessed</code> means the stage or its evidence was incomplete. Each row sums to the panel size. A zero exercised count supplies no evidence for choosing that value.</td>
+</tr>
+<tr>
+<td><code>comparison.tsv</code></td>
+<td>Which families retained adequate taxon coverage? How did shared codons, occupancy, informative sites, retained copies and execution time change?</td>
+</tr>
+<tr>
+<td><code>copies.tsv</code> and <code>trials.tsv</code></td>
+<td>Which copies were lost or gained, and at which stage did a trial finish?</td>
+</tr>
+<tr>
+<td><code>&lt;family&gt;/&lt;profile&gt;/</code></td>
+<td>What do the filtered NT and AA alignments look like? Read <code>stages.log</code> for tool messages and <code>trial.json</code> for execution status and errors.</td>
+</tr>
+<tr>
+<td><code>recommendation.json</code> and <code>settings/</code></td>
+<td>Which settings ranked first overall and within each engine? Which ties, scores and estimated times support that choice?</td>
+</tr>
+</tbody>
+</table>
+<p>The progress log goes to stderr. Individual alignment stages write to their
+trial's <code>stages.log</code>. The <code>calibration.json</code> receipt starts with
+<code>status=running</code> and null finish time and runtime. On an orderly exit,
+it records <code>completed</code>, <code>failed</code>, or <code>interrupted</code>. A hard stop
+can leave the receipt marked <code>running</code> with unknown runtime.
+<code>--rank-only</code> reads an existing run and prints the ranking JSON to stdout.</p>
+<p>The ranking first considers profiles whose trials finished or reached a documented filter rejection. Within those profiles it maximizes the number of eligible families, then mean family utility. A codon is shared when it is callable in at least half the input taxa, rounded up, with a minimum of two. Utility averages two quantities by default. The first is the fraction of the best shared-codon count for that family across eligible profiles. The second is the fraction of taxon-by-codon cells with callable sequence. An ineligible family contributes zero. Multiple copies from one taxon count once per codon.</p>
+<p>Check the alignments where the profiles disagree, especially if extra sites fall in gappy ends or a focal taxon disappears. The ranking measures callable coverage. It provides no independent test of homology or correctness of a gene tree. For a speed comparison, use <code>estimated_serial_seconds</code> in each row of <code>ranking</code>. It sums the elapsed stage times across families and includes the measured source time for each reused stage. <code>executed_seconds</code> instead counts only work newly executed for that profile. The serial estimate describes the tested panel on that machine. Worker scheduling, cache state and family size affect the wall time of a production run.</p>
+<h2 id="replay-or-vary-settings">Replay or vary settings</h2>
+<p>Pass the calibration directory to <code>twig align --settings</code> to use its saved <code>preferred_profile</code>. Pass a specific profile JSON when you want to choose a different profile. Here the strict full-panel choice is <code>settings/profile-04.json</code>. The earlier standalone replay used that benchmark’s hybrid <code>settings/profile-02.json</code>. The <a href="../align/">current alignment example</a> uses the winner of the subsequent hybrid grid, <code>calibration-hybrid-grid/settings/profile-05.json</code>. Profile names are local to each calibration directory. A null value means the panel provides no eligible recommendation. Examine <code>stage_status</code> and <code>coverage</code> in <code>comparison.tsv</code> to distinguish tool failure, filter rejection and insufficient retained taxa.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Replay the selected hybrid settings from the matched comparison.</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>--settings<span class="w"> </span>calibration/settings/profile-02.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span>-o<span class="w"> </span>aligned/
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="c1"># Reweight the completed comparison without rerunning the aligners.</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span>--rank-only<span class="w"> </span>calibration/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">  </span>--shared-codon-weight<span class="w"> </span><span class="m">0</span>.75
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="c1"># Test a specific post-filter while holding the other stages fixed.</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">  </span>--vary<span class="w"> </span>align-post.trimal-algorithm<span class="o">=</span>automated1,gappyout<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">  </span>-o<span class="w"> </span>calibration-trimming/
+</code></pre></div>
+<p>Repeat <code>--vary</code> for multiple settings. Each combination becomes a profile, so two options with three values each require nine trials per family. The <a href="../protein-families/#alignment-profiles">workflow guide</a> describes presets and supported settings.</p>
+<p><a href="../align/">Run the selected profile on all eligible families</a></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

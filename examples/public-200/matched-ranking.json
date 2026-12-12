@@ -1,0 +1,71 @@
+{
+  "families": 198,
+  "excluded_families": [
+    "OG0011451",
+    "OG0011855"
+  ],
+  "preferred_profile": "settings/profile-02.json",
+  "by_engine": {
+    "hybrid": {
+      "preferred_profile": "settings/profile-02.json",
+      "tied_best": [
+        "profile-02"
+      ],
+      "eligible": 198,
+      "mean_utility": 0.96288286,
+      "estimated_serial_seconds": 3786.37
+    },
+    "macse": {
+      "preferred_profile": "settings/profile-04.json",
+      "tied_best": [
+        "profile-04"
+      ],
+      "eligible": 198,
+      "mean_utility": 0.96161945,
+      "estimated_serial_seconds": 49208.16
+    }
+  },
+  "tied_best": [
+    "profile-02"
+  ],
+  "shared_codon_weight": 0.5,
+  "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. An ineligible family scores zero. For an eligible family, weight the fraction of its best shared-codon count across tested eligible profiles, and give the remaining weight to callable taxon-codon occupancy over all input taxa. A shared codon is callable in at least half of input taxa (rounded up, minimum two). Prefer preset defaults on a score tie, then grid order. This measures alignment coverage, not independent homology support.",
+  "ranking": [
+    {
+      "setting": "profile-02",
+      "engine": "hybrid",
+      "evaluable": true,
+      "eligible": 198,
+      "mean_utility": 0.96288286,
+      "estimated_serial_seconds": 3786.37,
+      "default": false
+    },
+    {
+      "setting": "profile-04",
+      "engine": "macse",
+      "evaluable": true,
+      "eligible": 198,
+      "mean_utility": 0.96161945,
+      "estimated_serial_seconds": 49208.16,
+      "default": false
+    },
+    {
+      "setting": "profile-01",
+      "engine": "hybrid",
+      "evaluable": true,
+      "eligible": 198,
+      "mean_utility": 0.82023483,
+      "estimated_serial_seconds": 3789.76,
+      "default": true
+    },
+    {
+      "setting": "profile-03",
+      "engine": "macse",
+      "evaluable": true,
+      "eligible": 198,
+      "mean_utility": 0.80947955,
+      "estimated_serial_seconds": 49211.2,
+      "default": false
+    }
+  ]
+}

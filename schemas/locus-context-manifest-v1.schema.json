@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Twig contextual validation input manifest",
+  "type": "object",
+  "required": ["schema_version", "cases", "references"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "cases": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["case_id", "family_id", "validation_run", "source_model_id"],
+        "properties": {
+          "case_id": {"type": "string", "minLength": 1},
+          "family_id": {"type": "string", "minLength": 1},
+          "validation_run": {"type": "string", "minLength": 1},
+          "source_model_id": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["reference_id", "family_id", "taxon_id", "assembly_release", "annotation_release", "protein_fasta", "protein_id", "validation_run", "source_model_id"],
+        "properties": {
+          "reference_id": {"type": "string", "minLength": 1},
+          "family_id": {"type": "string", "minLength": 1},
+          "taxon_id": {"type": "string", "minLength": 1},
+          "assembly_release": {"type": "string", "minLength": 1},
+          "annotation_release": {"type": "string", "minLength": 1},
+          "protein_fasta": {"type": "string", "minLength": 1},
+          "protein_id": {"type": "string", "minLength": 1},
+          "validation_run": {"type": "string", "minLength": 1},
+          "source_model_id": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "supporting_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["path", "sha256", "role"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "role": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

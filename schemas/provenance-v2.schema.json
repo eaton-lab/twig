@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Twig locus workflow provenance v2",
+  "oneOf": [
+    {"$ref": "#/$defs/manifest"},
+    {"$ref": "#/$defs/event"}
+  ],
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["artifact_id", "role", "source_path", "retained_path", "storage", "sha256", "bytes"],
+      "properties": {
+        "artifact_id": {"type": "string"},
+        "role": {"type": "string"},
+        "source_path": {"type": "string"},
+        "retained_path": {"type": ["string", "null"]},
+        "storage": {"enum": ["retained", "external"]},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "bytes": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["schema_version", "run_id", "workflow", "status", "started_at", "twig_version", "parameters", "parent_run_ids", "artifacts"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "run_id": {"type": "string"},
+        "workflow": {"type": "string"},
+        "status": {"enum": ["running", "completed", "failed"]},
+        "started_at": {"type": "string", "format": "date-time"},
+        "finished_at": {"type": "string", "format": "date-time"},
+        "twig_version": {"type": "string"},
+        "parameters": {"type": "object"},
+        "parent_run_ids": {"type": "array", "items": {"type": "string"}},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/artifact"}},
+        "error": {"type": ["string", "null"]},
+        "rule_version": {"type": "string"},
+        "source_sha256": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["schema_version", "event_id", "run_id", "time", "stage", "action", "entity", "details", "evidence_artifact_ids"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "event_id": {"type": "string"},
+        "run_id": {"type": "string"},
+        "time": {"type": "string", "format": "date-time"},
+        "stage": {"type": "string"},
+        "action": {"type": "string"},
+        "entity": {"type": "object"},
+        "details": {"type": "object"},
+        "evidence_artifact_ids": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    }
+  }
+}

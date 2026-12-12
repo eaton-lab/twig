@@ -1,0 +1,1532 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/protein-families/">
+      
+      
+        <link rel="prev" href="../hpc/">
+      
+      
+        <link rel="next" href="../data-guide/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Orthofamily inference and analysis - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#orthofamily-inference-and-analysis" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Orthofamily inference and analysis
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome to twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig for development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running Twig on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthofamily inference and analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#search-proteins-infer-families-and-export-cds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Search proteins, infer families, and export CDS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#calibrate-and-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calibrate and align
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Calibrate and align">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#alignment-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alignment profiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-the-alignments-and-infer-gene-trees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review the alignments and infer gene trees
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#root-the-gene-trees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Root the gene trees
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-calibrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-revise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bounded locus revision
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-prep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macse-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#search-proteins-infer-families-and-export-cds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Search proteins, infer families, and export CDS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#calibrate-and-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Calibrate and align
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Calibrate and align">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#alignment-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alignment profiles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-the-alignments-and-infer-gene-trees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review the alignments and infer gene trees
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#root-the-gene-trees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Root the gene trees
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="orthofamily-inference-and-analysis">Orthofamily inference and analysis</h1>
+<p>Twig takes paired protein and coding sequence files through family inference,
+codon alignment, review, and gene-tree rooting. Start with a
+<a href="../reference-genome-data/">reference genome</a> or <a href="../transcriptome-data/">transcriptome</a>
+manifest. The examples below use one project directory and keep each stage's
+outputs alongside its inputs.</p>
+<p>You need DIAMOND and MCL for family inference, DIAMOND, MAFFT, MACSE and trimAl
+for default alignment, and IQ-TREE for gene-tree inference. <a href="../installation/">Install Twig</a></p>
+<h2 id="search-proteins-infer-families-and-export-cds">Search proteins, infer families, and export CDS</h2>
+<p>The December 2026 eight-voucher <em>Pedicularis</em> pilot on brain used the search,
+clustering, and preparation settings below. Its study manifest contains paired
+ORF exports and a Corset parent map for each voucher. Run the preflight before
+starting the search.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>twig<span class="w"> </span>diamond-pw<span class="w"> </span>--samples<span class="w"> </span>samples.tsv<span class="w"> </span>--check-only
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>twig<span class="w"> </span>diamond-pw<span class="w"> </span>--samples<span class="w"> </span>samples.tsv<span class="w"> </span>-o<span class="w"> </span>search<span class="w"> </span>--jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span>--threads<span class="w"> </span><span class="m">8</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>twig<span class="w"> </span>families<span class="w"> </span>--search<span class="w"> </span>search<span class="w"> </span>-o<span class="w"> </span>families<span class="w"> </span>--scoring<span class="w"> </span>pair-fit<span class="w"> </span>--inflation<span class="w"> </span><span class="m">1</span>.2<span class="w"> </span>--threads<span class="w"> </span><span class="m">12</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>twig<span class="w"> </span>prepare<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>--samples<span class="w"> </span>samples.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span>--groups<span class="w"> </span>families/memberships.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span>--min-taxa<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span>-o<span class="w"> </span>prepared/
+</code></pre></div>
+<ol>
+<li><a href="../diamond-pw/"><code>twig diamond-pw</code></a> writes the completed <code>search/</code>
+   directory with directed hits, the protein inventory, and the search receipt.</li>
+<li><a href="../families/"><code>twig families</code></a> consumes that directory and writes
+   <code>families/memberships.tsv</code> and its companion receipt.</li>
+<li><a href="../prepare/"><code>twig prepare</code></a> combines the native memberships with the CDS
+   and parent information from the manifest. The pilot's
+   <code>prepared/orthogroups/selection/eligible.tsv</code> lists <strong>15,410 families</strong>
+   that passed the six-voucher rule before alignment.</li>
+</ol>
+<p>Check the translation audit and the coverage work list in <code>prepared/</code> before
+starting alignments. For a study with focal-taxon and outgroup requirements,
+use a <a href="../prepare/#require-coverage-in-particular-taxon-sets">coverage map</a>.</p>
+<h2 id="calibrate-and-align">Calibrate and align</h2>
+<p>For a complete run on 50 public plant genomes, see the <a href="../prepare/#worked-example-200-families-from-50-plant-genomes">prepare example</a>, the <a href="../align-calibrate/#default-hybrid-grid-on-200-families">200-family hybrid calibration</a>, and the <a href="../align/">alignment run using the selected profile</a>.</p>
+<p>By default, <code>twig align</code> uses reviewed homolog-blocks for pretrimming, hybrid
+codon alignment, and trimAl for post-filtering. Hybrid aligns clean CDSs by
+translating them, aligning the proteins with MAFFT, and projecting the original
+codons back into that alignment. MACSE places uncertain copies or aligns the
+whole family when a suitable backbone or valid placement is unavailable.</p>
+<p>The default calibration tests 12 hybrid profiles varying trimming quorum, shared backbone length and post-filtering. To compare the two alignment engines instead, select them explicitly. Both profiles below use the same homolog-blocks pretrim.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span>--vary<span class="w"> </span>align-cds.engine<span class="o">=</span>hybrid,macse<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span>-o<span class="w"> </span>engine-calibration/
+</code></pre></div>
+<p>Open <code>engine-calibration/recommendation.json</code> and read <code>preferred_profile</code>, a path relative to that directory. In <code>setting-usage.tsv</code>, check how many families exercised each setting. For example, if the recommendation names <code>settings/profile-01.json</code>, replay it with</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--settings<span class="w"> </span>engine-calibration/settings/profile-01.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>-o<span class="w"> </span>alignments/
+</code></pre></div>
+<p>If <code>preferred_profile</code> is null, inspect <code>comparison.tsv</code> and the trial
+logs before choosing a profile. The files passed to <code>--settings</code> live
+under <code>settings/</code>. <code>calibration.json</code> records the run configuration,
+and <code>recommendation.json</code> records the ranking.</p>
+<p>The earlier pilot on brain compared six- and five-amino-acid MACSE anchors
+with joint MACSE codon alignment:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span>--mem-lengths<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span>-o<span class="w"> </span>calibration-24-verified/
+</code></pre></div>
+<p>The pilot completed all 48 trials. All 24 sampled families retained every
+input voucher under both anchor lengths, and five final alignments differed.
+Use <code>trials.tsv</code>, <code>copies.tsv</code>, and <code>comparison.tsv</code> to compare retained
+taxa, retained copies, and callable codons. Inspect the changed alignments.
+These observations apply to the sampled families.</p>
+<p>To compare settings across stages, repeat <code>--vary STAGE.OPTION=VALUE1,VALUE2</code>
+for each parameter to test. Twig writes reusable JSON profiles under
+<code>settings/</code> and records its coverage-based ranking in <code>recommendation.json</code>.
+Read the comparisons before choosing a profile. Pass the chosen file to
+<code>twig align --settings</code> to apply it. Use <code>twig align --preset macse</code> to run
+MACSE pretrim and joint MACSE together. Omitted keys in hand-written schema 1
+JSON profiles still use the original MACSE defaults. Calibrated profiles save
+the complete settings.
+<a href="../macse-prep/#compare-fragment-trimmers">Fragment trimming</a> ·
+<a href="../macse-align/#comparing-an-intact-protein-alignment-with-joint-macse">Codon alignment engines</a></p>
+<h3 id="alignment-profiles">Alignment profiles</h3>
+<p>Use <code>--preset hybrid</code> for reviewed homolog-blocks, hybrid codon alignment,
+and trimAl. Use <code>--preset macse</code> for MACSE pretrim with a six-amino-acid
+anchor and joint MACSE. Both presets use the prepared isoform parents and
+recheck taxon coverage after post-filtering.</p>
+<p>For finer control, pass one JSON file with <code>twig align --settings FILE</code>.
+Use the long flag names without <code>--</code> under the relevant stage. For example,
+save this as <code>profile.json</code> to compare joint MACSE with a hybrid run while
+keeping reviewed homolog-blocks pretrim.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"stages"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="nt">"align-pre"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">"trim-method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"homolog-blocks"</span><span class="p">,</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">      </span><span class="nt">"fragment-policy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"reviewed"</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">    </span><span class="nt">"align-cds"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"macse"</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">}</span>
+</code></pre></div>
+<p>Schema 1 fills omitted keys from the original MACSE preset. Calibration saves
+all effective settings in each JSON file, so replaying a saved profile also
+replays its settings for unchanged stages.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Profile options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>align-pre</code></td>
+<td><code>trim-method</code>, <code>fragment-policy</code>, <code>reuse-identical-cds</code>, <code>skip-macse-trim</code>, <code>mem-length</code>, <code>min-homology-full</code>, <code>min-homology-internal</code>, <code>min-homology-coverage</code>, <code>min-trim-length-homology-internal</code>, <code>min-trim-length-homology-external</code>, <code>min-retained-seqs</code>, <code>min-retained-nt-length</code></td>
+</tr>
+<tr>
+<td><code>align-cds</code></td>
+<td><code>engine</code>, <code>backbone-min-taxa</code>, <code>backbone-min-sites</code>, <code>fallback-max-refine-iter</code>, <code>max-refine-iter</code></td>
+</tr>
+<tr>
+<td><code>align-post</code></td>
+<td><code>edge-min-coverage</code>, <code>edge-window-size</code>, <code>trimal-algorithm</code>, <code>trimal-res-overlap</code>, <code>trimal-seq-overlap</code>, <code>skip-trimal</code>, <code>min-pair-overlap</code>, <code>min-retained-seqs</code>, <code>min-retained-nt-length</code></td>
+</tr>
+</tbody>
+</table>
+<p>The same option names work in a calibration grid as <code>STAGE.OPTION=VALUE</code>.
+Use <code>true</code> or <code>false</code> for switches. Vary <code>mem-length</code> with MACSE
+pretrimming and <code>max-refine-iter</code> with the joint MACSE engine.</p>
+<p>To compare settings from several stages together, repeat <code>--vary</code>. The first
+value on each axis defines the comparison profile. This example tests eight
+combinations on the same families. A family reuses its pretrim and raw codon
+alignment whenever the corresponding upstream settings match.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--sample-size<span class="w"> </span><span class="m">24</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>--seed<span class="w"> </span><span class="m">2026</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span>--preset<span class="w"> </span>macse<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span>--vary<span class="w"> </span>align-pre.mem-length<span class="o">=</span><span class="m">6</span>,5<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span>--vary<span class="w"> </span>align-cds.max-refine-iter<span class="o">=</span>-1,10<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span>--vary<span class="w"> </span>align-post.trimal-algorithm<span class="o">=</span>automated1,gappyout<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span>-o<span class="w"> </span>calibration/
+</code></pre></div>
+<p>Read <code>comparison.tsv</code> for outcomes, copy changes relative to the first profile,
+and final alignment checksums. <code>executed_seconds</code> excludes reused stages.
+<code>trial.json</code> points to each stage's evidence, including the originating
+execution for a reused alignment. <code>settings/</code> contains one replayable JSON per
+combination. Each saves the effective scientific values from all three stages.
+Prepared inputs supply the same isoform parents and coverage rule in both commands.</p>
+<p><code>recommendation.json</code> ranks the tested settings. A profile must finish every
+family, with a filtering rejection counted as a completed observation. The
+primary criterion is how many families pass the study's taxon-coverage rule.
+Among profiles tied on that count, each family gets the same weight. An
+eligible family's score averages two quantities by default.</p>
+<ul>
+<li><strong>Shared codons</strong> count aligned codons callable in at least half the input
+  taxa, rounded up, with a minimum of two. The count is divided by the best
+  eligible count for that family across the evaluated profiles.</li>
+<li><strong>Occupancy</strong> is the fraction of input-taxon by aligned-codon cells with at
+  least one retained copy containing three A/C/G/T bases. A missing taxon
+  contributes empty cells. Multiple transcripts from one taxon count once.</li>
+</ul>
+<p>An ineligible family contributes zero. <code>--shared-codon-weight</code> controls the
+first quantity's weight on a scale of 0 to 1 (default 0.5). A value of 0 gives
+all secondary weight to occupancy. A value of 1 gives it all to shared codons.
+Tied settings are listed together, with the selected preset's defaults first
+when present.
+The ranking describes the selected panel. Inspect changed representatives and
+independent homolog evidence before adopting a profile for a larger dataset.
+Higher occupancy can result from trimming genuine extensions, and extra callable
+codons can come from a poor isoform alignment.</p>
+<p>To change the weighting after the run, read the saved table again. The command
+prints a new ranking and leaves the original recommendation in place.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--rank-only<span class="w"> </span>calibration/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--shared-codon-weight<span class="w"> </span><span class="m">0</span>.75
+</code></pre></div>
+<p>To tune the hybrid workflow, vary options while keeping its engine fixed.
+For example, compare two trimAl algorithms using the default hybrid preset.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>twig<span class="w"> </span>align-calibrate<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--prepared<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>-o<span class="w"> </span>hybrid-trim-calibration/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--preset<span class="w"> </span>hybrid<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>--vary<span class="w"> </span>align-post.trimal-algorithm<span class="o">=</span>automated1,gappyout
+</code></pre></div>
+<p>Omit <code>--settings</code> and <code>--preset</code> to use the hybrid preset. <code>--resume</code> checks the
+effective settings, the prepared inputs and the software fingerprint. Use a
+separate output directory to compare a different profile.</p>
+<p>Twig selects eligible isoform representatives within each sample and family
+and rechecks taxon coverage after filtering. Inspect <code>alignments/families.tsv</code>
+for family outcomes and <code>alignments/copies.tsv</code> for retained and excluded
+copies.</p>
+<p>Use <code>--shared-core-warning</code> to flag families whose copies cover different
+regions in a quick protein alignment. The flag is advisory. To compare
+hybrid with joint MACSE, run the same families in separate
+directories and inspect copy membership and supported tree splits. Both
+engines retained the same copies in the 14 natural families of the December
+alignment-engine pilot, and nine of the paired trees differed in topology.
+<a href="../align-review/#check-for-a-shared-region-before-codon-alignment">Shared-core review</a> ·
+<a href="../align-review/#resume-an-interrupted-family">Resume an interrupted family</a></p>
+<h2 id="review-the-alignments-and-infer-gene-trees">Review the alignments and infer gene trees</h2>
+<p>For interactive review, start the browser session once <code>twig align</code> has
+created its output directory.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>twig<span class="w"> </span>review<span class="w"> </span>--align<span class="w"> </span>alignments<span class="w"> </span>-o<span class="w"> </span>review<span class="w"> </span>--ssh-host<span class="w"> </span>brain
+</code></pre></div>
+<p>Open the private URL using the printed SSH forwarding command. Families
+appear as their alignment receipts are published. Inspect flagged copies,
+record holds or membership decisions, then publish a snapshot and run the
+<code>twig tree-infer</code> command shown in the browser. The session can watch the
+resulting trees. <a href="../align-review/">Interactive review and evidence</a></p>
+<p>For batch review, create a worksheet from the completed alignments. Review
+its exceptions and record decisions and reasons before applying it.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>twig<span class="w"> </span>review<span class="w"> </span>worksheet<span class="w"> </span>--align<span class="w"> </span>alignments<span class="w"> </span>-o<span class="w"> </span>worksheet
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="c1"># Review and edit worksheet/exceptions.tsv before applying it.</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>twig<span class="w"> </span>review<span class="w"> </span>apply<span class="w"> </span>--align<span class="w"> </span>alignments<span class="w"> </span>--worksheet<span class="w"> </span>worksheet/exceptions.tsv<span class="w"> </span>-o<span class="w"> </span>reviewed
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>twig<span class="w"> </span>tree-infer<span class="w"> </span>--reviewed<span class="w"> </span>reviewed<span class="w"> </span>--threads<span class="w"> </span><span class="m">2</span><span class="w"> </span>--workers<span class="w"> </span><span class="m">2</span><span class="w"> </span>-o<span class="w"> </span>gene-trees
+</code></pre></div>
+<p>The review lists the selected FASTA paths and checksums in
+<code>reviewed/gene-trees/input-manifest.tsv</code> and records held families in the
+review ledger. Tree inference consumes <code>reviewed/</code> and uses IQ-TREE to infer
+one supported unrooted nucleotide tree per selected family. Inspect
+<code>gene-trees/trees.tsv</code> and the corresponding copy ledger.
+<a href="../align-review/#batch-review-with-an-editable-worksheet">Batch review decisions</a> ·
+<a href="../tree-infer/">Tree inference and outputs</a></p>
+<h2 id="root-the-gene-trees">Root the gene trees</h2>
+<p>Supply an independently inferred, explicitly rooted species tree in Newick
+format. Species tree tip labels must match the taxon labels in the copy
+ledger, including voucher labels if the study uses them.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>twig<span class="w"> </span>tree-root<span class="w"> </span>--inferred<span class="w"> </span>gene-trees<span class="w"> </span>--species-tree<span class="w"> </span>species-rooted.nwk<span class="w"> </span>-o<span class="w"> </span>gene-roots
+</code></pre></div>
+<p>For a live review, use the output directory of the published tree-inference
+command as <code>--inferred</code>.</p>
+<p>The command scores possible root edges by reconciliation against the species
+tree and reports the optimal placements. Inspect tied optima before
+interpreting the history of a family.
+<a href="../tree-infer/#evaluate-roots-against-a-species-tree">Root scoring and outputs</a></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

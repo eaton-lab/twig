@@ -67,6 +67,18 @@ def get_parser_review(parsers):
     )
     evidence = parser.add_argument_group("Optional biological evidence")
     evidence.add_argument(
+        "--rescue",
+        type=Path,
+        metavar="DIR",
+        help="Show family homology and native gene checks for targeted locus-revise candidates",
+    )
+    evidence.add_argument(
+        "--conserved-neighborhoods",
+        type=Path,
+        metavar="DIR",
+        help="Assess rescue placement using a conserved hgt-evidence neighborhood run",
+    )
+    evidence.add_argument(
         "--splice-junctions",
         type=Path,
         metavar="TSV",

@@ -25,6 +25,7 @@ from twig.review.evidence import (
 from twig.review.junctions import _junction_index
 from twig.review.overview import _overview
 from twig.review.pins import _inside
+from twig.review.rescue_placement import _ConservedIntervals, _rescue_models
 from twig.review.session import _handoff, _history, _save, _state
 from twig.review.terminal import _terminal_evidence
 from twig.review.trees import _tree, _view
@@ -238,9 +239,23 @@ class _LiveReview:
         if config.get("signatures", self.signatures) != self.signatures:
             raise TwigError("The alignment run signature changed")
         # Reference evidence persists with the session and is pinned on first use.
-        for key in ("species_tree", "placements", "outgroup", "splice_junctions"):
+        additions = {
+            key
+            for key in ("rescue", "conserved_neighborhoods")
+            if getattr(args, key, None) and not config.get(key)
+        }
+        for key in (
+            "species_tree",
+            "placements",
+            "outgroup",
+            "splice_junctions",
+            "rescue",
+            "conserved_neighborhoods",
+        ):
             opt = getattr(args, key, None)
             value = str(opt.resolve()) if isinstance(opt, Path) else opt
+            if key in additions:
+                config[key] = value
             if self.config.exists() and value and value != config.get(key):
                 raise TwigError(f"{key} differs from the saved evidence")
             config.setdefault(key, value)
@@ -270,7 +285,27 @@ class _LiveReview:
                         "Reference placements belong to another alignment run"
                     )
         self.placed, self.hits, self.reference = _placements(report, base, self.pins)
-        if config.get("evidence_pins", self.pins) != self.pins:
+        self.rescue = {}
+        if config["rescue"]:
+            directory = Path(config["rescue"])
+            report = _json(_pin(directory / "rescue.json", self.pins))
+            if (
+                report.get("status") != "completed"
+                or report.get("baseline_sha256") not in align_hashes
+            ):
+                raise TwigError("Supply a completed rescue matching the alignment run")
+            trace = (
+                _ConservedIntervals(config["conserved_neighborhoods"], self.pins)
+                if config["conserved_neighborhoods"]
+                else None
+            )
+            _rescue_models(directory, report, self.roots, self.rescue, self.pins, trace)
+        elif config["conserved_neighborhoods"]:
+            raise TwigError("--conserved-neighborhoods requires --rescue")
+        prior = config.get("evidence_pins", self.pins)
+        if any(self.pins.get(path) != sha for path, sha in prior.items()) or (
+            not additions and prior != self.pins
+        ):
             raise TwigError("Registered review evidence changed")
         config["evidence_pins"] = self.pins
         self.tree_screens = {}
@@ -670,6 +705,12 @@ class _LiveReview:
             expected, excluded = None, set()
         folder, row = self._selected_tree(g, expected)
         if detail:
+            if g in self.rescue:
+                if self.rescue[g]["receipt"] != summary["receipt"]:
+                    raise TwigError(
+                        "Rescue evidence belongs to a different family receipt"
+                    )
+                item["rescue_models"] = self.rescue[g].get("models", [])
             item["placements"] = self.placed.get(g, {})
             for pid, place in item["placements"].items():
                 if (
@@ -710,6 +751,8 @@ class _LiveReview:
             version_inputs.append([val for _, val in sorted(entries.items())])
         if self.junctions:
             version_inputs.append(self.pins[str(self.junctions)])
+        if g in self.rescue:
+            version_inputs.append(_digest(self.rescue[g]))
         version = _digest(version_inputs)
         return (
             dict(

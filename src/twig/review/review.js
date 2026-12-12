@@ -832,6 +832,27 @@ async function loadFamily(id, preferred) {
     value: JSON.parse(row.value)
   }));
   table($("history"), historyRows, ["revision", "reviewer", "utc", "scope", "target", "value", "reason"], "No decisions saved for this family.");
+  const models = family.rescue_models || [];
+  $("rescuePanel").hidden = !models.length;
+  table($("rescueModels"), models.map(m => {
+    const h = m.family_homology, p = m.genomic_placement;
+    return {
+      target: m.taxon, model: m.kind + " " + m.model,
+      native_gene: m.parent_gene || "Unassessed",
+      family_homology: h.shared_codons == null ? "Unassessed · " + readable(h.trial_status) :
+        (h.retained ? "Retained" : "Excluded from trial alignment") + " · " + h.shared_codons + " shared codons of " + h.alignment_codons + " columns" +
+        (h.in_source_frame == null ? "" : " (" + h.in_source_frame + " in source frame)"),
+      genomic_placement: ({
+        supported: "Neighborhood-supported copy",
+        insufficient_flank_evidence: h.status === "shared_codons_observed"
+          ? "Insufficient flank evidence · retain as a homology candidate"
+          : "Insufficient flank evidence · no flanking pair defines an interval",
+        placement_conflict: "Placement conflict · candidate lies outside all resolved intervals",
+      })[p.status] || readable(p.status) + " · " + readable(p.reason),
+      brackets: p.tested == null ? "—" : p.resolved + "/" + p.tested + " resolved; " + p.gapped + " contain gaps",
+      candidate_interval: m.contig + " (" + m.strand + ") " + m.exons.map(([a,b]) => (a+1) + "–" + b).join(", ")
+    };
+  }), undefined, "No saved candidate alignment comparisons.");
   const evidenceRows = family.exceptions.map(row => ({
     applies_to: row.protein_id ? pretty(row.protein_id) : "Whole family",
     trigger: readable(row.trigger),

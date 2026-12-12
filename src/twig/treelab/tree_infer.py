@@ -313,7 +313,11 @@ def _combine_completed(signatures):
                 if g in protected or (
                     g in families
                     and families[g]["reason"]
-                    not in {"failed/unassessed", "timeout/unassessed"}
+                    not in {
+                        "failed/unassessed",
+                        "timeout/unassessed",
+                        "deferred/unassessed",
+                    }
                 ):
                     raise TwigError(f"{g}: duplicate completed or reviewed family")
         for g in signature["groups"]:

@@ -33,6 +33,7 @@ DISPATCH = {
     "hgt-evidence": "..hgt",
     "homolog-recover": "..locus",
     "align": "..seqlab",
+    "align-resolve": "..seqlab",
     "align-pre": "..seqlab",
     "isoform-map": "..seqlab",
     "prepare": "..seqlab",
@@ -131,7 +132,13 @@ def main(cmd: str | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.subcommand in {
-        "align", "align-calibrate", "diamond-pw", "families", "prepare", "review", "tree-infer"
+        "align",
+        "align-calibrate",
+        "diamond-pw",
+        "families",
+        "prepare",
+        "review",
+        "tree-infer",
     }:
         args._command = [parser.prog if cmd else sys.argv[0], *argv]
 

@@ -47,10 +47,11 @@ def _json(path, data):
 
 
 def _inputs(args):
-    return {
-        row["taxon"]: (args.samples.parent / row["pep"]).resolve()
-        for row in _sample_rows(args.samples, {"pep"})
-    }
+    from twig.seqlab.phases import _identity
+
+    rows = list(_sample_rows(args.samples, {"pep"}))
+    args._assemblies = {row["taxon"]: _identity(row) for row in rows if "sample" in row}
+    return {row["taxon"]: (args.samples.parent / row["pep"]).resolve() for row in rows}
 
 
 class _InventoryDigest:
@@ -346,6 +347,11 @@ def _run_pairs(run_pair, pairs, samples, jobs):
 def _search_config(args, version, samples, inventory_hash):
     return dict(
         format="twig-search-v1",
+        **(
+            {"assemblies": args._assemblies}
+            if getattr(args, "_assemblies", None)
+            else {}
+        ),
         samples=samples,
         inventory_sha256=inventory_hash,
         diamond=version,

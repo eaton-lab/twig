@@ -84,6 +84,10 @@ def _read_samples(path):
             raise TwigError(
                 f"{taxon}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
             )
+        if "sample" in row:
+            from twig.seqlab.phases import _identity
+
+            metadata["assembly_identity"] = _identity(row)
         samples[taxon] = (files, metadata)
     return samples
 
@@ -231,6 +235,11 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         else None,
         execute=execute,
         source_links=links,
+        taxon_map={
+            s: m["assembly_identity"]["biological_taxon"]
+            for s, (_, m) in samples.items()
+            if "assembly_identity" in m
+        },
         parent_types={
             t: (
                 "assembler"
@@ -532,6 +541,13 @@ def _prepare(args):
             "samples_without_parent_maps": sorted(samples.keys() - parent_paths.keys()),
             "locus_validation_samples": _locus_references(root, samples),
         }
+        identities = {
+            s: m["assembly_identity"]
+            for s, (_, m) in samples.items()
+            if "assembly_identity" in m
+        }
+        if identities:
+            receipt["assemblies"] = identities
         if coordinates := _validated_coordinates(root, pins):
             receipt["validated_coordinates"] = coordinates
         if family_receipt:

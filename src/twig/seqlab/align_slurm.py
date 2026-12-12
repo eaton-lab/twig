@@ -59,7 +59,7 @@ def _publish_alignments(root, signature):
                 )
                 g, status, coverage, count, retained, rel, sha = doc["family"]
                 selected = ""
-                if g != group or status not in {"completed", "rejected"}:
+                if g != group or status not in {"completed", "rejected", "deferred"}:
                     raise TwigError(f"{group}: missing successful alignment receipt")
                 if rel:
                     source = (root / rel).resolve()
@@ -193,6 +193,7 @@ def _align_batch(args):
                         settings=sig["settings"],
                         run_digest=run_digest,
                         retry_source=sig.get("retry_from"),
+                        limits=sig.get("deferral_limits"),
                         worker_fds=(read_fd, lock_fd),
                         hit_cache=hit_cache,
                         core_warning=sig.get("shared_core_warning", False),
@@ -212,7 +213,7 @@ def _align_batch(args):
                     failures = [
                         r[0]
                         for r in pool.map(fit, panel.items())
-                        if r[1] not in {"completed", "rejected"}
+                        if r[1] not in {"completed", "rejected", "deferred"}
                     ]
                 if failures:
                     raise TwigError(

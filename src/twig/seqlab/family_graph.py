@@ -81,11 +81,17 @@ def _row_max(matrix):
 
 def _save_block(search, record, lengths, mode, tmp):
     i, j = record["query"], record["target"]
-    matrix = _read_block(
-        search / record["path"],
-        record["sha256"],
-        (len(lengths[i]), len(lengths[j])),
-        i == j,
+    from twig.seqlab.phases import _pool_block
+
+    matrix = (
+        _pool_block(search, record["parts"])
+        if "parts" in record
+        else _read_block(
+            search / record["path"],
+            record["sha256"],
+            (len(lengths[i]), len(lengths[j])),
+            i == j,
+        )
     )
     rows = np.repeat(np.arange(matrix.shape[0]), np.diff(matrix.indptr))
     cols = matrix.indices

@@ -39,3 +39,17 @@ def test_block_projection(tmp_path, monkeypatch):
     assert all(b["gap_fraction"] == 0 for b in d["blocks"])
     with pytest.raises(TwigError, match="new preview"):
         _preview(src, out, target=2, landmarks=4, align=True)
+
+
+def test_no_backbone_keeps_every_copy_without_predicting_enrichment(tmp_path):
+    src = tmp_path / "ambiguous.fa"
+    src.write_text("".join(f">{name}__id\n{'N'*60}\n" for name in "ABCD"))
+    out = tmp_path / "out"
+    result = _preview(
+        src, out, target=2, landmarks=4, align=True, limits={"additions": 2}
+    )
+    assert result["uncertain"] == 4
+    assert result["additions"] == 0 and not result["reasons"]
+    assert result["unresolved"] and result["placed"] == 0
+    assert not (out / "guide.nwk").exists()
+    assert len((out / "members.tsv").read_text().splitlines()) == 5

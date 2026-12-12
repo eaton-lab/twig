@@ -74,6 +74,7 @@ def _write_exclusions(root, groups):
 
 
 def _coverage(policy, taxa):
+    taxa = {policy.get("taxon_map", {}).get(t, t) for t in taxa}
     if "coverage_groups" in policy:
         rules = {
             name: (v["min_taxa"], set(v["taxa"]))

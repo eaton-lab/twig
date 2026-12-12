@@ -5,7 +5,7 @@ import json
 import re
 
 from twig.locus.annotation import _fasta
-from twig.seqlab.isoform_map import _SAMPLE, _open_text, _reader
+from twig.seqlab.isoform_map import _SAMPLE
 from twig.utils.exceptions import TwigError
 
 _SAFE = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789."
@@ -37,18 +37,9 @@ def _source_id(taxon, identifier):
 
 
 def _sample_rows(path, required):
-    seen = set()
-    with _open_text(path) as stream:
-        rows = _reader(stream, path, {"taxon", *required})
-        for row in rows:
-            taxon = row["taxon"]
-            if None in row or None in row.values():
-                raise TwigError(f"{path}:{rows.line_num}: malformed sample row")
-            _validate_sample(taxon, seen, f"{path}:{rows.line_num}")
-            seen.add(taxon)
-            yield row
-    if not seen:
-        raise TwigError(f"{path}: the sample manifest is empty")
+    from twig.seqlab.phases import _identity_rows
+
+    yield from _identity_rows(path, required)
 
 
 def _validate_sample(taxon, seen, location):
@@ -141,6 +132,15 @@ def _verify_group_receipt(groups, samples):
         or _sha256(groups) != data["memberships_sha256"]
     ):
         raise TwigError(f"{groups}: family membership checksum mismatch")
+    identities = {
+        s: m["assembly_identity"]
+        for s, (_, m) in samples.items()
+        if "assembly_identity" in m
+    }
+    if identities != data.get("assemblies", {}):
+        raise TwigError(
+            "Assembly identities differ from the family search; verify sample, taxon and phase labels"
+        )
     if set(data["proteins"]) != set(samples):
         raise TwigError("Family inventory and sample manifest have different taxa")
     for taxon, (files, _) in samples.items():

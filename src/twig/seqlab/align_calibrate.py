@@ -160,15 +160,17 @@ def _prefix_trials(task, *, out, post_options):
     ]
 
 
-def _codon_support(retained, input_taxa):
+def _codon_support(retained, input_taxa, taxon_map=None):
     """Count each input taxon once at each fully callable aligned codon."""
+    taxon_map = taxon_map or {}
+    input_taxa = {taxon_map.get(t, t) for t in input_taxa}
     length = len(next(iter(retained.values()), "")) // 3
     coverage = [set() for _ in range(length)]
     for name, seq in retained.items():
         taxon = name.partition("__")[0]
         for i in range(length):
             if all(base in _DNA for base in seq[3 * i : 3 * i + 3].upper()):
-                coverage[i].add(taxon)
+                coverage[i].add(taxon_map.get(taxon, taxon))
     # Keep the denominator fixed across profiles. Dropping a gappy taxon must
     # not improve occupancy simply by removing it from the denominator.
     threshold = max(2, (len(input_taxa) + 1) // 2)
@@ -477,6 +479,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                     f"{og}: calibration alignment introduced unexpected IDs"
                 )
             taxa = {name.partition("__")[0] for name in retained}
+            taxa = {policy.get("taxon_map", {}).get(t, t) for t in taxa}
             coverage = "unavailable"
             report = directory / "filtered.coverage.json"
             if report.is_file():
@@ -527,7 +530,9 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                 ]
             )
             shared, occupancy = _codon_support(
-                retained, {name.partition("__")[0] for name in inputs[og]}
+                retained,
+                {name.partition("__")[0] for name in inputs[og]},
+                policy.get("taxon_map"),
             )
             comparisons.append(
                 dict(

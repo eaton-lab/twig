@@ -227,7 +227,9 @@ def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
     _require(not wanted, f"Missing source CDS for {taxon}: {list(wanted)[:5]}")
 
 
-def _write_bucket(index, bucket, groups, *, root, with_parents, parent_types=None):
+def _write_bucket(
+    index, bucket, groups, *, root, with_parents, parent_types=None, taxon_map=None
+):
     """Write the disjoint set of groups owned by one export batch."""
     manifest = []
     with bucket.with_suffix(".members").open(
@@ -296,6 +298,8 @@ def _write_bucket(index, bucket, groups, *, root, with_parents, parent_types=Non
                     str(parent_path.relative_to(root)),
                     _sha256(parent_path),
                 ]
+            if taxon_map:
+                occupancy = len({taxon_map[row[0].decode()] for row in rows})
             sizes = [len(row[-1]) for row in rows]
             manifest.append(
                 [
@@ -323,6 +327,7 @@ def _write_groups(
     *,
     execute=map,
     parent_types=None,
+    taxon_map=None,
 ):
     """Write the verified FASTAs and reversible member and work manifests."""
     grouped_batches = [{} for _ in buckets]
@@ -330,7 +335,11 @@ def _write_groups(
         grouped_batches[batch][group] = groups[group]
 
     write_bucket = partial(
-        _write_bucket, root=root, with_parents=with_parents, parent_types=parent_types
+        _write_bucket,
+        taxon_map=taxon_map,
+        root=root,
+        with_parents=with_parents,
+        parent_types=parent_types,
     )
     batches = execute(write_bucket, range(len(buckets)), buckets, grouped_batches)
     manifest = []
@@ -455,7 +464,7 @@ def _coverage_counts(present, rules):
     return observed, failed
 
 
-def _write_selection(root, min_taxa, taxa, min_taxa_map=None):
+def _write_selection(root, min_taxa, taxa, min_taxa_map=None, taxon_map=None):
     """Partition the verified work manifest by distinct-taxon coverage."""
     target = root / "selection"
     target.mkdir()
@@ -464,10 +473,14 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None):
     sample_sets, policy = {}, {"min_taxa": min_taxa}
     present = defaultdict(set)
     if min_taxa_map is not None:
-        sample_sets, pin = _coverage_rules(min_taxa_map, taxa)
+        sample_sets, pin = _coverage_rules(
+            min_taxa_map, set(taxon_map.values()) if taxon_map else taxa
+        )
         with (root / "members.tsv").open(newline="") as stream:
             for member in csv.DictReader(stream, delimiter="\t"):
-                present[member["orthogroup"]].add(member["taxon"])
+                present[member["orthogroup"]].add(
+                    taxon_map[member["taxon"]] if taxon_map else member["taxon"]
+                )
         policy = {
             "min_taxa_map": str(min_taxa_map),
             "min_taxa_map_sha256": pin,
@@ -501,6 +514,7 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None):
             )
     receipt = {
         **policy,
+        **({"taxon_map": taxon_map} if taxon_map else {}),
         "manifest_sha256": _sha256(source),
         "eligible_sha256": _sha256(target / "eligible.tsv"),
         **counts,
@@ -627,13 +641,15 @@ def _export(
     execute=map,
     source_links=None,
     parent_types=None,
+    taxon_map=None,
 ):
     """Build stable alignment inputs from explicit source paths."""
     _require(
         not output.exists() and not output.is_symlink(), f"Will not overwrite {output}"
     )
     _require(
-        min_taxa is None or 1 <= min_taxa <= len(taxa),
+        min_taxa is None
+        or 1 <= min_taxa <= (len(set(taxon_map.values())) if taxon_map else len(taxa)),
         "Choose a minimum between 1 and the number of taxa in the run",
     )
     members = {taxon: {} for taxon in taxa}
@@ -718,6 +734,7 @@ def _export(
             bool(parent_paths) or source_links is not None,
             execute=execute,
             parent_types=parent_types,
+            taxon_map=taxon_map,
         )
         if results.is_dir():
             (root / "orthofinder_results").symlink_to(results, target_is_directory=True)
@@ -735,7 +752,7 @@ def _export(
                 "members_sha256": _sha256(root / "members.tsv"),
                 "unassigned_records_sha256": _sha256(root / "unassigned.tsv"),
                 "groups": len(groups),
-                "taxa": len(taxa),
+                "taxa": len(set(taxon_map.values())) if taxon_map else len(taxa),
                 "grouped_proteins": grouped,
                 "unassigned_proteins": len(unassigned),
                 "inferred_unassigned_proteins": sum(
@@ -747,7 +764,9 @@ def _export(
         if parent_paths:
             receipt["isoform_parent_source_sha256"] = parent_pins
         if min_taxa is not None or min_taxa_map is not None:
-            receipt["selection"] = _write_selection(root, min_taxa, taxa, min_taxa_map)
+            receipt["selection"] = _write_selection(
+                root, min_taxa, taxa, min_taxa_map, taxon_map
+            )
         (root / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         _require(not output.exists(), f"Will not overwrite {output}")
         root.rename(output)

@@ -142,6 +142,14 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
         raise TwigError(f"{g}: input count differs from copy ledger")
     seqs, source = {}, ""
     reason = coverage if status == "completed" else status
+    if status == "deferred":
+        for name, pin in doc["files"].items():
+            if name.endswith("/pre.nt.fa.complexity.json"):
+                limits = _json(_pin(_inside(root, name), pins, pin))
+                reason = "Deferred before alignment. " + ", ".join(
+                    f"{k} {limits[k]} > {limits['limits'][k]}"
+                    for k in limits["reasons"]
+                )
     if status == "completed" and not rel:
         # A below-coverage family may still have a final, inspectable alignment.
         candidates = [
@@ -226,7 +234,7 @@ def _family_summary(root, g, policy):
         reason=f["reason"],
         copies=len(seqs),
         retained_ids=frozenset(seqs),
-        taxa=len({roster[p] for p in seqs}),
+        taxa=len({policy.get("taxon_map", {}).get(roster[p], roster[p]) for p in seqs}),
         columns=columns,
         called=called,
         informative=informative,
@@ -807,6 +815,13 @@ class _LiveReview:
             pins.update(self.pins)
             item["source_parents"] = _source_parents(root, g, item["copies"], pins)
             if g in self.neighborhoods:
+                if self.neighborhoods[g].get("phased"):
+                    prepared = (
+                        Path(_json(root / "run.json")["signature"]["prepared"])
+                        / "prepare.json"
+                    )
+                    _pin(prepared, pins, self.neighborhoods[g]["prepare_sha256"])
+                    item["phased_neighborhoods"] = self.neighborhoods[g]["phased"]
                 item["native_neighborhoods"] = _bound_neighborhoods(
                     self.neighborhoods[g], summary["receipt"], item
                 )

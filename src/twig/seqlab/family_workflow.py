@@ -115,6 +115,7 @@ def _align_steps(
     settings=None,
     cache=None,
     core_policy=None,
+    limits=None,
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
 ):
@@ -176,6 +177,16 @@ def _align_steps(
     stages = {}
     prefix_key = ()
     for name, parser, options, expected, prefix in jobs:
+        if name == "align-cds" and limits:
+            from twig.seqlab.align_resolve import _complexity
+            from twig.utils.provenance_schema import _atomic_json
+
+            # Assess restored pretrim checkpoints as well as newly trimmed inputs.
+            _, _, metrics = _complexity(pre, limits, settings.get("align-cds"))
+            _atomic_json(Path(str(pre) + ".complexity.json"), metrics)
+            if metrics["reasons"]:
+                stages["complexity"] = dict(status="deferred", **metrics)
+                break
         if checkpoints is not None:
             restored = checkpoints.restore(name, expected, prefix)
             if restored is not None:

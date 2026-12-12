@@ -436,6 +436,9 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         else {}
     )
     context = _reference_context(prepared)
+    mapping = {
+        s: m["biological_taxon"] for s, m in prepared.get("assemblies", {}).items()
+    }
     reviewed = getattr(args, "fragment_policy", "original") == "reviewed"
     cache = getattr(args, "hit_cache", None)
     for name, seq in seqs.items():
@@ -465,13 +468,13 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             )
         translation = _translate(seq.upper().replace("U", "T"))
         intact = len(seq) % 3 == 0 and "*" not in translation[:-1]
-        ends[(taxon, token)] = (
+        ends[(mapping.get(taxon, taxon), token)] = (
             intact and translation.startswith("M"),
             intact and translation.endswith("*"),
         )
         protein = translation.replace("*", "X")
         if protein.strip("X"):
-            targets[protein].append((taxon, token))
+            targets[protein].append((mapping.get(taxon, taxon), token))
     out = Path(f"{prefix}.tmp.trimmed.nt.fa")
     evidence = dict(
         method="homolog-blocks",
@@ -560,7 +563,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         evidence["subject_ids"] = list(targets.values())
         evidence["diamond_version"] = _command("version")
         ranking = {}
-        all_taxa = set(taxa.values())
+        all_taxa = {mapping.get(t, t) for t in taxa.values()}
         with out.open("w") as f, Path(f"{prefix}.trim_info").open(
             "w", newline=""
         ) as info:
@@ -569,11 +572,12 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             for name, sequence in seqs.items():
                 seq = sequence.upper().replace("U", "T")
                 i, taxon = indices[seq], taxa[name]
+                biological = mapping.get(taxon, taxon)
                 report = _classify(
                     seq,
                     peers.get(i, {}),
                     refs.get(i, {}),
-                    taxon,
+                    biological,
                     args,
                     len(all_taxa) - 1,
                 )
@@ -582,7 +586,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     seq,
                     report,
                     [*peer_traces.get(i, ()), *ref_traces.get(i, ())],
-                    taxon,
+                    biological,
                     args.min_homology_coverage,
                     bool(kind == "genome" and context[taxon]["genome"]),
                     args.min_trim_length_homology_internal,
@@ -601,7 +605,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     report["flags"].append("check_own_genome_and_splice_junctions")
                 if reviewed:
                     _reviewed_mask(
-                        report, _translate(seq), peers.get(i, {}), taxon, proteins
+                        report, _translate(seq), peers.get(i, {}), biological, proteins
                     )
                 kept = np.ones(len(seq), dtype=bool)
                 for a, b in report["masked"]:
@@ -636,6 +640,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                 )
                 report.update(
                     taxon=taxon,
+                    **({"biological_taxon": biological} if mapping else {}),
                     source_kind=kind,
                     parent=parent,
                 )

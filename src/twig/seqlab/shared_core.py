@@ -95,7 +95,12 @@ def _write_core(pre, policy):
                 msa[n] = "-" * width
             result = _assess_core(
                 msa,
-                {n: n.split("__", 1)[0] for n in records},
+                {
+                    n: policy.get("taxon_map", {}).get(
+                        n.split("__", 1)[0], n.split("__", 1)[0]
+                    )
+                    for n in records
+                },
                 {n for n in records if not flags[n]},
                 policy,
             )

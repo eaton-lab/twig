@@ -26,7 +26,11 @@ def _build_neighborhoods(args):
         pins,
         signature.get("code_and_tools", {}).get("reference_context"),
     )
-    samples = _json(prepared)["samples"]
+    from twig.review.phased import _phase_candidates, _phase_evidence
+
+    bundle = _json(prepared)
+    samples = bundle["samples"]
+    phase_pairs = {}
     groups = sorted(set(args.groups or signature["groups"]))
     if set(groups) - set(signature["groups"]) or any(
         not GROUP_LABEL.fullmatch(g) for g in groups
@@ -44,6 +48,21 @@ def _build_neighborhoods(args):
         if not item["seqs"]:
             continue
         parents = _source_parents(align, g, item["copies"], evidence)
+        if bundle.get("assemblies"):
+            partners = list(
+                _phase_candidates(
+                    bundle["assemblies"],
+                    {p: v for p, v in parents.items() if p in item["seqs"]},
+                )
+            )
+            if partners:
+                phase_pairs[g] = partners
+                families[g] = dict(
+                    receipt=evidence[str(receipt)],
+                    pairs=[],
+                    phased=partners,
+                    prepare_sha256=pins[str(prepared)],
+                )
         bins = defaultdict(list)
         for p, seq in item["seqs"].items():
             parent = parents.get(p, {})
@@ -75,6 +94,7 @@ def _build_neighborhoods(args):
         )
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
+    _phase_evidence(bundle, phase_pairs)
     number = 0
     for sample, rows in sorted(pairs.items()):
         sample_files = samples.get(sample, {})
@@ -127,6 +147,22 @@ def _bound_neighborhoods(record, receipt, item):
     """Reject stale alignments and evidence attached to the wrong copies or loci."""
     if record["receipt"] != receipt:
         raise TwigError("Native neighborhoods belong to a different family receipt")
+    for pair in record.get("phased", []):
+        for sample, (contig, gene), members in zip(
+            pair["samples"], pair["loci"], pair["copies"], strict=True
+        ):
+            for p in members:
+                parent = item["source_parents"].get(p, {})
+                if (
+                    p not in item["seqs"]
+                    or item["copies"][p]["taxon"] != sample
+                    or parent.get("kind") != "gff"
+                    or parent.get("contig") != contig
+                    or parent.get("gene") != gene
+                ):
+                    raise TwigError(
+                        "Phased evidence differs from the native parent map"
+                    )
     for pair in record["pairs"]:
         a, b = pair["copies"]
         if a == b or a not in item["seqs"] or item["seqs"].get(b) != item["seqs"][a]:

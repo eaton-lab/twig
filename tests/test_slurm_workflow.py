@@ -11,7 +11,7 @@ from twig.seqlab import align, align_slurm
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
-def _prepared(tmp_path):
+def _prepared(tmp_path, sequence="GCTAGG"):
     root = tmp_path / "PREP"
     table = root / "orthogroups" / "selection" / "eligible.tsv"
     table.parent.mkdir(parents=True)
@@ -21,8 +21,10 @@ def _prepared(tmp_path):
         for group, batch in zip(groups, (0, 0, 2), strict=True):
             path = table.parent.parent / group / "input.cds.fa"
             path.parent.mkdir()
-            path.write_text("".join(f">{taxon}__copy\nGCTAGG\n" for taxon in "ABCD"))
-            stream.write(f"{group}\t{batch}\t4\t6\t{digest_file(path)}\n")
+            path.write_text(
+                "".join(f">{taxon}__copy\n{sequence}\n" for taxon in "ABCD")
+            )
+            stream.write(f"{group}\t{batch}\t4\t{len(sequence)}\t{digest_file(path)}\n")
     _atomic_json(
         root / "prepare.json",
         {
@@ -464,3 +466,38 @@ def test_retry_stage_import_and_conflict_guard(tmp_path, monkeypatch):
     _ready(old, "OG2")
     with pytest.raises(TwigError, match="duplicate completed"):
         _combine_completed({old: sig, new: retry})
+
+
+def test_defer_after_pretrim(tmp_path, monkeypatch, capsys):
+    _slurm(tmp_path, monkeypatch)
+    import random
+    import shutil
+
+    if not shutil.which("diamond"):
+        import pytest
+
+        pytest.skip("requires DIAMOND")
+    seq = "".join(
+        random.Random(3).choices(
+            "GCT TGT GAT GAA TTT GGT CAT ATT AAA CTT ATG AAT CCT CAA CGT TCT ACT GTT TGG TAT".split(),
+            k=110,
+        )
+    )
+    prep, _ = _prepared(tmp_path, seq)
+    root = tmp_path / "DEFER"
+    data = json.loads((prep / "prepare.json").read_text())
+    data["samples"] = {taxon: {} for taxon in "ABCD"}
+    _atomic_json(prep / "prepare.json", data)
+    assert (
+        main(
+            f"align -i {prep} -o {root} --groups OG3 --defer-over-copies 1 --slurm-init"
+        )
+        == 0
+    )
+    assert main(f"align -o {root} --batch 2") == 0
+    doc = json.loads((root / "twig-post/OG3/family.json").read_text())
+    assert doc["family"][1] == "deferred"
+    assert any(name.endswith("pre.nt.fa.complexity.json") for name in doc["files"])
+    assert not (root / "twig-align/OG3/aligned.nt.fa").exists()
+    assert main(f"align -o {root} --retry-plan") == 0
+    assert "OG3" in capsys.readouterr().out

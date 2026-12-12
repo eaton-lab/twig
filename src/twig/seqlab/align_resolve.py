@@ -1,6 +1,7 @@
 """Explore large pretrimmed families without replacing the full-family result."""
 
 import csv
+import json
 from argparse import Namespace
 from pathlib import Path
 from statistics import median
@@ -16,16 +17,32 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
-def _complexity(pre, limits):
+def _complexity(pre, limits, options=None):
     """Estimate size and enrichment load from exactly the retained pretrim copies."""
     records = dict(_unique_fasta(pre))
     evidence = Path(str(pre.resolve()) + ".homolog-blocks.json")
     flags = _screen(records, evidence if evidence.is_file() else None, [])
     sizes = list(map(len, records.values()))
+    options = options or {}
+    uncertain = sum(map(bool, flags.values()))
+    # Without independent intact taxa hybrid routes directly to joint MACSE.
+    # Actual site overlap can still force fallback later.
+    evidence_rows = (
+        json.loads(evidence.read_text())["sequences"] if evidence.is_file() else {}
+    )
+    intact_taxa = {
+        evidence_rows.get(n, {}).get("biological_taxon") or n.partition("__")[0]
+        for n in records
+        if not flags[n]
+    }
+    can_enrich = options.get("engine", "hybrid") == "hybrid" and len(
+        intact_taxa
+    ) >= options.get("backbone-min-taxa", 3)
     metrics = dict(
         copies=len(records),
         nt=sum(sizes),
-        additions=sum(map(bool, flags.values())),
+        uncertain=uncertain,
+        additions=uncertain if can_enrich else 0,
         longest_nt=max(sizes, default=0),
         median_nt=median(sizes) if sizes else 0,
     )
@@ -45,6 +62,10 @@ def _complexity(pre, limits):
     )
 
 
+class _NoGuide(TwigError):
+    """Insufficient biological diversity for a preview."""
+
+
 def _guide(proteins, max_seeds, target):
     """Build a bounded protein word guide, splitting by edges solely to divide work."""
     import toytree
@@ -54,7 +75,7 @@ def _guide(proteins, max_seeds, target):
         for n, p in sorted(proteins.items())
     }
     if len(words) < 3:
-        raise TwigError(
+        raise _NoGuide(
             "At least three intact, informative proteins are required for a guide"
         )
     # Choose diverse landmarks, avoiding a quadratic matrix across all copies.
@@ -77,7 +98,7 @@ def _guide(proteins, max_seeds, target):
         columns.append(col)
         nearest = np.minimum(nearest, col)
     if len(chosen) < 3:
-        raise TwigError(
+        raise _NoGuide(
             "Fewer than three distinct protein word sets; no supported subdivision"
         )
     matrix = np.column_stack(columns)
@@ -141,10 +162,16 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
         for n, s in records.items()
         if not flags[n] and len(s) >= 21
     }
-    tree, seeds, assign = _guide(proteins, landmarks, target)
+    try:
+        tree, seeds, assign = _guide(proteins, landmarks, target)
+    except _NoGuide as error:
+        tree, seeds, assign = None, [], {}
+        stats["unresolved"] = str(error)
     out.mkdir(parents=True)
-    (out / "guide.nwk").write_text(tree + "\n")
-    files = ["guide.nwk", "members.tsv"]
+    files = ["members.tsv"]
+    if tree:
+        (out / "guide.nwk").write_text(tree + "\n")
+        files.append("guide.nwk")
     blocks = {}
     tips = {n: f"S{i:04}" for i, n in enumerate(seeds)}
     with (out / "members.tsv").open("x", newline="") as stream:
@@ -154,7 +181,13 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
         )
         for n in records:
             b, reason, ref, score = assign.get(
-                n, ("", ",".join(flags[n]) or "short", "", "")
+                n,
+                (
+                    "",
+                    ",".join(flags[n]) or ("no_guide" if n in proteins else "short"),
+                    "",
+                    "",
+                ),
             )
             writer.writerow((n, tips.get(n, ""), b, reason, tips.get(ref, ""), score))
             if b:

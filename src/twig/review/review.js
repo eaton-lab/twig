@@ -148,6 +148,18 @@ function renderReasons() {
   panel.replaceChildren();
   familyFlags.replaceChildren();
   showNativeTies(familyFlags);
+  for (const pair of family.phased_neighborhoods || []) {
+    const card = node("details");
+    card.className = "flag-copy";
+    const title = pair.taxon + " · " + pair.individual + " · " + pair.haplotypes.join(" / ");
+    const score = v => v == null ? "unassessed" : (100 * v).toFixed(1) + "%";
+    card.append(node("summary", title + " · " + readable(pair.status)));
+    pair.samples.forEach((sample, i) => card.append(node("p",
+      sample + " · " + pair.loci[i].join(" / ") + " · " + pair.copies[i].map(label).join(", "))));
+    card.append(node("p", pair.anchors.length + " reciprocal neighbor matches. Flank word similarity upstream " +
+      score(pair.up) + ", downstream " + score(pair.down) + ". Both copies remain available. Shared neighborhoods alone cannot establish allelism."));
+    familyFlags.append(card);
+  }
   const core = item.shared_core;
   if (core?.status === "warning") {
     const card = node("div");

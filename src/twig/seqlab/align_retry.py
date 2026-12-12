@@ -54,7 +54,7 @@ def _retry_inputs(args):
         receipt = root / "twig-post" / g / "family.json"
         if receipt.exists():
             row = json.loads(receipt.read_bytes())["family"]
-            if row[0] != g or row[1] not in {"failed", "timeout"}:
+            if row[0] != g or row[1] not in {"failed", "timeout", "deferred"}:
                 raise TwigError(f"{g}: only unfinished families may be retried")
     args.prepared = Path(sig["prepared"])
     args.shared_core_warning = sig.get("shared_core_warning", False)

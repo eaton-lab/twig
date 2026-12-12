@@ -70,6 +70,7 @@ def _worker(path):
         spec["post_options"],
         settings=spec.get("settings"),
         core_policy=spec.get("core_policy"),
+        limits=spec.get("limits"),
         hit_cache=hit_cache,
         checkpoints=_Checkpoints(
             Path(spec["project"]), spec["group"], spec["identity"]
@@ -89,6 +90,7 @@ def _family(
     core_warning=False,
     run_digest=None,
     retry_source=None,
+    limits=None,
     worker_fds=(),
     hit_cache=_PROJECT_HIT_CACHE,
 ):
@@ -105,7 +107,7 @@ def _family(
             raise TwigError(f"{group}: prepared inputs have changed")
         if (
             previous["files"]
-            and previous["family"][1] in {"completed", "rejected"}
+            and previous["family"][1] in {"completed", "rejected", "deferred"}
             and all(
                 (root / name).resolve().is_relative_to(root)
                 and (root / name).is_file()
@@ -142,6 +144,7 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            limits=limits,
             **(
                 {"hit_cache": str(hit_cache) if hit_cache is not None else None}
                 if hit_cache is not _PROJECT_HIT_CACHE
@@ -153,7 +156,7 @@ def _family(
     env = dict(os.environ)
     if worker_fds:
         env["TWIG_ALIGN_CONTROLLER_FD"] = str(worker_fds[0])
-    env["PYTHONPATH"] = os.pathsep.join(str(Path(p).resolve()) for p in sys.path if p)
+    env.pop("PYTHONPATH", None)
     with (work / "execution.log").open("x") as stream:
         try:
             rc = _bounded_command(
@@ -185,7 +188,15 @@ def _family(
         else:
             coverage = (
                 "eligible"
-                if len({k.split("__", 1)[0] for k in retained}) >= policy["min_taxa"]
+                if len(
+                    {
+                        policy.get("taxon_map", {}).get(
+                            k.split("__", 1)[0], k.split("__", 1)[0]
+                        )
+                        for k in retained
+                    }
+                )
+                >= policy["min_taxa"]
                 else "below_min_taxa"
             )
     pre_ids = {h.split()[0] for h, _ in _unique_fasta(pre)} if pre.is_file() else None
@@ -246,6 +257,19 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
+    limits = {
+        k: getattr(args, "defer_over_" + k)
+        for k in ("copies", "nt", "additions")
+        if getattr(args, "defer_over_" + k, None) is not None
+    }
+    if limits and (
+        any(v < 1 for v in limits.values())
+        or args.batch is not None
+        or args.status
+        or args.retry_plan
+        or args.finalize
+    ):
+        raise TwigError("Specify positive deferral limits when initializing a run")
     retry_plan = getattr(args, "retry_plan", False)
     retry = None
     strategy = getattr(args, "retry_fallback", None)
@@ -460,6 +484,8 @@ def run_align(args: Namespace) -> None:
             alignment_code=_alignment_code(source),
             settings=settings,
         )
+        if limits:
+            signature["deferral_limits"] = limits
         if retry:
             signature["retry_from"] = dict(ancestry, strategy=strategy)
         if reference_pep is not None:
@@ -551,6 +577,11 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
                 run_digest=run_digest,
                 worker_fds=(reader.fileno(), lock_fd),
                 core_warning=getattr(args, "shared_core_warning", False),
+                limits={
+                    k: getattr(args, "defer_over_" + k)
+                    for k in ("copies", "additions", "nt")
+                    if getattr(args, "defer_over_" + k, None)
+                },
             )
 
     failures = []
@@ -607,7 +638,7 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
             families.flush()
             copies.flush()
             trees.flush()
-            if family[1] not in {"completed", "rejected"}:
+            if family[1] not in {"completed", "rejected", "deferred"}:
                 failures.append(family[0])
             if count == 1 or count == total or count % report_every == 0:
                 logger.info("Family decisions recorded: {:,}/{:,}", count, total)

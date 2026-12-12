@@ -192,6 +192,15 @@ def _cluster(args, search, started_at, started):
     logger.info("Verifying DIAMOND search receipt and protein inventory")
     before = _sha256(search / "search.json")
     source, ids, lengths = _load_search(search)
+    from twig.seqlab.phases import _pool
+
+    ids, lengths, hit_blocks = _pool(source, ids, lengths)
+    if "assemblies" in source:
+        logger.info(
+            "Pooling {} assemblies into {} biological taxa for scoring",
+            len(source["samples"]),
+            len(lengths),
+        )
     logger.info(
         "Verified {:,} proteins across {} samples",
         len(ids),
@@ -206,7 +215,7 @@ def _cluster(args, search, started_at, started):
         out = tmp / "export"
         out.mkdir()
         graph = _write_graph(
-            search, source["hits"], lengths, args.scoring, args.threads, tmp
+            search, hit_blocks, lengths, args.scoring, args.threads, tmp
         )
         result = tmp / "clusters.mci"
         cmd = [
@@ -258,6 +267,11 @@ def _cluster(args, search, started_at, started):
             out / "twig-families.json",
             dict(
                 format="twig-families-v1",
+                **(
+                    {"assemblies": source["assemblies"]}
+                    if "assemblies" in source
+                    else {}
+                ),
                 memberships=memberships.name,
                 memberships_sha256=_sha256(memberships),
                 unassigned_sha256=_sha256(out / "unassigned.tsv"),

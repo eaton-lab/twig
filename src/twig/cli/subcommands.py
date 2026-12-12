@@ -1635,6 +1635,17 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="DIR|JSON",
         help="Use the recommendation from a calibration directory or select a specific profile JSON.",
     )
+    for key, unit in (
+        ("copies", "retained copies"),
+        ("additions", "uncertain copies"),
+        ("nt", "total CDS bases"),
+    ):
+        scientific.add_argument(
+            "--defer-over-" + key,
+            type=int,
+            metavar="N",
+            help=f"Defer before alignment when {unit} exceed N [off].",
+        )
     scientific.add_argument(
         "--shared-core-warning",
         action="store_true",
@@ -3859,3 +3870,64 @@ def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentPar
     from twig.hgt.cli import get_parser_hgt_evidence as register
 
     return register(parser)
+
+
+def get_parser_align_resolve(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure the exploratory large-family command.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Main CLI registry, or None to build an independent parser.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser for a pretrimmed family and an independent output directory.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    p = command_parser(
+        parser,
+        "align-resolve",
+        "Preview smaller blocks of a deferred family.",
+        epilog="Examples\n--------\n  twig align-resolve \\\n    -i aligned/twig-pre/OG1/pre.nt.fa \\\n    -o previews/OG1/ \\\n    --align-blocks",
+    )
+    p.description = _command_outline(
+        "align-resolve",
+        "Group intact pretrimmed copies using a protein word distance guide. Keep uncertain copies in the ledger. Blocks are computational proposals only. No family tree, alignment or review decision is replaced.",
+    )
+    p.add_argument(
+        "-i",
+        "--input",
+        type=Path,
+        required=True,
+        metavar="FASTA",
+        help="Single pre.nt.fa with adjacent evidence when available.",
+    )
+    p.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New preview directory.",
+    )
+    p.add_argument(
+        "--target",
+        type=int,
+        default=100,
+        help="Target copies per block, not a strict cap [100].",
+    )
+    p.add_argument(
+        "--landmarks", type=int, default=64, help="Maximum guide tips, 3 to 256 [64]."
+    )
+    p.add_argument(
+        "--align-blocks",
+        action="store_true",
+        help="Realign intact groups with MAFFT and project original codons.",
+    )
+    return p

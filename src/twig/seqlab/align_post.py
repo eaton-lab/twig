@@ -25,7 +25,6 @@ import toytree
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.isoform_map import _SAMPLE, _open_text, _reader
 from twig.seqlab.orthogroup_cds import _coverage_counts, _coverage_rules, _sha256
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance import (
@@ -668,33 +667,23 @@ def _retained_taxa(names, roster):
         taxon, _, sequence = fields[0].partition("__") if fields else ("", "", "")
         if not sequence or taxon not in roster:
             raise TwigError(f"Coverage requires a sample-scoped Twig ID: {name!r}")
-        present.add(taxon)
+        present.add(roster[taxon] if isinstance(roster, dict) else taxon)
     return present
 
 
 def _load_coverage(map_path, samples_path):
     """Read coverage with the full prepare roster so @others keeps its meaning."""
-    roster = set()
+    from twig.seqlab.protein_identity import _sample_rows
+
     pin = _sha256(samples_path)
-    with _open_text(samples_path) as stream:
-        rows = _reader(stream, samples_path, {"taxon"})
-        for row in rows:
-            sample = row["taxon"]
-            if (
-                None in row
-                or None in row.values()
-                or not _SAMPLE.fullmatch(sample)
-                or "__" in sample
-                or sample in roster
-            ):
-                raise TwigError(
-                    f"{samples_path}:{rows.line_num}: invalid or repeated taxon"
-                )
-            roster.add(sample)
+    roster = {
+        r["taxon"]: r.get("biological_taxon", r["taxon"])
+        for r in _sample_rows(samples_path, set())
+    }
     if not roster or _sha256(samples_path) != pin:
         raise TwigError(f"Sample manifest is empty or changed: {samples_path}")
     try:
-        rules, map_pin = _coverage_rules(map_path, roster)
+        rules, map_pin = _coverage_rules(map_path, set(roster.values()))
     except ValueError as error:
         raise TwigError(str(error)) from error
     return (

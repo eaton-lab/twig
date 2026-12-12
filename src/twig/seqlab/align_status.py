@@ -231,6 +231,7 @@ def _outcomes(root, batches, running, queued, active, markers, accounting):
                         if g != group or status not in {
                             "completed",
                             "rejected",
+                            "deferred",
                             "failed",
                             "timeout",
                         }:
@@ -242,6 +243,8 @@ def _outcomes(root, batches, running, queued, active, markers, accounting):
                                 not rel or not sha or doc["files"].get(rel) != sha
                             ):
                                 raise ValueError
+                        elif status == "deferred":
+                            stage, action = "complexity", "inspect-or-resolve"
                         elif status == "timeout":
                             action = "increase-family-timeout"
                         elif status == "failed":

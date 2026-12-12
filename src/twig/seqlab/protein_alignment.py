@@ -192,7 +192,9 @@ def _align_experimental(args):
         # Tokens outside the prepared sample-scoped convention require a verified taxon map
         # before they can contribute an independent vote for a hybrid backbone.
         taxa = {
-            n: rows.get(n, {}).get("taxon") or (n.split("__")[0] if "__" in n else "")
+            n: rows.get(n, {}).get("biological_taxon")
+            or rows.get(n, {}).get("taxon")
+            or (n.split("__")[0] if "__" in n else "")
             for n in clean
         }
         fallback = None

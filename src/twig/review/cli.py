@@ -199,7 +199,8 @@ def get_parser_review(parsers):
     )
     native.description = _command_outline(
         "compare native genomic neighborhoods",
-        "Compare up to 20 kb of flanking DNA and three neighboring genes on each side of identical filtered rows from one sample on different contigs. Uses the genome and GFF recorded by prepare. Requires blastn and blastp.",
+        "Compare up to 20 kb of flanking DNA and three neighboring genes on each side of identical filtered rows from one sample on different contigs. These comparisons require blastn and blastp.",
+        "For phased inputs, compare retained native loci across haplotypes of the same individual, even when their rows differ. Uses the genome and GFF recorded by prepare.",
         "Supply the report to live review with --native-neighborhoods. The screen produces advisory evidence and preserves every copy.",
     )
     native.add_argument(

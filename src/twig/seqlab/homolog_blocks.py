@@ -1,8 +1,8 @@
 """Experimental fragment trimming from local protein alignment tracebacks."""
 
 import csv
-import hashlib
 import fcntl
+import hashlib
 import json
 import re
 import sqlite3
@@ -13,16 +13,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-
 from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.fragment_coordinates import _open_index, _project_fragments
-from twig.seqlab.trace_cache import _cached_search
-from twig.seqlab.interval_alignment import _reviewed_mask
 from twig.seqlab.fragment_review import _review_fragments, _trace
+from twig.seqlab.interval_alignment import _reviewed_mask
 from twig.seqlab.isoform_naming import _read_parent_map
 from twig.seqlab.protein_identity import _sample_rows
+from twig.seqlab.trace_cache import _cached_search
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file

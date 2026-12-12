@@ -5,8 +5,8 @@ import re
 import subprocess
 from collections import Counter
 
-from twig.utils.provenance_schema import digest_file
 from twig.utils.activity import _busy
+from twig.utils.provenance_schema import digest_file
 from twig.utils.slurm_plan import _array, _load_slurm
 
 

@@ -50,6 +50,7 @@ def test_phased_cli_roundtrip(tmp_path):
     import csv
     import json
     import shutil
+
     from twig.cli.main import main
 
     if not shutil.which("diamond"):
@@ -87,10 +88,66 @@ def test_phased_cli_roundtrip(tmp_path):
     assert main(f"{command} -o {prep}") == 0
     with (prep / "orthogroups/manifest.tsv").open() as stream:
         (row,) = csv.DictReader(stream, delimiter="\t")
-    assert int(row["taxa"]) == 2
+    assert int(row["taxa"]) == 2 and int(row["members"]) == 3
+    from twig.seqlab.align_post import _load_coverage, _retained_taxa
+    from twig.seqlab.alignment_exclusions import _coverage
+
+    rule = tmp_path / "coverage.tsv"
+    rule.write_text("group\tmin_taxa\ttaxa\nrequired\t1\tA\nother\t1\t@others\n")
+    assert (
+        main(
+            f"prepare -i {manifest} -g {fam}/memberships.tsv --min-taxa-map {rule} -o {prep}-map"
+        )
+        == 0
+    )
+    policy = json.loads(
+        (tmp_path / "prep-map/orthogroups/selection/receipt.json").read_text()
+    )
+    assert _coverage(policy, {"AH1", "AH2"})["failed"] == ["other"]
+    assert not _coverage(policy, {"AH1", "AH2", "B"})["failed"]
+    roster, _, _ = _load_coverage(rule, manifest)
+    assert _retained_taxa(["AH1__id1", "AH2__id1"], roster) == {"A"}
     assert (
         json.loads((prep / "prepare.json").read_text())["assemblies"]
         == search["assemblies"]
     )
     manifest.write_text(manifest.read_text().replace("\tH2\t", "\tH3\t"))
     assert main(f"{command} -o {prep}-invalid") == 1
+    assert (
+        main(f"diamond-pw -i {manifest} -o {hits}-changed --extend-from {hits} --plan")
+        == 1
+    )
+
+
+def test_check_phased_evidence_before_review(monkeypatch):
+    from twig.review.native import _bound_neighborhoods
+    from twig.review.phased import _phase_evidence
+
+    identities = {
+        s: dict(individual="v", biological_taxon="A", haplotype=s) for s in ("a", "b")
+    }
+    parents = {
+        s + "__" + g: dict(contig="chr", gene=g, kind="gff")
+        for s, g in [("a", "g1"), ("b", "g1"), ("b", "g2")]
+    }
+    partners = list(_phase_candidates(identities, parents))
+    assert len(partners) == 2
+    bundle = {"samples": {"a": {}, "b": {}}}
+    _phase_evidence(bundle, {"OG1": partners})
+    assert all(p["status"] == "insufficient_evidence" for p in partners)
+    monkeypatch.setattr(
+        "twig.review.phased._compare_phase",
+        lambda a, b: dict(status="paired_neighborhood"),
+    )
+    _phase_evidence(bundle, {"OG1": partners})
+    assert all(p["status"] == "ambiguous_partners" for p in partners)
+    item = dict(
+        source_parents=parents,
+        seqs=dict.fromkeys(parents, "AAA"),
+        copies={p: dict(taxon=p[0]) for p in parents},
+    )
+    report = dict(receipt="pin", pairs=[], phased=partners)
+    _bound_neighborhoods(report, "pin", item)
+    parents["b__g1"]["gene"] = "moved"
+    with pytest.raises(TwigError, match="native parent"):
+        _bound_neighborhoods(report, "pin", item)

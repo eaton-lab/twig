@@ -363,3 +363,34 @@ Open a family and look under **Targeted rescue models**. Each row is a separate 
 Neighborhood-supported copies appear first within each target taxon, alongside their native gene IDs when available. **Insufficient flank evidence** means that none of the tested flanking pairs defined a unique interval. Keep the homology candidate for consideration, especially near a contig end. **Placement conflict** means the candidate falls outside every resolved interval on the verified assembly. Compare it with any supported alternative and inspect gaps before deciding. **Unassessed** means that comparable evidence was unavailable, for example because the target assembly could not be matched. Bracket counts include overlapping tests. The underlying `intervals.tsv` and `genomic-hits.tsv` identify the flanking genes, intervals and genomic hits.
 
 Both fields are advisory. They accompany the models in the exported family review packet under `evidence.rescue_models`. Tree eligibility and copy decisions continue to follow the existing review workflow. [Targeted locus rescue](locus-revise.md) · [Conserved neighborhood evidence](hgt-evidence.md)
+
+## Paired haplotype neighborhoods
+
+For a [phased panel](prepare.md#phased-assemblies-in-a-mixed-panel),
+prepare the native neighborhood evidence for completed alignments.
+
+```bash
+twig review neighborhoods \
+    -i aligned/ \
+    -o neighborhoods/
+
+twig review \
+    -i aligned/ \
+    -o review/ \
+    --native-neighborhoods neighborhoods/
+```
+
+For two phases of the same individual, Twig compares native GFF loci
+even when their aligned sequences differ. Inspect the assembly labels,
+contigs, genes, reciprocal neighbor matches and upstream and downstream
+flank similarities together. A paired neighborhood requires ordered
+reciprocal anchors on both sides and a DNA 15-mer Jaccard similarity
+of at least 0.5 on each flank. Multiple supported partners stay ambiguous.
+Missing flanks or anchors can leave a pair unresolved. Disagreement in
+flanks or gene order warrants inspection, especially near contig ends or
+structural variants. This evidence cannot establish allelism on its own.
+
+The report stores these comparisons in each family's `phased` list in
+`neighborhoods.json`. The separate within-assembly comparison of identical
+rows on different contigs uses BLAST. Neither comparison removes a copy
+or saves a reviewer decision.

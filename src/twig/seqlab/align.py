@@ -20,13 +20,13 @@ from uuid import uuid4
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.alignment_checkpoint import _Checkpoints
-from twig.seqlab.alignment_publication import _publish
 from twig.seqlab.align_settings import (
     _DEFAULT_PRESET,
     _calibration_profile,
     _read_settings,
 )
+from twig.seqlab.alignment_checkpoint import _Checkpoints
+from twig.seqlab.alignment_publication import _publish
 from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError, set_log_level
@@ -320,7 +320,6 @@ def run_align(args: Namespace) -> None:
     from twig.cli.receipt import _Invocation
     from twig.seqlab.align_selection import _select_align_groups
     from twig.seqlab.alignment_provenance import _alignment_code, _resume_signature
-
     from twig.utils.slurm_plan import (
         _batch_assignments,
         _batches,

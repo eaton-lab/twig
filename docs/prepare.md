@@ -221,3 +221,32 @@ and GFF releases. Twig verifies the input and evidence checksums and writes
 a coordinate index inside the prepared directory. Experimental fragment review
 uses it to trace disputed CDS intervals to exons on the original strand.
 [Fragment review and genome coordinates](macse-prep.md#review-proposed-fragment-boundaries)
+
+## Phased assemblies in a mixed panel
+
+Continue to use a single `taxon` column for one assembly per taxon.
+For a mixed panel, add a unique `sample` ID on **every** row. Supply a
+shared `individual` identifier and distinct `haplotype` labels for the
+phases of one individual. A single unphased assembly may leave haplotype
+blank. Optional `sex` describes the individual, independent of phase.
+
+```tsv
+sample	taxon	individual	haplotype	pep	cds	gff	genome
+A_h1	A	v01	h1	A1.pep	A1.cds	A1.gff3	A1.fa
+A_h2	A	v01	h2	A2.pep	A2.cds	A2.gff3	A2.fa
+B	B	v02		B.pep	B.cds	B.gff3	B.fa
+```
+
+Use the same rows for `diamond-pw` and `prepare`. DIAMOND searches
+the three assemblies separately. Before normalizing scores, `families`
+pools the hit blocks into two biological taxa, keeping cross-phase hits.
+The protein IDs and the historical `taxon` column in memberships and copy
+tables identify the **assembly**. For example, `A_h1__gene1` and
+`A_h2__gene1` retain separate native coordinates. The `assemblies`
+object in `prepare.json` links each assembly to its taxon and individual.
+
+Use A and B in coverage rules. Two phases of A alone cannot satisfy
+`--min-taxa 2`. Isoform selection remains scoped to the original
+assembly. See [reviewing paired neighborhoods](align-review.md#paired-haplotype-neighborhoods)
+before choosing representatives. Check the biological tip mapping
+explicitly before species-tree inference or reconciliation.

@@ -223,3 +223,66 @@ twig review \
 ```
 
 To recover from an interruption, repeat the alignment command with the same inputs, profile and output directory, adding `--resume`. Twig checks the saved inputs, effective settings, alignment code, tool checksums and stage outputs before reusing work. Edits to other commands do not invalidate the run. For a run created before scoped code checks, add `--resume-source /path/to/original/src/twig/` once. Twig verifies that source against the old package-wide checksums and saves a compatibility record while preserving the identity of existing stage checkpoints. To compare a different profile, use a new output directory. Use `--groups` followed by family IDs to restrict a separate run to particular cases.
+
+## Defer unusually expensive families
+
+By default, every eligible family proceeds through the usual alignment stages.
+To reserve expensive families for a separate run, set one or more limits.
+These example thresholds illustrate scheduling choices. Choose limits for
+your own data and resource budget.
+
+```bash
+twig align \
+    -i prepared/ \
+    -o aligned/ \
+    --defer-over-copies 1000 \
+    --defer-over-nt 2000000 \
+    --defer-over-additions 75
+```
+
+Twig checks **after pretrimming**, including when it restores a checkpoint.
+It defers a family if any count strictly exceeds the specified limit. Total
+nucleotides are summed over the retained CDSs. Predicted additions count
+uncertain copies only when there are enough intact taxa for a hybrid
+backbone. Insufficient shared sites can still trigger joint MACSE later.
+A small predicted count does not guarantee a fast alignment.
+
+Inspect `twig-pre/OG1/pre.nt.fa.complexity.json` for the counts, limits,
+input checksums and reasons. A deferred family keeps its pretrimmed FASTA
+and copy ledger. It receives no tree input until alignment succeeds. In
+a Slurm run, use `twig align -o aligned/ --retry-plan` to find the deferred
+IDs and create a separate run with the original settings and no limits.
+
+```bash
+twig align \
+    --retry-from aligned/ \
+    --groups OG1 \
+    -o retries/ \
+    --slurm-init
+```
+
+### Inspect an exploratory subdivision
+
+```bash
+twig align-resolve \
+    -i aligned/twig-pre/OG1/pre.nt.fa \
+    -o previews/OG1/ \
+    --target 100 \
+    --landmarks 64 \
+    --align-blocks
+```
+
+Twig selects diverse intact proteins, builds a ToyTree neighbor-joining
+guide using amino acid four-letter word distances, and partitions the
+guide into blocks. The target size is approximate. MAFFT aligns the
+assigned proteins when requested and Twig projects the original codons.
+Every input copy appears in `members.tsv`, including uncertain copies
+and weak or ambiguous placements. With too few distinct proteins Twig
+writes the ledger and the reason in `preview.json` without a guide.
+
+Check how many copies the preview covers. Compare gaps on the **same
+copies** within each block, dropping columns that are all gaps for that
+subset. A smaller gap fraction alone cannot establish a better tree.
+The guide has no species-tree constraint. Keep the full family for HGT
+review because a split could separate a transferred copy from its relatives.
+Preview files are never published as tree inputs.

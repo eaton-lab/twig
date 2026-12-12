@@ -74,6 +74,7 @@ def _seed_retry(root, group, stamp, source, run_digest):
     """Import only explicitly requested, successful stages from a failed fit."""
     import hashlib
     import shutil
+
     from twig.utils.provenance_schema import _atomic_json
 
     prior = Path(source["path"])

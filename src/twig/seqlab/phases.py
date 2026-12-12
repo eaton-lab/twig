@@ -13,6 +13,7 @@ def _identity_rows(path, required):
 
     seen = set()
     individuals = {}
+    specimens = defaultdict(set)
     with _open_text(path) as stream:
         rows = _reader(stream, path, {"taxon", *required})
         for row in rows:
@@ -37,6 +38,13 @@ def _identity_rows(path, required):
                     raise TwigError(f"{where}: individual and specimen_id disagree")
                 if phase:
                     _validate_sample(phase, set(), where)
+                # Repeated taxa must be traceable to a specific individual.
+                known = specimens[taxon]
+                if known and (not individual or "" in known):
+                    raise TwigError(
+                        f"{where}: repeated taxon {taxon} requires individual on all rows"
+                    )
+                known.add(individual)
                 phases, sexes = individuals.setdefault(
                     (taxon, individual), (set(), set())
                 )
@@ -88,6 +96,8 @@ def _pool(source, ids, lengths):
     identities = source.get("assemblies")
     if not identities:
         return ids, lengths, source["hits"]
+    if set(identities) != {s["taxon"] for s in source["samples"]}:
+        raise TwigError("Assembly identities differ from the searched samples")
     taxa = _taxon_map(identities)
     groups = defaultdict(list)
     for i, sample in enumerate(source["samples"]):

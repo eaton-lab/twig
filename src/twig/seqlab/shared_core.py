@@ -1,12 +1,12 @@
 """Advisory tests of overlap within a translated guide, before codon alignment."""
 
 from math import ceil
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from twig.locus.annotation import _translate, _unique_fasta
-from twig.seqlab.protein_alignment import _protein_msa, _screen
 from twig.seqlab.orthogroup_cds import _coverage_counts
+from twig.seqlab.protein_alignment import _protein_msa, _screen
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 

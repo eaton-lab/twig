@@ -1,7 +1,6 @@
 """Explore large pretrimmed families without replacing the full-family result."""
 
 import csv
-import json
 from argparse import Namespace
 from pathlib import Path
 from statistics import median
@@ -12,29 +11,42 @@ import numpy as np
 from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
-from twig.seqlab.protein_alignment import _project, _protein_msa, _screen
+from twig.seqlab.protein_alignment import (
+    _evidence_rows,
+    _project,
+    _protein_msa,
+    _screen,
+)
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
+
+
+def _taxon(name, rows):
+    row = rows.get(name, {})
+    return (
+        row.get("biological_taxon")
+        or row.get("taxon")
+        or (name.partition("__")[0] if "__" in name else "")
+    )
 
 
 def _complexity(pre, limits, options=None):
     """Estimate size and enrichment load from exactly the retained pretrim copies."""
     records = dict(_unique_fasta(pre))
     evidence = Path(str(pre.resolve()) + ".homolog-blocks.json")
-    flags = _screen(records, evidence if evidence.is_file() else None, [])
+    evidence_pin = digest_file(evidence) if evidence.is_file() else None
+    evidence_rows = _evidence_rows(evidence if evidence_pin else None)
+    flags = _screen(
+        records, evidence if evidence_pin else None, [], reports=evidence_rows
+    )
+    if evidence_pin and digest_file(evidence) != evidence_pin:
+        raise TwigError("Pretrim evidence changed during complexity assessment")
     sizes = list(map(len, records.values()))
     options = options or {}
     uncertain = sum(map(bool, flags.values()))
     # Without independent intact taxa hybrid routes directly to joint MACSE.
     # Actual site overlap can still force fallback later.
-    evidence_rows = (
-        json.loads(evidence.read_text())["sequences"] if evidence.is_file() else {}
-    )
-    intact_taxa = {
-        evidence_rows.get(n, {}).get("biological_taxon") or n.partition("__")[0]
-        for n in records
-        if not flags[n]
-    }
+    intact_taxa = {_taxon(n, evidence_rows) for n in records if not flags[n]} - {""}
     can_enrich = options.get("engine", "hybrid") == "hybrid" and len(
         intact_taxa
     ) >= options.get("backbone-min-taxa", 3)
@@ -57,7 +69,7 @@ def _complexity(pre, limits, options=None):
             limits=limits,
             reasons=reasons,
             cds_sha256=digest_file(pre),
-            evidence_sha256=digest_file(evidence) if evidence.is_file() else None,
+            evidence_sha256=evidence_pin,
         ),
     )
 
@@ -157,6 +169,8 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
     if out.exists():
         raise TwigError(f"Choose a new preview directory: {out}")
     records, flags, stats = _complexity(pre, limits or {})
+    evidence = Path(str(pre.resolve()) + ".homolog-blocks.json")
+    rows = _evidence_rows(evidence if stats["evidence_sha256"] else None)
     proteins = {
         n: _translate(s).removesuffix("*")
         for n, s in records.items()
@@ -204,7 +218,7 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
 
         save("input.nt.fa", seqs)
         info = dict(
-            block=b, copies=len(seqs), taxa=len({n.split("__", 1)[0] for n in seqs})
+            block=b, copies=len(seqs), taxa=len({_taxon(n, rows) for n in seqs} - {""})
         )
         if align and len(seqs) >= 2:
             with TemporaryDirectory(dir=folder) as tmp:
@@ -218,6 +232,8 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
                 gap_fraction=sum(s.count("-") for s in nt.values()) / (width * len(nt)),
             )
         summary.append(info)
+    if stats["evidence_sha256"] and digest_file(evidence) != stats["evidence_sha256"]:
+        raise TwigError("Pretrim evidence changed during preview")
     if digest_file(pre) != stats["cds_sha256"]:
         raise TwigError("Input changed during preview")
     stats.update(
@@ -251,7 +267,7 @@ def run_align_resolve(args: Namespace) -> None:
     Raises
     ------
     TwigError
-        For invalid options, stale evidence or an uninformative guide.
+        For invalid options, a reused output directory or stale evidence.
     OSError
         If source or destination cannot be accessed.
     """
@@ -262,6 +278,8 @@ def run_align_resolve(args: Namespace) -> None:
         landmarks=args.landmarks,
         align=args.align_blocks,
     )
+    if "unresolved" in result:
+        logger.warning("No guide. {}. Inspect members.tsv.", result["unresolved"])
     logger.info(
         "Exploratory blocks: {}. Placed {}/{} copies. Inspect {} before any inference.",
         len(result["blocks"]),

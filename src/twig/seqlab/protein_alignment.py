@@ -12,7 +12,6 @@ from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
-
 _HYBRID_DEFAULTS = {
     "backbone-min-taxa": 3,
     "backbone-min-sites": 25,
@@ -151,9 +150,9 @@ def _shared_backbone(msa, taxa, min_taxa, min_sites):
 
 def _align_experimental(args):
     from twig.seqlab.align_cds import (
+        _align_to_backbone,
         _BackboneChanged,
         _EnrichmentFailed,
-        _align_to_backbone,
         _load_seq_lr_selectors,
         _write_fasta_records,
         call_macse_align,

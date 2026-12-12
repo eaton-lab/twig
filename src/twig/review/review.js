@@ -1325,7 +1325,7 @@ function describePending(row) {
   const status = $("liveRowStatus");
   status.hidden = !row;
   if (!row) return;
-  const message = reviewable(row) ? "Alignment available. Select the row to inspect it."
+  const message = row.status === "deferred" ? row.reason : reviewable(row) ? "Alignment available. Select the row to inspect it."
     : row.status === "error" ? row.reason
     : row.aligned === "running" ? "Alignment running. Sequence counts will appear when it finishes."
     : row.aligned === "completed" ? "Alignment completed. Loading its review data."

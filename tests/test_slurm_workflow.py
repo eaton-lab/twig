@@ -399,6 +399,7 @@ def test_btop_deletion_placeholder():
 
 def test_retry_stage_import_and_conflict_guard(tmp_path, monkeypatch):
     import hashlib
+
     import pytest
     from twig.seqlab.align_retry import _seed_retry
     from twig.seqlab.alignment_checkpoint import _Checkpoints
@@ -501,3 +502,17 @@ def test_defer_after_pretrim(tmp_path, monkeypatch, capsys):
     assert not (root / "twig-align/OG3/aligned.nt.fa").exists()
     assert main(f"align -o {root} --retry-plan") == 0
     assert "OG3" in capsys.readouterr().out
+    from twig.review.live import _family
+    from twig.treelab.tree_infer import _completed_plan
+
+    item, _ = _family(root, "OG3", {"min_taxa": 4})
+    assert "copies 4 > 1" in item["family"]["reason"]
+    signature = json.loads((root / "run.json").read_bytes())["signature"]
+    families, _, _ = _completed_plan(root, signature, {})
+    assert families["OG3"]["decision"] == "hold"
+    retry = tmp_path / "retry"
+    assert main(f"align --retry-from {root} -o {retry} --groups OG3 --slurm-init") == 0
+    assert (
+        "deferral_limits"
+        not in json.loads((retry / "run.json").read_bytes())["signature"]
+    )

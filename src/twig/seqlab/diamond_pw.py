@@ -168,6 +168,10 @@ def _extension(parent, config, ordered):
         raise TwigError(f"{inventory}: parent inventory checksum mismatch")
     old = [s["taxon"] for s in source["samples"]]
     indices = {s["taxon"]: i for i, s in enumerate(config["samples"])}
+    # A sequence digest cannot detect a reassigned phase or a different specimen.
+    for sample, identity in source.get("assemblies", {}).items():
+        if config.get("assemblies", {}).get(sample) != identity:
+            raise TwigError(f"Cannot extend: assembly identity changed for {sample}")
     missing = set(old) - indices.keys()
     if missing or len(set(old)) != len(old):
         raise TwigError(

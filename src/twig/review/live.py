@@ -23,15 +23,15 @@ from twig.review.evidence import (
     _source_parents,
     _tree_evidence,
 )
-from twig.review.native import _bound_neighborhoods, _read_neighborhoods
 from twig.review.junctions import _junction_index
+from twig.review.native import _bound_neighborhoods, _read_neighborhoods
 from twig.review.overview import _overview
+from twig.review.pins import _inside
 from twig.review.representatives import (
     _representative_events,
     _representatives,
     _transcript_spans,
 )
-from twig.review.pins import _inside
 from twig.review.rescue_placement import _ConservedIntervals, _rescue_models
 from twig.review.session import _handoff, _history, _save, _state
 from twig.review.terminal import _terminal_evidence

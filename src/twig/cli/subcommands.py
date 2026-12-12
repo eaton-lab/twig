@@ -508,6 +508,8 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         "Twig uses --more-sensitive with an E-value cutoff of 0.001. "
         "DIAMOND applies its target limit per query protein in each target "
         "sample. The hit tables store query IDs, target IDs and bit scores.",
+        "For phased assemblies add unique sample IDs, individual and "
+        "haplotype. Repeat the biological taxon for each assembly.",
         "Pass the completed search directory to twig families. Use the same "
         "output directory and settings to resume an interrupted search.",
     )
@@ -683,7 +685,8 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
         "within-sample searches. Twig normalizes DIAMOND bit scores and uses "
         "reciprocal best hits to set thresholds for the graph that MCL clusters.",
         "The default pair-fit scoring estimates a length correction for each "
-        "ordered sample pair. MCL inflation defaults to 1.2.",
+        "ordered taxon pair. For phased inputs Twig pools assembly hits by "
+        "taxon before scoring and preserves assembly IDs. MCL inflation defaults to 1.2.",
         "Use memberships.tsv with twig prepare --groups. It includes "
         "unassigned proteins with a blank family ID.",
     )
@@ -1637,7 +1640,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     )
     for key, unit in (
         ("copies", "retained copies"),
-        ("additions", "uncertain copies"),
+        ("additions", "predicted hybrid additions"),
         ("nt", "total CDS bases"),
     ):
         scientific.add_argument(
@@ -3612,6 +3615,9 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
 
             Sample manifest
               Supply taxon and the available cds, pep, gff or genome paths.
+              For phased inputs use a unique sample per assembly, repeat
+              taxon and individual, and specify haplotype for each phase.
+              Coverage rules count biological taxa once across assemblies.
               Use source_kind=transcriptome for assemblies of expressed transcripts.
               Optional columns include transcripts and assembler_parent_map.
               A reference row takes taxon, genome, gff, cds, pep and optional id_map.

@@ -1,0 +1,238 @@
+"""Explore large pretrimmed families without replacing the full-family result."""
+
+import csv
+from argparse import Namespace
+from pathlib import Path
+from statistics import median
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+import numpy as np
+from loguru import logger
+
+from twig.locus.annotation import _translate, _unique_fasta
+from twig.seqlab.protein_alignment import _project, _protein_msa, _screen
+from twig.utils import TwigError
+from twig.utils.provenance_schema import _atomic_json, digest_file
+
+
+def _complexity(pre, limits):
+    """Estimate size and enrichment load from exactly the retained pretrim copies."""
+    records = dict(_unique_fasta(pre))
+    evidence = Path(str(pre.resolve()) + ".homolog-blocks.json")
+    flags = _screen(records, evidence if evidence.is_file() else None, [])
+    sizes = list(map(len, records.values()))
+    metrics = dict(
+        copies=len(records),
+        nt=sum(sizes),
+        additions=sum(map(bool, flags.values())),
+        longest_nt=max(sizes, default=0),
+        median_nt=median(sizes) if sizes else 0,
+    )
+    reasons = [
+        k for k, threshold in limits.items() if threshold and metrics[k] > threshold
+    ]
+    return (
+        records,
+        flags,
+        dict(
+            **metrics,
+            limits=limits,
+            reasons=reasons,
+            cds_sha256=digest_file(pre),
+            evidence_sha256=digest_file(evidence) if evidence.is_file() else None,
+        ),
+    )
+
+
+def _guide(proteins, max_seeds, target):
+    """Build a bounded protein word guide, splitting by edges solely to divide work."""
+    import toytree
+
+    words = {
+        n: {p[i : i + 4] for i in range(len(p) - 3)}
+        for n, p in sorted(proteins.items())
+    }
+    if len(words) < 3:
+        raise TwigError(
+            "At least three intact, informative proteins are required for a guide"
+        )
+    # Choose diverse landmarks, avoiding a quadratic matrix across all copies.
+    # Word distances describe observed sets, not evolutionary branch lengths.
+    names = list(words)
+    nearest = np.ones(len(names))
+    chosen = []
+    columns = []
+    shared = []
+    for _ in range(min(len(names), max_seeds)):
+        idx = max(range(len(names)), key=lambda i: (nearest[i], len(words[names[i]])))
+        if nearest[idx] == 0:
+            break
+        chosen.append(idx)
+        seed = words[names[idx]]
+        hits = np.array([len(seed & w) for w in words.values()])
+        union = np.array([len(w) + len(seed) for w in words.values()]) - hits
+        col = 1 - hits / union
+        shared.append(hits)
+        columns.append(col)
+        nearest = np.minimum(nearest, col)
+    if len(chosen) < 3:
+        raise TwigError(
+            "Fewer than three distinct protein word sets; no supported subdivision"
+        )
+    matrix = np.column_stack(columns)
+    overlaps = np.column_stack(shared)
+    guide = toytree.infer.matrix_to_nj(matrix[chosen], negative_edges="allow")
+    # Cut a balanced edge using the number of original rows attracted to each tip.
+    # Final assignment below withholds weak and tied placements across blocks.
+    weights = np.bincount(matrix.argmin(axis=1), minlength=len(chosen))
+    edges = [
+        frozenset(int(t.name) for t in node.iter_leaves())
+        for node in guide
+        if not node.is_root()
+    ]
+    blocks = []
+    stack = [frozenset(range(len(chosen)))]
+    while stack:
+        group = stack.pop()
+        total = sum(weights[i] for i in group)
+        if total <= target or len(group) < 2:
+            blocks.append(sorted(group))
+            continue
+        cuts = {e & group for e in edges if e & group and group - e}
+        part = min(
+            cuts, key=lambda g: (abs(total - 2 * sum(weights[i] for i in g)), sorted(g))
+        )
+        stack.extend([group - part, part])
+    assignments = {}
+    for i, n in enumerate(names):
+        ranked = sorted(
+            (min(matrix[i, j] for j in ids), b) for b, ids in enumerate(blocks, 1)
+        )
+        dist, b = ranked[0]
+        best = matrix[i].argmin()
+        reason = "placed"
+        if overlaps[i, best] < 3 or dist > 0.95:
+            reason = "weak_overlap"
+        elif len(ranked) > 1 and ranked[1][0] - dist < 0.02:
+            reason = "competing_blocks"
+        assignments[n] = (
+            f"B{b:03}" if reason == "placed" else "",
+            reason,
+            names[chosen[best]],
+            round(1 - dist, 6),
+        )
+    # Stable aliases avoid Newick metacharacters in original FASTA headers.
+    for tip in guide[: guide.ntips]:
+        tip.name = f"S{int(tip.name):04}"
+    return guide.write(), [names[i] for i in chosen], assignments
+
+
+def _preview(pre, out, *, target, landmarks, align, limits=None):
+    """Run the exploratory procedure and retain an explicit ledger of withheld copies."""
+    start = monotonic()
+    if target < 2 or landmarks < 3 or landmarks > 256:
+        raise TwigError("Choose a target of at least two copies and 3–256 guide tips")
+    if out.exists():
+        raise TwigError(f"Choose a new preview directory: {out}")
+    records, flags, stats = _complexity(pre, limits or {})
+    proteins = {
+        n: _translate(s).removesuffix("*")
+        for n, s in records.items()
+        if not flags[n] and len(s) >= 21
+    }
+    tree, seeds, assign = _guide(proteins, landmarks, target)
+    out.mkdir(parents=True)
+    (out / "guide.nwk").write_text(tree + "\n")
+    files = ["guide.nwk", "members.tsv"]
+    blocks = {}
+    tips = {n: f"S{i:04}" for i, n in enumerate(seeds)}
+    with (out / "members.tsv").open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(
+            ("copy", "guide_tip", "block", "status", "closest_tip", "word_jaccard")
+        )
+        for n in records:
+            b, reason, ref, score = assign.get(
+                n, ("", ",".join(flags[n]) or "short", "", "")
+            )
+            writer.writerow((n, tips.get(n, ""), b, reason, tips.get(ref, ""), score))
+            if b:
+                blocks.setdefault(b, {})[n] = records[n]
+    summary = []
+    for b, seqs in sorted(blocks.items()):
+        folder = out / b
+        folder.mkdir()
+
+        def save(name, rows):
+            path = folder / name
+            path.write_text("".join(f">{k}\n{v}\n" for k, v in rows.items()))
+            files.append(str(path.relative_to(out)))
+
+        save("input.nt.fa", seqs)
+        info = dict(
+            block=b, copies=len(seqs), taxa=len({n.split("__", 1)[0] for n in seqs})
+        )
+        if align and len(seqs) >= 2:
+            with TemporaryDirectory(dir=folder) as tmp:
+                aa = _protein_msa({n: proteins[n] for n in seqs}, Path(tmp))
+            nt = _project(seqs, aa)
+            save("preview.nt.fa", nt)
+            save("guide.aa.fa", aa)
+            width = len(next(iter(nt.values())))
+            info.update(
+                width_nt=width,
+                gap_fraction=sum(s.count("-") for s in nt.values()) / (width * len(nt)),
+            )
+        summary.append(info)
+    if digest_file(pre) != stats["cds_sha256"]:
+        raise TwigError("Input changed during preview")
+    stats.update(
+        source=str(pre.resolve()),
+        exploratory=True,
+        blocks=summary,
+        landmarks=len(seeds),
+        target=target,
+        placed=sum(len(v) for v in blocks.values()),
+        aligned=sum(row["copies"] for row in summary if "width_nt" in row),
+        files={rel: digest_file(out / rel) for rel in files},
+        seconds=monotonic() - start,
+    )
+    _atomic_json(out / "preview.json", stats)
+    return stats
+
+
+def run_align_resolve(args: Namespace) -> None:
+    """Build provisional blocks and optional codon projections for a large family.
+
+    Args
+    ----
+    args : argparse.Namespace
+        Pretrim FASTA, new output path, landmark budget, target size and alignment flag.
+
+    Returns
+    -------
+    None
+        Writes a guide, complete copy ledger, block inputs and a checksummed summary.
+
+    Raises
+    ------
+    TwigError
+        For invalid options, stale evidence or an uninformative guide.
+    OSError
+        If source or destination cannot be accessed.
+    """
+    result = _preview(
+        args.input,
+        args.output,
+        target=args.target,
+        landmarks=args.landmarks,
+        align=args.align_blocks,
+    )
+    logger.info(
+        "Exploratory blocks: {}. Placed {}/{} copies. Inspect {} before any inference.",
+        len(result["blocks"]),
+        result["placed"],
+        result["copies"],
+        args.output / "members.tsv",
+    )

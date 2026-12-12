@@ -1686,6 +1686,12 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Print a TSV of unfinished families, failed stages and suggested actions.",
     )
     runtime.add_argument(
+        "--enrichment-heap-gb",
+        type=int,
+        metavar="N",
+        help="Hybrid MACSE heap per worker in GiB. On retry reuse verified pretrim.",
+    )
+    runtime.add_argument(
         "--retry-fallback",
         choices=["joint", "edges"],
         help="Reuse verified pretrim for joint MACSE, or verified alignment for edge-index recovery.",
@@ -2116,6 +2122,13 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         default=25,
         metavar="N",
         help="Hybrid: supported amino-acid positions required per row [%(default)s].",
+    )
+    align.add_argument(
+        "--enrichment-heap-gb",
+        type=int,
+        default=0,
+        metavar="N",
+        help="MACSE Java heap in GiB for adding sequences (0 uses launcher default).",
     )
     align.add_argument(
         "--fallback-on-enrichment-error",

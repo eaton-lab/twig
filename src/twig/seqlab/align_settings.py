@@ -55,6 +55,7 @@ _OPTIONS = {
             "backbone-min-sites",
             "fallback-max-refine-iter",
             "fallback-on-enrichment-error",
+            "enrichment-heap-gb",
         ),
     ),
     "align-post": (
@@ -155,11 +156,16 @@ def _resolve(stages, *, preset="macse"):
     ):
         # Only homolog-blocks uses the preset's reviewed fragment policy.
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
-    # Do not change published profiles or checkpoint fingerprints when both
-    # recovery strategies are disabled.
+    # Preserve historical fingerprints when no recovery options are enabled.
+    if (
+        result["align-cds"].get("enrichment-heap-gb")
+        and result["align-cds"]["engine"] != "hybrid"
+    ):
+        raise TwigError("An enrichment heap requires hybrid alignment")
     for stage, key in (
         ("align-post", "edge-index-fallback"),
         ("align-cds", "fallback-on-enrichment-error"),
+        ("align-cds", "enrichment-heap-gb"),
     ):
         if not result[stage].get(key):
             result[stage].pop(key, None)

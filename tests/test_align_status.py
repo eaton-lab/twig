@@ -108,3 +108,11 @@ def test_retry_plan_distinguishes_scheduler_from_family_timeout(
     assert "OG1\t0\t-\tpreempted\tresume" in out
     assert "OG2\t0\t-\ttimeout\tincrease-family-timeout" in out
     assert "OG3\t1\t-\ttimeout\tincrease-walltime" in out
+
+
+def test_enrichment_heap_reason():
+    from twig.seqlab.align_status import _failure
+
+    error = "MACSE enrichAlignment exit=3 java.lang.OutOfMemoryError: Java heap space"
+    assert _failure("align-cds", error) == ("java-heap", "increase-enrichment-heap")
+    assert _failure("align-pre", error) == ("memory", "review-memory")

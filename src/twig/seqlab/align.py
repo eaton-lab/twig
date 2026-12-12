@@ -249,12 +249,26 @@ def run_align(args: Namespace) -> None:
     retry_plan = getattr(args, "retry_plan", False)
     retry = None
     strategy = getattr(args, "retry_fallback", None)
+    heap = getattr(args, "enrichment_heap_gb", None)
+    if heap is not None and (
+        heap < 1
+        or strategy
+        or retry_plan
+        or getattr(args, "status", False)
+        or getattr(args, "batch", None) is not None
+        or getattr(args, "finalize", False)
+    ):
+        raise TwigError(
+            "Use a positive --enrichment-heap-gb on a hybrid run without --retry-fallback"
+        )
     if strategy and not getattr(args, "retry_from", None):
         raise TwigError("--retry-fallback requires --retry-from")
     if getattr(args, "retry_from", None):
         from twig.seqlab.align_retry import _retry_inputs
 
         retry, ancestry = _retry_inputs(args)
+        if heap is not None:
+            strategy = "enrichment"
     size = getattr(args, "families_per_task", None)
     if size is not None and (size < 1 or getattr(args, "slurm_init", None) is None):
         raise TwigError(
@@ -354,6 +368,11 @@ def run_align(args: Namespace) -> None:
             logger.info("Using alignment settings from {}", profile)
         else:
             logger.info("Using the {} alignment preset", preset)
+    if heap is not None:
+        if settings["align-cds"]["engine"] != "hybrid":
+            raise TwigError("--enrichment-heap-gb requires hybrid alignment")
+        settings["align-cds"]["enrichment-heap-gb"] = heap
+        logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
     logger.info("Verifying prepared family inputs")
     verification_started = monotonic()
     panel, policy, post_options, selection_sha256 = _load_panel(

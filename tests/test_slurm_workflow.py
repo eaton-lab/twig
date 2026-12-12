@@ -424,6 +424,26 @@ def test_retry_stage_import_and_conflict_guard(tmp_path, monkeypatch):
             family=["OG2", "failed", "unassessed", 0, "", "", ""], copies=[], files={}
         ),
     )
+    heap = tmp_path / "heap"
+    cmd = f"align --retry-from {old} -o {heap} --groups OG2 --enrichment-heap-gb 12 --slurm-init"
+    assert main(cmd + " --retry-fallback joint") == 1
+    assert main(cmd.replace("gb 12", "gb -1")) == 1
+    assert main(cmd) == 0
+    retry = json.loads((heap / "run.json").read_bytes())["signature"]
+    assert retry["settings"]["align-cds"] == {
+        **sig["settings"]["align-cds"],
+        "enrichment-heap-gb": 12,
+    }
+    _seed_retry(
+        heap,
+        "OG2",
+        dict(stamp, settings=retry["settings"]),
+        retry["retry_from"],
+        "larger",
+    )
+    assert set(
+        json.loads((heap / ".align-checkpoints/OG2.json").read_bytes())["stages"]
+    ) == {"align-pre"}
     new = tmp_path / "retry"
     assert (
         main(

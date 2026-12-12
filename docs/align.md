@@ -167,6 +167,12 @@ For ordinary interrupted tasks with unchanged code, resubmit their original
 array indices to resume verified stages in place. A new retry project starts
 from prepared CDS unless one of these explicit strategies is selected.
 
+- For a Java heap failure during hybrid enrichment, try a larger heap
+  with the same method first. `--enrichment-heap-gb` imports the verified
+  pretrim checkpoint on retry. It also works on a fresh hybrid run.
+  This is the Java heap per worker during enrichment only. Budget extra
+  Slurm memory for the JVM, Twig and other processes. The Conda MACSE
+  launcher accepts JVM options. Other launchers may differ.
 - `--retry-fallback joint` imports the verified pretrim checkpoint and runs
   joint MACSE on all retained copies with the saved refinement limit. It
   bypasses enrichment. Try small cases first.
@@ -179,7 +185,25 @@ from prepared CDS unless one of these explicit strategies is selected.
   qualifies, this opt-in strategy records a rejection with the maximum
   observed window coverage and preserves the original alignment.
 
-Neither strategy changes the original alignment. In a new profile, the
+For example, request a 12 GiB heap for one worker in a 16 GiB allocation.
+Use a separate retry directory and leave the parent run unchanged.
+
+```bash
+twig align \
+  --retry-from aligned/ \
+  --groups OG4248 \
+  --enrichment-heap-gb 12 \
+  --workers 1 \
+  -o retry-enrichment/ \
+  --slurm-init \
+    cpus-per-task=1 \
+    mem=16G \
+    time=24:00:00
+
+sbatch retry-enrichment/align.sbatch
+```
+
+In a new profile, the
 optional settings `align-cds.fallback-on-enrichment-error` and
 `align-post.edge-index-fallback` enable recovery at the point of backend
 failure. Identity and sequence validation errors still stop processing.

@@ -338,6 +338,17 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "enrichment-heap-gb":
+            if not options.get(key):
+                return "inactive"
+            if engine is None:
+                return "unassessed"
+            return (
+                "exercised"
+                if engine.get("used") == "mafft+enrichAlignment"
+                or str(engine.get("fallback")).startswith("enrichment_")
+                else "inactive"
+            )
         if key == "fallback-on-enrichment-error":
             if engine is None:
                 return "unassessed"

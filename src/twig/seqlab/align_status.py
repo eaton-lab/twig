@@ -142,6 +142,12 @@ def _show_slurm_status(root, *, retry=False):
 
 def _failure(stage, message):
     """Separate repeatable backend errors from interruptions worth retrying."""
+    if (
+        stage == "align-cds"
+        and "enrichAlignment" in message
+        and "Java heap space" in message
+    ):
+        return "java-heap", "increase-enrichment-heap"
     if "OutOfMemoryError" in message or "Cannot allocate memory" in message:
         return "memory", "review-memory"
     if "BTOP traceback" in message:

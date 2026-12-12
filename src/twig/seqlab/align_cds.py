@@ -353,7 +353,18 @@ def _align_to_backbone(
         backend_path = _write_fasta_records(
             list(masked_backbone.items()), tmp / "backbone.fa"
         )
-        command = [BIN_MACSE, "-prog", "enrichAlignment", "-align", str(backend_path)]
+        # Slurm memory is independent of the Conda launcher's JVM ceiling.
+        # Ask Java to report heap exhaustion even if MACSE swallows the error.
+        heap = getattr(args, "enrichment_heap_gb", 0)
+        jvm = [f"-Xmx{heap}g", "-XX:+ExitOnOutOfMemoryError"] if heap else []
+        command = [
+            BIN_MACSE,
+            *jvm,
+            "-prog",
+            "enrichAlignment",
+            "-align",
+            str(backend_path),
+        ]
         reliable_file = _masked_file(reliable or less_reliable, tmp / "reliable.fa")
         command.extend(["-seq", str(reliable_file)])
         if reliable and less_reliable:
@@ -382,7 +393,11 @@ def _align_to_backbone(
         if proc.returncode or not (nt.is_file() and tested.is_file()):
             # Preserve both streams in provenance. Progress-only output can
             # otherwise obscure which step and how many additions failed.
-            detail = (proc.stderr or proc.stdout or "missing output").strip()[-500:]
+            detail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+            detail = next(
+                (line for line in detail.splitlines() if "OutOfMemoryError" in line),
+                detail[-500:] or "missing output",
+            )
             raise _EnrichmentFailed(
                 f"MACSE enrichAlignment exit={proc.returncode}, backbone={len(backbone)}, additions={len(additions)}, "
                 f"progress_marks={(proc.stdout or '').count('+')}: {detail}"
@@ -527,6 +542,13 @@ def run_align_cds(args) -> int:
     set_log_level(args.log_level)
 
     engine = getattr(args, "engine", "macse")
+    heap = getattr(args, "enrichment_heap_gb", 0)
+    if heap < 0 or (
+        heap and engine != "hybrid" and not getattr(args, "backbone", None)
+    ):
+        raise TwigError(
+            "Use --enrichment-heap-gb with hybrid or manual backbone enrichment"
+        )
     if engine != "mafft-protein" and not Path(BIN_MACSE).exists():
         raise TwigError(f"macse binary not found. Checked: {BIN_MACSE}")
 

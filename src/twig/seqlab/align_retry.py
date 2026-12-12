@@ -41,7 +41,7 @@ def _retry_inputs(args):
             raise TwigError(f"{g}: not in the prior alignment plan")
         if batches[g] in scheduled or g in active:
             raise TwigError(f"{g}: prior batch still scheduled or running")
-        if args.retry_fallback:
+        if args.retry_fallback or args.enrichment_heap_gb is not None:
             checkpoint = root / ".align-checkpoints" / f"{g}.json"
             stage = "align-cds" if args.retry_fallback == "edges" else "align-pre"
             if (
@@ -49,7 +49,7 @@ def _retry_inputs(args):
                 or stage not in json.loads(checkpoint.read_bytes())["stages"]
             ):
                 raise TwigError(
-                    f"{g}: missing {stage} checkpoint for {args.retry_fallback}"
+                    f"{g}: missing {stage} checkpoint for {args.retry_fallback or 'enrichment'}"
                 )
         receipt = root / "twig-post" / g / "family.json"
         if receipt.exists():
@@ -93,7 +93,7 @@ def _seed_retry(root, group, stamp, source, run_digest):
     # Do not trust a pointer to an earlier installation's stage directory.
     # Verify and materialize the pinned prefix under the *new* project.
     for stage, filename in [("align-pre", "pre.nt.fa"), ("align-cds", "aligned.nt.fa")]:
-        if stage == "align-cds" and source["strategy"] == "joint":
+        if stage == "align-cds" and source["strategy"] != "edges":
             break
         entry = old["stages"].get(stage)
         if (

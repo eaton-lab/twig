@@ -21,14 +21,14 @@ _HYBRID_DEFAULTS = {
 
 
 def _hybrid_settings(args):
-    return {
+    settings = {
         key: getattr(args, key.replace("-", "_"), default)
         for key, default in _HYBRID_DEFAULTS.items()
-    } | (
-        {"fallback-on-enrichment-error": True}
-        if getattr(args, "fallback_on_enrichment_error", False)
-        else {}
-    )
+    }
+    for key in ("fallback-on-enrichment-error", "enrichment-heap-gb"):
+        if value := getattr(args, key.replace("-", "_"), None):
+            settings[key] = value
+    return settings
 
 
 def _protein_msa(proteins, work):

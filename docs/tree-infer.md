@@ -95,6 +95,38 @@ for that worker. The last successful batch publishes `trees.tsv` and
 `copies.tsv`. Run `twig tree-infer -o project/gene-trees/ --finalize` to recover
 publication after interruption.
 
+## Extend a Slurm snapshot
+
+Initialize a first tree run as soon as usable family receipts exist.
+An `afterok` dependency on the entire alignment array will prevent this.
+Initialize a second snapshot when additional families finish.
+
+```bash
+twig tree-infer \
+  -i aligned/ retries/ \
+  --extend trees-first/ \
+  --threads 2 \
+  --workers 2 \
+  -o trees-next/ \
+  --slurm-init \
+    cpus-per-task=4
+
+sbatch trees-next/tree-infer.sbatch
+```
+
+Omit `retries/` if new results arrived in the original alignment project.
+Only a linked retry of missing or failed families may overlap the parent
+plan. Supply the parent first. A completed or manually reviewed family
+cannot be silently replaced.
+
+Use the same inference settings, IQ-TREE binary and threads as before.
+Twig copies verified prior fits into a new, independent directory and records
+their tree hashes in `run.json` under `reused`. Only new, changed or
+unverified eligible fits enter the array. The final tables include reused
+trees and held families. If no fits are needed, Twig reports that condition
+without creating another run. The command takes a snapshot, so wait for
+active tree tasks to finish before extending to avoid duplicating work.
+
 ## Tree and support model
 
 The command fits GTR+G4 to the reviewed nucleotide columns, with 1,000 SH-aLRT replicates and 1,000 ultrafast bootstrap replicates using bootstrap NNI optimization. Internal Newick labels give SH-aLRT / UFBoot percentages. All retained copies enter together, including identical sequences. A tree requires at least four tips. A MACSE frameshift marker (`!`) becomes one unknown nucleotide (`N`) for inference. The original alignment, length and marker count are preserved. Temporary tip names protect copy IDs from IQ-TREE's label normalization. ToyTree restores the original IDs and checks the published Newick against the alignment.

@@ -283,14 +283,7 @@ def _alignment_signature(root):
 def _combine_completed(signatures):
     """Collect disjoint final receipts and remember each alignment's owning project."""
     planned = {}
-    for root, signature in signatures.items():
-        for group in signature["groups"]:
-            if group in planned and root != planned[group]:
-                raise TwigError(
-                    f"{group}: overlapping alignment inputs {planned[group]} and {root}"
-                )
-            planned[group] = root
-
+    protected = set()
     families, copies, snapshots = {}, {}, {}
     provenance = []
     for number, (root, signature) in enumerate(signatures.items(), 1):
@@ -298,6 +291,35 @@ def _combine_completed(signatures):
         batch_families, batch_copies, receipts = _completed_plan(
             root, signature, exclusions
         )
+        # Overlay only linked retries of unsuccessful receipts. A retry must
+        # never silently override an earlier alignment or a review exclusion.
+        retry = signature.get("retry_from", {})
+        parent = Path(retry["path"]) if retry else None
+        overlaps = planned.keys() & set(signature["groups"])
+        if overlaps:
+            first = min(overlaps)
+            if (
+                parent not in signatures
+                or any(planned[g] != parent for g in overlaps)
+                or digest_file(parent / "run.json") != retry.get("run_sha256")
+                or signature["coverage"] != signatures[parent]["coverage"]
+                or signature.get("selection_sha256")
+                != signatures[parent].get("selection_sha256")
+            ):
+                raise TwigError(
+                    f"{first}: overlapping alignment inputs {planned[first]} and {root}"
+                )
+            for g in overlaps:
+                if g in protected or (
+                    g in families
+                    and families[g]["reason"]
+                    not in {"failed/unassessed", "timeout/unassessed"}
+                ):
+                    raise TwigError(f"{g}: duplicate completed or reviewed family")
+        for g in signature["groups"]:
+            if g in batch_families or g not in planned:
+                planned[g] = root
+        protected.update(exclusions)
         families.update(batch_families)
         copies.update(batch_copies)
         path = (
@@ -473,6 +495,10 @@ def run_tree_infer(args: Namespace) -> Path:
     OSError
         If required files or outputs cannot be accessed.
     """
+    if getattr(args, "extend", None) and getattr(args, "slurm_init", None) is None:
+        raise TwigError(
+            "--extend PRIOR_DIR requires --slurm-init and a new output directory"
+        )
     if getattr(args, "batch", None) is not None or getattr(args, "finalize", False):
         from twig.treelab.tree_slurm import _tree_batch
 

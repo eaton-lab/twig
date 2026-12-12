@@ -79,3 +79,32 @@ def test_align_status_uses_slurm_when_worker_locks_are_invisible(
     out = capsys.readouterr().out
     assert "0/2 complete | 1 active | 1 queued" in out
     assert "0/2 in completed batches | 1 active" in out
+
+
+def test_retry_plan_distinguishes_scheduler_from_family_timeout(
+    tmp_path, monkeypatch, capsys
+):
+    _atomic_json(
+        tmp_path / "slurm-plan.json",
+        dict(command="align", batches={"0": ["OG1", "OG2"], "1": ["OG3"]}),
+    )
+    (tmp_path / "logs").mkdir()
+    for task in ("20_0", "30_0", "20_1"):
+        (tmp_path / "logs" / f"align-{task}.log").touch()
+    d = tmp_path / "twig-post" / "OG2"
+    d.mkdir(parents=True)
+    _atomic_json(
+        d / "family.json", dict(family=["OG2", "timeout", "unassessed", 4, "", "", ""])
+    )
+
+    def query(cmd, **kw):
+        return (
+            "" if cmd[0] == "squeue" else "20_0|TIMEOUT\n30_0|PREEMPTED\n20_1|TIMEOUT\n"
+        )
+
+    monkeypatch.setattr(align_status.subprocess, "check_output", query)
+    assert main(f"align -o {tmp_path} --retry-plan") == 0
+    out = capsys.readouterr().out
+    assert "OG1\t0\t-\tpreempted\tresume" in out
+    assert "OG2\t0\t-\ttimeout\tincrease-family-timeout" in out
+    assert "OG3\t1\t-\ttimeout\tincrease-walltime" in out

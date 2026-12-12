@@ -33,6 +33,10 @@ BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
 
 
+class _EnrichmentFailed(TwigError):
+    """Native enrichment failed before any candidate sequence validation."""
+
+
 class _BackboneChanged(TwigError):
     """An enrichment result failed to preserve the original backbone columns."""
 
@@ -376,9 +380,12 @@ def _align_to_backbone(
         finally:
             capture_artifact(tested, "profile_tested_sequences")
         if proc.returncode or not (nt.is_file() and tested.is_file()):
-            raise TwigError(
-                (proc.stderr or "") + (proc.stdout or "")
-                or "MACSE enrichment did not produce its outputs"
+            # Preserve both streams in provenance. Progress-only output can
+            # otherwise obscure which step and how many additions failed.
+            detail = (proc.stderr or proc.stdout or "missing output").strip()[-500:]
+            raise _EnrichmentFailed(
+                f"MACSE enrichAlignment exit={proc.returncode}, backbone={len(backbone)}, additions={len(additions)}, "
+                f"progress_marks={(proc.stdout or '').count('+')}: {detail}"
             )
         aligned = _profile_records(nt, aligned=True)
         outcomes = _profile_outcomes(tested, additions)

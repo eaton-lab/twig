@@ -69,7 +69,49 @@ def _initialize_trees(
 ):
     if set(_COPY_FIELDS) & set(header):
         raise TwigError("Copy table already has inference columns")
-    batches = _tree_batches(families, origins, signatures)
+    prior = getattr(args, "extend", None)
+    reused = {}
+    pending = families
+    if prior:
+        prior = prior.resolve()
+        plan, prior_pin = _load_slurm(prior, "tree-infer")
+        old = plan["configuration"]["run"]
+        keys = (
+            "sequence_type",
+            "model",
+            "bootstrap",
+            "iqtree_sha256",
+            "toytree",
+            "seed",
+            "codon_partitions",
+        )
+        changed = [k for k in keys if old[k] != meta[k]]
+        if changed:
+            raise TwigError(
+                "Incompatible --extend inference settings: " + ", ".join(changed)
+            )
+        missing = {g for ids in plan["batches"].values() for g in ids} | set(
+            old.get("reused", {})
+        )
+        missing -= families.keys()
+        if missing:
+            raise TwigError(f"Missing earlier input receipts, including {min(missing)}")
+        # Reuse is per-family. Changed alignments and broken tree checksums
+        # become new fits, even when the prior array reported success.
+        for g, fam in families.items():
+            if fam["decision"] != "hold" and (row := _fit_result(prior, g, fam)):
+                reused[g] = row["tree_sha256"]
+        pending = {
+            g: f
+            for g, f in families.items()
+            if g not in reused and f["decision"] != "hold"
+        }
+        if not pending:
+            raise TwigError("No new or changed eligible families to infer")
+        meta.update(
+            extended_from=str(prior), prior_plan_sha256=prior_pin, reused=reused
+        )
+    batches = _tree_batches(pending, origins, signatures)
     options = _slurm_options(
         args.slurm_init, "tree-infer", batches, args.threads * args.workers
     )
@@ -78,6 +120,8 @@ def _initialize_trees(
         meta["threads"] = cpus
     elif args.threads * args.workers > cpus:
         raise TwigError("Tree workers times threads exceeds Slurm cpus-per-task")
+    if prior and old["threads"] != meta["threads"]:
+        raise TwigError("Use the same IQ-TREE thread count as the prior run")
     out.mkdir(parents=True)
     with invocation.record(out / "tree-infer.json", details={"action": "slurm-init"}):
         for relative, raw in snapshots.items():
@@ -102,6 +146,12 @@ def _initialize_trees(
             if digest_file(dest) != fam["sha256"]:
                 raise TwigError(f"{group}: alignment checksum mismatch")
             fam["selected_alignment"] = str(dest.relative_to(out))
+            if group in reused:
+                # Make the new project independent of the earlier output tree.
+                shutil.copytree(prior / "families" / group, out / "families" / group)
+                row = _fit_result(out, group, fam)
+                if not row or row["tree_sha256"] != reused[group]:
+                    raise TwigError(f"{group}: prior fit changed during extension")
         if any(digest_file(Path(p)) != h for p, h in meta["sources"].items()):
             raise TwigError("Reviewed source tables changed during initialization")
         worklist = frozen / "families.json"

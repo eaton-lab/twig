@@ -326,8 +326,26 @@ def _setting_use(stage, key, profile, stages, engine):
         return "unassessed"
     options = profile[stage]
     active = True
-    if stage == "align-cds":
+    if stage == "align-post" and key == "edge-index-fallback":
+        if not receipt.get("manifest"):
+            return "unassessed"
+        events = Path(receipt["manifest"]).with_name("events.jsonl")
+        if not events.is_file():
+            return "unassessed"
+        with events.open() as stream:
+            active = any(
+                json.loads(line).get("action") == "codon_bounds" for line in stream
+            )
+    elif stage == "align-cds":
         mode = options["engine"]
+        if key == "fallback-on-enrichment-error":
+            if engine is None:
+                return "unassessed"
+            return (
+                "exercised"
+                if engine["fallback"] == "enrichment_backend_failed"
+                else "inactive"
+            )
         if key in {
             "backbone-min-taxa",
             "backbone-min-sites",

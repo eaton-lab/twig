@@ -200,6 +200,73 @@ def filter_by_selection(
     return out, filtered
 
 
+def _codon_bounds(rows, half, fraction):
+    """Find outer supported codons without moving any internal columns."""
+    widths = {len(row) for row in rows.values()}
+    if len(widths) != 1 or not 0 <= fraction <= 1 or half < 0:
+        raise TwigError("Invalid alignment or edge parameters")
+    width = widths.pop()
+    if not width or width % 3:
+        raise TwigError("Edge fallback requires a rectangular codon alignment")
+    # Count complete called codons, keeping MACSE markers and ambiguous
+    # bases unchanged in the returned interval. Only outer flanks may go.
+    counts = np.zeros(width // 3, dtype=np.int64)
+    for row in rows.values():
+        bases = np.frombuffer(row.upper().encode("ascii"), dtype="S1")
+        counts += np.isin(bases, [b"A", b"C", b"G", b"T"]).reshape(-1, 3).all(axis=1)
+    sums = np.r_[0, np.cumsum(counts)]
+    ix = np.arange(len(counts))
+    left = np.maximum(0, ix - half)
+    right = np.minimum(len(counts), ix + half + 1)
+    good = np.flatnonzero(
+        (counts > 0)
+        & ((sums[right] - sums[left]) >= fraction * len(rows) * (right - left))
+    )
+    if not len(good):
+        best = float(np.max((sums[right] - sums[left]) / (len(rows) * (right - left))))
+        record_event(
+            "edge_trim",
+            "reject_locus",
+            reason="no_supported_codon_window",
+            peak_window_coverage=best,
+            required=fraction,
+            half_window=half,
+        )
+        raise TwigError(
+            f"No supported terminal codon window (best {best:.3%}, required {fraction:.3%}); inspect the alignment"
+        )
+    return int(3 * good[0]), int(3 * (good[-1] + 1))
+
+
+def _trim_edges(path, rows, args):
+    try:
+        return call_macse_trim_alignment(
+            path, args.edge_window_size, args.edge_min_coverage
+        )
+    except TwigError as error:
+        if not getattr(
+            args, "edge_index_fallback", False
+        ) or "java.lang.StringIndexOutOfBoundsException" not in str(error):
+            raise
+        start, end = _codon_bounds(rows, args.edge_window_size, args.edge_min_coverage)
+        out = path.with_suffix(path.suffix + ".codon-edges")
+        with out.open("w") as stream:
+            for name, row in rows.items():
+                stream.write(f">{name}\n{row[start:end]}\n")
+        logger.warning(
+            "MACSE edge indexing failed; using input NT columns {}–{}", start + 1, end
+        )
+        record_event(
+            "edge_trim",
+            "codon_bounds",
+            start_nt=start + 1,
+            end_nt=end,
+            error=str(error),
+        )
+        record_stage(out, "edge_trim")
+        return out
+
+
 def call_macse_trim_alignment(
     msa_nt: Path, edge_trim_window_size: int, edge_trim_min_coverage: float
 ):
@@ -769,9 +836,7 @@ def run_align_post(args):
         f_user = get_stage_removed(names0, names_sel, "selection filtering")
 
         # TRIM TO MIN-GAP EDGES -> tmp.msa.nt.fa
-        msa_nt = call_macse_trim_alignment(
-            msa_nt, args.edge_window_size, args.edge_min_coverage
-        )
+        msa_nt = _trim_edges(msa_nt, seqs_sel, args)
         seqs_edge = parse_fasta_to_dict(msa_nt)
         n_edge, _ = get_alignment_stats(seqs_edge, "edge trimming")
         names_edge = list(seqs_edge)

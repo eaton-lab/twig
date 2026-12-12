@@ -119,10 +119,71 @@ twig align \
   --status
 ```
 
-Status reads batch receipts and active family markers. It reports families in
-completed batches, including families that failed alignment or coverage. Once
-an array has written a log, Twig can also read live task states from `squeue`.
-Status reports whether the final tables have been published.
+Twig reports individual family outcomes separately from whole batches. A
+successful family in a failed batch still counts toward coverage. On shared
+storage a full receipt scan can take several minutes. `eligible` is the
+alignment coverage result. Tree inference also checks exclusions and tip count.
+
+### Plan and isolate retries
+
+```bash
+twig align \
+  -o aligned/ \
+  --retry-plan > retry.tsv
+```
+
+Each row identifies an unresolved family, its batch, the failed stage when
+known, the reason and a suggested action. This read-only check uses the most
+recent logged array for each batch. Check Slurm accounting before retrying
+missing receipts. A batch wall limit does not prove that every unfinished
+family started. For active or pending batches, wait. A rejected family or
+one below study coverage is a scientific outcome, not a failed job.
+
+Select IDs explicitly. This example retries two families after a parser fix.
+
+```bash
+twig align \
+  --retry-from aligned/ \
+  --groups OG1 OG2 \
+  --workers 1 \
+  --families-per-task 1 \
+  -o retries/ \
+  --slurm-init \
+    cpus-per-task=1 \
+    mem=16G \
+    time=24:00:00
+
+sbatch retries/align.sbatch
+```
+
+The new project records the parent run checksum and inherits its prepared
+inputs, coverage, settings and family deadline unless overridden. Use
+`--timeout` for the per-family limit and Slurm `time` for the task limit.
+Retries default to one family per task. For shorter families,
+`--families-per-task` spreads the largest CDS files across tasks. File size
+is only a scheduling heuristic. The original plan stays immutable.
+
+For ordinary interrupted tasks with unchanged code, resubmit their original
+array indices to resume verified stages in place. A new retry project starts
+from prepared CDS unless one of these explicit strategies is selected.
+
+- `--retry-fallback joint` imports the verified pretrim checkpoint and runs
+  joint MACSE on all retained copies with the saved refinement limit. It
+  bypasses enrichment. Try small cases first.
+- `--retry-fallback edges` imports verified pretrim and alignment checkpoints.
+  If MACSE edge trimming raises a Java string index exception, Twig keeps the
+  interval between the outermost occupied codons whose centered windows
+  meet the coverage threshold. Only complete A/C/G/T triplets contribute
+  coverage. The interval preserves interior gaps and markers. Inspect the
+  recorded one-based inclusive bounds before using the result. If no window
+  qualifies, this opt-in strategy records a rejection with the maximum
+  observed window coverage and preserves the original alignment.
+
+Neither strategy changes the original alignment. In a new profile, the
+optional settings `align-cds.fallback-on-enrichment-error` and
+`align-post.edge-index-fallback` enable recovery at the point of backend
+failure. Identity and sequence validation errors still stop processing.
+See [incremental tree inference](tree-infer.md#extend-a-slurm-snapshot).
 
 ## Continue to review or resume
 

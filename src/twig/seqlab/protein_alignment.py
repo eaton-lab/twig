@@ -24,7 +24,11 @@ def _hybrid_settings(args):
     return {
         key: getattr(args, key.replace("-", "_"), default)
         for key, default in _HYBRID_DEFAULTS.items()
-    }
+    } | (
+        {"fallback-on-enrichment-error": True}
+        if getattr(args, "fallback_on_enrichment_error", False)
+        else {}
+    )
 
 
 def _protein_msa(proteins, work):
@@ -148,6 +152,7 @@ def _shared_backbone(msa, taxa, min_taxa, min_sites):
 def _align_experimental(args):
     from twig.seqlab.align_cds import (
         _BackboneChanged,
+        _EnrichmentFailed,
         _align_to_backbone,
         _load_seq_lr_selectors,
         _write_fasta_records,
@@ -227,6 +232,13 @@ def _align_experimental(args):
                     _align_to_backbone(
                         placement, backbone, True, False, stage_snapshot=False
                     )
+                except _EnrichmentFailed as error:
+                    if not getattr(args, "fallback_on_enrichment_error", False):
+                        raise
+                    from loguru import logger
+
+                    logger.warning("{}; retrying original CDSs with joint MACSE", error)
+                    fallback = "enrichment_backend_failed"
                 except _BackboneChanged:
                     fallback = "enrichment_changed_backbone"
                 else:

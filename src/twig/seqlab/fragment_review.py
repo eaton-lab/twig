@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from twig.utils import TwigError
 
 _STOP = {"TGA", "TAA", "TAG"}
-_BTOP = re.compile(r"[0-9]+|[A-Z*\-]{2}")
+# DIAMOND 2.2.9 can emit -_ within a subject deletion run. It
+# consumes one subject residue, never a query residue or an identity.
+_BTOP = re.compile(r"[0-9]+|[A-Z*\-]{2}|-_")
 
 
 @dataclass(frozen=True)

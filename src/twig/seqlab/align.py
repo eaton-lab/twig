@@ -88,6 +88,7 @@ def _family(
     settings=None,
     core_warning=False,
     run_digest=None,
+    retry_source=None,
     worker_fds=(),
     hit_cache=_PROJECT_HIT_CACHE,
 ):
@@ -113,6 +114,14 @@ def _family(
             )
         ):
             return previous["family"], previous["copies"]
+    if (
+        retry_source
+        and retry_source.get("strategy")
+        and not (root / ".align-checkpoints" / f"{group}.json").exists()
+    ):
+        from twig.seqlab.align_retry import _seed_retry
+
+        _seed_retry(root, group, stamp, retry_source, run_digest)
     # Preserve every previous attempt when retrying a timeout or incomplete write.
     attempt = root
     if any(path.parent.exists() for path in _outputs(root, group)):
@@ -237,7 +246,21 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
-    if getattr(args, "status", False):
+    retry_plan = getattr(args, "retry_plan", False)
+    retry = None
+    strategy = getattr(args, "retry_fallback", None)
+    if strategy and not getattr(args, "retry_from", None):
+        raise TwigError("--retry-fallback requires --retry-from")
+    if getattr(args, "retry_from", None):
+        from twig.seqlab.align_retry import _retry_inputs
+
+        retry, ancestry = _retry_inputs(args)
+    size = getattr(args, "families_per_task", None)
+    if size is not None and (size < 1 or getattr(args, "slurm_init", None) is None):
+        raise TwigError(
+            "--families-per-task requires a positive integer and --slurm-init"
+        )
+    if getattr(args, "status", False) or retry_plan:
         from twig.seqlab.align_status import _show_slurm_status
 
         set_log_level("INFO")
@@ -254,7 +277,7 @@ def run_align(args: Namespace) -> None:
             )
         ) or getattr(args, "resume", False):
             raise TwigError("Use twig align -o DIR --status to check a Slurm project")
-        return _show_slurm_status(args.output)
+        return _show_slurm_status(args.output, retry=retry_plan)
 
     from twig.cli.receipt import _Invocation
     from twig.seqlab.align_selection import _select_align_groups
@@ -303,7 +326,24 @@ def run_align(args: Namespace) -> None:
     profile = getattr(args, "settings", None)
     preset = getattr(args, "preset", None) or _DEFAULT_PRESET
     calibration_profile = None
-    if profile is not None and profile.is_dir():
+    if retry:
+        from twig.seqlab.align_settings import _resolve
+
+        settings = _resolve(retry["settings"])
+        if strategy == "joint":
+            if settings["align-cds"]["engine"] != "hybrid":
+                raise TwigError("Joint fallback requires a hybrid alignment")
+            settings["align-cds"] = {
+                "engine": "macse",
+                "max-refine-iter": settings["align-cds"]["fallback-max-refine-iter"],
+            }
+        if strategy == "edges":
+            settings["align-post"]["edge-index-fallback"] = True
+        if args.timeout is None:
+            args.timeout = json.loads((args.retry_from / "run.json").read_bytes())[
+                "timeout"
+            ]
+    elif profile is not None and profile.is_dir():
         settings, calibration_profile = _calibration_profile(profile)
         logger.info(
             "Using recommended calibration profile {}", calibration_profile["profile"]
@@ -325,7 +365,19 @@ def run_align(args: Namespace) -> None:
         monotonic() - verification_started,
     )
     if slurm_init is not None:
-        batches = _batches(panel, _batch_assignments(args.prepared.resolve()))
+        from twig.seqlab.align_retry import _repack
+
+        if retry and (
+            selection_sha256 != retry["selection_sha256"] or policy != retry["coverage"]
+        ):
+            raise TwigError("Prepared inputs or coverage changed since the prior run")
+        batches = (
+            _repack(panel, size)
+            if size
+            else _batches(panel, _batch_assignments(args.prepared.resolve()))
+        )
+        if size:
+            args.workers = min(args.workers, max(map(len, batches.values())))
         slurm_options = _slurm_options(slurm_init, "align", batches, args.workers)
     root = args.output.resolve()
     if (root / "calibration.json").is_file():
@@ -389,6 +441,8 @@ def run_align(args: Namespace) -> None:
             alignment_code=_alignment_code(source),
             settings=settings,
         )
+        if retry:
+            signature["retry_from"] = dict(ancestry, strategy=strategy)
         if reference_pep is not None:
             signature["external_reference_pep"] = reference_pep
         if core_warning:

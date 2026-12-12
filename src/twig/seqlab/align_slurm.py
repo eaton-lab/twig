@@ -192,6 +192,7 @@ def _align_batch(args):
                         timeout=run["timeout"],
                         settings=sig["settings"],
                         run_digest=run_digest,
+                        retry_source=sig.get("retry_from"),
                         worker_fds=(read_fd, lock_fd),
                         hit_cache=hit_cache,
                         core_warning=sig.get("shared_core_warning", False),

@@ -349,6 +349,20 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
         "enrichment_changed_backbone",
     )
 
+    def backend(*args, **kwargs):
+        raise align_cds._EnrichmentFailed("failed")
+
+    monkeypatch.setattr(align_cds, "_align_to_backbone", backend)
+    with pytest.raises(align_cds._EnrichmentFailed):
+        _align_experimental(args)
+    args.fallback_on_enrichment_error = True
+    _align_experimental(args)
+    assert calls.pop() == source
+    assert (
+        json.loads(Path(str(output) + ".engine.json").read_text())["fallback"]
+        == "enrichment_backend_failed"
+    )
+
     def broken_input(*args, **kwargs):
         raise TwigError("unexpected mismatched copy IDs")
 
@@ -366,3 +380,26 @@ def test_hybrid_backbone_counts_taxa_per_position_and_positions_per_row():
     assert _shared_backbone(msa, taxa, 3, 2)
     assert not _shared_backbone(msa, taxa, 3, 3)
     assert not _shared_backbone(msa, taxa, 4, 1)
+
+
+def test_edge_index_fallback_only_on_explicit_java_index_failure(tmp_path, monkeypatch):
+    from argparse import Namespace
+    from twig.seqlab import align_post
+
+    rows = {"a": "---ATG!!!CCC---", "b": "---ATGNNNCCC---"}
+    path = tmp_path / "input.fa"
+    align_post.write_fasta_from_dict(path, rows)
+
+    def fail(*args):
+        raise TwigError("java.lang.StringIndexOutOfBoundsException")
+
+    monkeypatch.setattr(align_post, "call_macse_trim_alignment", fail)
+    args = Namespace(edge_min_coverage=0.5, edge_window_size=0)
+    with pytest.raises(TwigError):
+        align_post._trim_edges(path, rows, args)
+    args.edge_index_fallback = True
+    out = align_post._trim_edges(path, rows, args)
+    assert align_post.parse_fasta_to_dict(out) == {"a": "ATG!!!CCC", "b": "ATGNNNCCC"}
+    assert align_post.parse_fasta_to_dict(path) == rows
+    with pytest.raises(TwigError):
+        align_post._codon_bounds({"a": "---"}, 1, 0.5)

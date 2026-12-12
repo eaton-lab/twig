@@ -212,6 +212,44 @@ else:
     assert json.loads((out / "run.json").read_text())["status"] == "completed"
     assert json.loads((out / "run.json").read_text())["threads"] == 2
     assert (out / ".slurm-finalized.json").is_file()
+    _ready(source, groups[0])
+    more = tmp_path / "extended"
+    cmd = f"tree-infer -i {source} -o {more} --extend {out} --iqtree {binary} --slurm-init cpus-per-task=2"
+    assert main(cmd) == 0
+    assert json.loads((more / "slurm-plan.json").read_text())["batches"] == {
+        "0": [groups[1]]
+    }
+    assert main(f"tree-infer -o {more} --batch 0") == 0
+    with (more / "trees.tsv").open() as f:
+        assert {
+            r["orthogroup"]
+            for r in csv.DictReader(f, delimiter="\t")
+            if r["status"] == "completed"
+        } == set(groups)
+    assert len(json.loads((more / "run.json").read_text())["reused"]) == 2
+    # Changing the fit settings must not silently reuse a tree, and a changed
+    # source alignment must schedule just that family.
+    bad = tmp_path / "bad"
+    assert main(cmd.replace(str(more), str(bad)) + " --seed 17") == 1
+    assert not bad.exists()
+    path = source / "twig-post" / groups[0] / "filtered.nt.fa"
+    path.write_text(path.read_text().replace("GCTAGG", "GCTAAA"))
+    receipt = path.parent / "family.json"
+    doc = json.loads(receipt.read_text())
+    doc["files"][str(path.relative_to(source))] = doc["family"][-1] = digest_file(path)
+    _atomic_json(receipt, doc)
+    changed = tmp_path / "changed"
+    assert (
+        main(
+            cmd.replace(str(more), str(changed)).replace(
+                f"--extend {out}", f"--extend {more}"
+            )
+        )
+        == 0
+    )
+    assert json.loads((changed / "slurm-plan.json").read_text())["batches"] == {
+        "0": [groups[0]]
+    }
 
 
 def test_diamond_slurm_reuses_pairs_and_seals_normal_search(
@@ -296,3 +334,103 @@ def test_diamond_slurm_reuses_pairs_and_seals_normal_search(
     printed = capsys.readouterr()
     assert printed.out.splitlines() == [str(out / "search.json")]
     assert "Directed pairs: 4/4 recorded" in printed.err
+
+
+def test_retry_repack(tmp_path, monkeypatch, capsys):
+    _slurm(tmp_path, monkeypatch)
+    prep, groups = _prepared(tmp_path)
+    root = tmp_path / "first"
+    assert main(f"align -i {prep} -o {root} --slurm-init") == 0
+    _ready(root, "OG1")
+    folder = root / "twig-post" / "OG2"
+    folder.mkdir()
+    stage = folder / "stages.json"
+    _atomic_json(
+        stage,
+        {"align-pre": {"status": "failed", "error": "Invalid DIAMOND BTOP traceback"}},
+    )
+    _atomic_json(
+        folder / "family.json",
+        dict(
+            family=["OG2", "failed", "unassessed", 4, "", "", ""],
+            files={str(stage.relative_to(root)): digest_file(stage)},
+        ),
+    )
+    assert main(f"align -o {root} --retry-plan") == 0
+    assert "OG2\t0\talign-pre\tbtop" in capsys.readouterr().out
+    retry = tmp_path / "retry"
+    assert main(f"align --retry-from {root} -o {retry} --groups OG1 --slurm-init") == 1
+    assert (
+        main(
+            f"align --retry-from {root} -o {retry} --groups OG2 OG3 --workers 1 --slurm-init"
+        )
+        == 0
+    )
+    plan = json.loads((retry / "slurm-plan.json").read_text())
+    assert plan["batches"] == {"0": ["OG2"], "1": ["OG3"]}
+    assert json.loads((retry / "run.json").read_text())["signature"]["retry_from"][
+        "path"
+    ] == str(root)
+
+
+def test_btop_deletion_placeholder():
+    import pytest
+    from twig.seqlab.fragment_review import _trace
+    from twig.utils import TwigError
+
+    trace = _trace(0, 1, 5, 1, 8, 10, "2-_-_-Q3", [])
+    assert trace.counts(0, 15) == (5, 5)
+    for bad in ("2__3", "2-_3", "2_33", "2--3"):
+        with pytest.raises(TwigError):
+            _trace(0, 1, 5, 1, 8, 10, bad, [])
+
+
+def test_retry_stage_import_and_conflict_guard(tmp_path, monkeypatch):
+    import hashlib
+    import pytest
+    from twig.seqlab.align_retry import _seed_retry
+    from twig.seqlab.alignment_checkpoint import _Checkpoints
+    from twig.treelab.tree_infer import _combine_completed
+    from twig.utils import TwigError
+
+    _slurm(tmp_path, monkeypatch)
+    prep, _ = _prepared(tmp_path)
+    old = tmp_path / "old"
+    assert main(f"align -i {prep} -o {old} --slurm-init") == 0
+    sig = json.loads((old / "run.json").read_bytes())["signature"]
+    stamp = {"settings": sig["settings"], "cds_sha256": "s", "parent_sha256": "p"}
+    old_id = hashlib.sha256(json.dumps(sig, sort_keys=True).encode()).hexdigest()
+    checks = _Checkpoints(old, "OG2", dict(stamp, run=old_id))
+    for stage, file in [("align-pre", "pre.nt.fa"), ("align-cds", "aligned.nt.fa")]:
+        path = old / stage / "OG2" / file
+        path.parent.mkdir(parents=True)
+        path.write_text(">A\nGCT\n")
+        checks.save(stage, path, path, {"status": "completed"})
+    folder = old / "twig-post" / "OG2"
+    folder.mkdir(parents=True)
+    _atomic_json(
+        folder / "family.json",
+        dict(
+            family=["OG2", "failed", "unassessed", 0, "", "", ""], copies=[], files={}
+        ),
+    )
+    new = tmp_path / "retry"
+    assert (
+        main(
+            f"align --retry-from {old} -o {new} --retry-fallback edges --groups OG2 --slurm-init"
+        )
+        == 0
+    )
+    retry = json.loads((new / "run.json").read_bytes())["signature"]
+    new_stamp = dict(stamp, settings=retry["settings"])
+    _seed_retry(new, "OG2", new_stamp, retry["retry_from"], "new")
+    assert len(_Checkpoints(new, "OG2", dict(new_stamp, run="new")).stages) == 2
+    path.write_text("changed")
+    with pytest.raises(TwigError, match="changed checkpoint"):
+        _seed_retry(tmp_path / "tamper", "OG2", new_stamp, retry["retry_from"], "new")
+    _ready(new, "OG2")
+    families, _, owners, *_ = _combine_completed({old: sig, new: retry})
+    assert families["OG2"]["decision"] != "hold" and owners["OG2"] == new
+    _ready(old, "OG2")
+    with pytest.raises(TwigError, match="duplicate completed"):
+        _combine_completed({old: sig, new: retry})

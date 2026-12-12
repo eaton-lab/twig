@@ -54,6 +54,7 @@ _OPTIONS = {
             "backbone-min-taxa",
             "backbone-min-sites",
             "fallback-max-refine-iter",
+            "fallback-on-enrichment-error",
         ),
     ),
     "align-post": (
@@ -61,6 +62,7 @@ _OPTIONS = {
         (
             "edge-min-coverage",
             "edge-window-size",
+            "edge-index-fallback",
             "trimal-algorithm",
             "trimal-res-overlap",
             "trimal-seq-overlap",
@@ -153,6 +155,14 @@ def _resolve(stages, *, preset="macse"):
     ):
         # Only homolog-blocks uses the preset's reviewed fragment policy.
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
+    # Do not change published profiles or checkpoint fingerprints when both
+    # recovery strategies are disabled.
+    for stage, key in (
+        ("align-post", "edge-index-fallback"),
+        ("align-cds", "fallback-on-enrichment-error"),
+    ):
+        if not result[stage].get(key):
+            result[stage].pop(key, None)
     return result
 
 

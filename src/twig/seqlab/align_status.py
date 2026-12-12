@@ -5,6 +5,7 @@ import re
 import subprocess
 from collections import Counter
 
+from twig.utils.provenance_schema import digest_file
 from twig.utils.activity import _busy
 from twig.utils.slurm_plan import _array, _load_slurm
 
@@ -43,7 +44,7 @@ def _scheduler_batches(root):
     return running, tasks.get("PENDING", set())
 
 
-def _show_slurm_status(root):
+def _show_slurm_status(root, *, retry=False):
     """Summarize successful batches, active families, and publication state."""
     root = root.resolve()
     plan, pin = _load_slurm(root, "align")
@@ -83,7 +84,39 @@ def _show_slurm_status(root):
         else:
             counts["unstarted"] += 1
 
+    # A complete scan may take minutes on a high-latency shared filesystem.
+    # Keep stdout machine-readable for --retry-plan.
+    if sum(map(len, batches.values())) >= 1000:
+        from loguru import logger
+
+        logger.info(
+            "Scanning {:,} family receipts, including incomplete batches",
+            sum(map(len, batches.values())),
+        )
+    outcomes = list(
+        _outcomes(
+            root,
+            batches,
+            running,
+            queued,
+            active_groups,
+            markers,
+            _scheduler_failures(root) if retry else {},
+        )
+    )
+    if retry:
+        print("orthogroup\tbatch\tstage\treason\taction")
+        for row in outcomes:
+            if row[-1] != "-":
+                print(*row, sep="\t")
+        return
     print(f"Alignment: {root}")
+    print(
+        "Family receipts: "
+        + " | ".join(
+            f"{k}={v}" for k, v in sorted(Counter(row[3] for row in outcomes).items())
+        )
+    )
     print(
         f"Batches: {counts['complete']}/{len(batches)} complete"
         f" | {counts['active']} active | {counts['queued']} queued"
@@ -105,3 +138,126 @@ def _show_slurm_status(root):
     else:
         state = "waiting for batches"
     print(f"Finalization: {state}")
+
+
+def _failure(stage, message):
+    """Separate repeatable backend errors from interruptions worth retrying."""
+    if "OutOfMemoryError" in message or "Cannot allocate memory" in message:
+        return "memory", "review-memory"
+    if "BTOP traceback" in message:
+        return "btop", "retry-with-updated-parser"
+    if "StringIndexOutOfBoundsException" in message and stage == "align-post":
+        return "edge-index", "inspect-edge-trim"
+    if stage == "align-cds" and (
+        "enrichAlignment" in message or ".twig-profile-" in message
+    ):
+        return "enrichment", "inspect-or-use-full-macse"
+    return "failed", "inspect-log"
+
+
+def _scheduler_failures(root):
+    """Use only the newest logged attempt per array index, never a prior timeout."""
+    latest = {}
+    for p in (root / "logs").glob("align-*_*.log"):
+        if m := re.fullmatch(r"align-(\d+)_(\d+)\.log", p.name):
+            latest[m[2]] = max(int(m[1]), latest.get(m[2], 0))
+    if not latest:
+        return {}
+    try:
+        data = subprocess.check_output(
+            [
+                "sacct",
+                "-X",
+                "-nP",
+                "-j",
+                ",".join(map(str, sorted(set(latest.values())))),
+                "-o",
+                "JobID%40,State",
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    states = {}
+    for line in data.splitlines():
+        job, _, state = line.partition("|")
+        array, _, batch = job.partition("_")
+        if str(latest.get(batch)) == array:
+            states[batch] = state.split()[0] if state else ""
+    return states
+
+
+def _outcomes(root, batches, running, queued, active, markers, accounting):
+    """Inspect per-family receipts even in batches with a failed sibling."""
+    for batch, groups in batches.items():
+        for group in groups:
+            stage = "-"
+            action = "-"
+            path = root / "twig-post" / group / "family.json"
+            if group in active or (batch in running and group in markers):
+                reason = "active"
+            else:
+                try:
+                    doc = _receipt(path)
+                    if not doc and not path.exists():
+                        state = accounting.get(batch)
+                        if batch in running | queued:
+                            reason = "scheduled"
+                        elif state in {
+                            "TIMEOUT",
+                            "PREEMPTED",
+                            "OUT_OF_MEMORY",
+                            "NODE_FAIL",
+                            "CANCELLED",
+                        }:
+                            reason = state.lower()
+                            action = {
+                                "TIMEOUT": "increase-walltime",
+                                "OUT_OF_MEMORY": "review-memory",
+                                "CANCELLED": "inspect-log",
+                            }.get(state, "resume")
+                        else:
+                            reason, action = "missing", "check-queue"
+                    else:
+                        g, status, coverage, _, _, rel, sha = doc["family"]
+                        if g != group or status not in {
+                            "completed",
+                            "rejected",
+                            "failed",
+                            "timeout",
+                        }:
+                            raise ValueError
+                        reason = status
+                        if status == "completed":
+                            reason = coverage
+                            if coverage == "eligible" and (
+                                not rel or not sha or doc["files"].get(rel) != sha
+                            ):
+                                raise ValueError
+                        elif status == "timeout":
+                            action = "increase-family-timeout"
+                        elif status == "failed":
+                            reason, action = "failed", "inspect-log"
+                            # Only the stages bound to the latest receipt describe this attempt.
+                            for rel, digest in doc["files"].items():
+                                if not rel.endswith(f"twig-post/{group}/stages.json"):
+                                    continue
+                                source = (root / rel).resolve()
+                                if (
+                                    not source.is_relative_to(root)
+                                    or digest_file(source) != digest
+                                ):
+                                    raise ValueError
+                                for stage, row in _receipt(source).items():
+                                    if row["status"] == "failed":
+                                        reason, action = _failure(
+                                            stage, row.get("error") or ""
+                                        )
+                                        break
+                        if action != "-" and batch in running | queued:
+                            action = "wait"
+                except (ValueError, KeyError, TypeError, OSError, AttributeError):
+                    reason, action = "invalid-receipt", "inspect-log"
+            yield group, batch, stage, reason, action

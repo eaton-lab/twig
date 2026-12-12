@@ -1678,7 +1678,29 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     distributed.add_argument(
         "--status",
         action="store_true",
-        help="Read Slurm batch progress from an initialized alignment project.",
+        help="Count individual family outcomes and report Slurm batch progress.",
+    )
+    distributed.add_argument(
+        "--retry-plan",
+        action="store_true",
+        help="Print a TSV of unfinished families, failed stages and suggested actions.",
+    )
+    runtime.add_argument(
+        "--retry-fallback",
+        choices=["joint", "edges"],
+        help="Reuse verified pretrim for joint MACSE, or verified alignment for edge-index recovery.",
+    )
+    runtime.add_argument(
+        "--retry-from",
+        type=Path,
+        metavar="DIR",
+        help="Use an earlier Slurm run's settings for explicit failed --groups in a new project.",
+    )
+    runtime.add_argument(
+        "--families-per-task",
+        type=int,
+        metavar="N",
+        help="Repack groups into Slurm tasks with at most N families each.",
     )
     return parser
 
@@ -2096,6 +2118,11 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="Hybrid: supported amino-acid positions required per row [%(default)s].",
     )
     align.add_argument(
+        "--fallback-on-enrichment-error",
+        action="store_true",
+        help="Hybrid only: retry a failed MACSE enrichment with joint MACSE (can be slow).",
+    )
+    align.add_argument(
         "--fallback-max-refine-iter",
         type=int,
         default=-1,
@@ -2340,6 +2367,11 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
         metavar="float",
         default=0.4,
         help="trim alignment ends to minimum non-gap coverage [%(default)s]",
+    )
+    edge.add_argument(
+        "--edge-index-fallback",
+        action="store_true",
+        help="On MACSE edge indexing failure only, use supported whole-codon bounds.",
     )
     edge.add_argument(
         "-ew",
@@ -2636,6 +2668,12 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         type=Path,
         required=True,
         help="New gene-tree output directory",
+    )
+    io.add_argument(
+        "--extend",
+        type=Path,
+        metavar="PRIOR_DIR",
+        help="Reuse verified trees from a prior Slurm run in a new --slurm-init output.",
     )
     distributed = result.add_argument_group("Slurm").add_mutually_exclusive_group()
     distributed.add_argument(

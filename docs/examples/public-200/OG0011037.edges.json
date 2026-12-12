@@ -1,0 +1,1379 @@
+{
+  "tips": [
+    "Castilleja_foliolosa__KAL3620087.1",
+    "Castilleja_foliolosa__KAL3628059.1",
+    "Catharanthus_roseus__KAI5649788.1",
+    "Coffea_arabica__XP_5f027120291.2",
+    "Coffea_arabica__XP_5f071938180.1",
+    "Cornus_florida__XP_5f059653976.1",
+    "Cuscuta_australis__RAL54505.1",
+    "Glycine_max__GlymaFiskIII.10G124500.1.p",
+    "Glycine_max__GlymaFiskIII.20G072800.1.p",
+    "Handroanthus_impetiginosus__PIM98988.1",
+    "Handroanthus_impetiginosus__PIM98989.1",
+    "Handroanthus_impetiginosus__PIM98990.1",
+    "Handroanthus_impetiginosus__PIN14468.1",
+    "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p",
+    "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p",
+    "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+    "Lindenbergia_luchunensis__GWHTBHPT003498",
+    "Lindenbergia_luchunensis__GWHTBHPT024990",
+    "Lindenbergia_phillipensis__Liphi.04G034100.1.p",
+    "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+    "Malus_domestica__MD13G1226500",
+    "Malus_domestica__MD16G1231600",
+    "Medicago_truncatula__Medtr1g045950.1",
+    "Medicago_truncatula__Medtr1g045980.1",
+    "Mimulus_guttatus__MgNONTOL.G0611.1.p",
+    "Mimulus_guttatus__MgNONTOL.H0850.1.p",
+    "Mimulus_guttatus__MgNONTOL.N0321.1.p",
+    "Orobanche_cumana__GWHPBHPV007058",
+    "Orobanche_cumana__GWHPBHPV007060",
+    "Orobanche_cumana__GWHPBHPV054043",
+    "Orobanche_gracilis__KAL6503538.1",
+    "Orobanche_gracilis__KAL6526638.1",
+    "Orobanche_gracilis__KAL6548479.1",
+    "Orobanche_hederae__KAL6517162.1",
+    "Orobanche_hederae__KAL6571318.1",
+    "Phelipanche_aegyptica__GWHTBHPU039353",
+    "Phelipanche_aegyptica__GWHTBHPU042200",
+    "Phtheirospermum_japonicum__GFP96182.1",
+    "Prunus_persica__Prupe.1G053900.1.p",
+    "Rehmannia_glutinosa__KAK6122936.1",
+    "Rehmannia_glutinosa__KAK6130505.1",
+    "Sesamum_indicum__XP_5f011073739.1",
+    "Solanum_lycopersicum__Solyc05T002464.1",
+    "Solanum_lycopersicum__Solyc09T002631.1",
+    "Striga_hermonthica__CAA0811637.1",
+    "Striga_hermonthica__CAA0839946.1",
+    "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+    "Trifolium_repens__WJX10838.1",
+    "Trifolium_repens__WJX17281.1",
+    "Vaccinium_darrowii__Vadar_5fg11906.t1"
+  ],
+  "edges": [
+    {
+      "side": [
+        "Cuscuta_australis__RAL54505.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": true
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Cuscuta_australis__RAL54505.1",
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Cornus_florida__XP_5f059653976.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Catharanthus_roseus__KAI5649788.1",
+        "Coffea_arabica__XP_5f027120291.2",
+        "Coffea_arabica__XP_5f071938180.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Catharanthus_roseus__KAI5649788.1",
+        "Coffea_arabica__XP_5f027120291.2",
+        "Coffea_arabica__XP_5f071938180.1",
+        "Cuscuta_australis__RAL54505.1",
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Cornus_florida__XP_5f059653976.1",
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Cornus_florida__XP_5f059653976.1",
+        "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p",
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Catharanthus_roseus__KAI5649788.1",
+        "Coffea_arabica__XP_5f027120291.2",
+        "Coffea_arabica__XP_5f071938180.1",
+        "Cornus_florida__XP_5f059653976.1",
+        "Cuscuta_australis__RAL54505.1",
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p",
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 99,
+      "extra_lineages": 68,
+      "cost": 198.0,
+      "optimal": true,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1"
+      ],
+      "duplications": 34,
+      "losses": 101,
+      "extra_lineages": 68,
+      "cost": 203.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 34,
+      "losses": 101,
+      "extra_lineages": 68,
+      "cost": 203.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 34,
+      "losses": 101,
+      "extra_lineages": 68,
+      "cost": 203.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Prunus_persica__Prupe.1G053900.1.p"
+      ],
+      "duplications": 34,
+      "losses": 101,
+      "extra_lineages": 68,
+      "cost": 203.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p"
+      ],
+      "duplications": 33,
+      "losses": 106,
+      "extra_lineages": 75,
+      "cost": 205.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p"
+      ],
+      "duplications": 33,
+      "losses": 106,
+      "extra_lineages": 75,
+      "cost": 205.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1"
+      ],
+      "duplications": 34,
+      "losses": 104,
+      "extra_lineages": 71,
+      "cost": 206.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 34,
+      "losses": 104,
+      "extra_lineages": 71,
+      "cost": 206.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Mimulus_guttatus__MgNONTOL.H0850.1.p",
+        "Mimulus_guttatus__MgNONTOL.N0321.1.p"
+      ],
+      "duplications": 33,
+      "losses": 107,
+      "extra_lineages": 76,
+      "cost": 206.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Catharanthus_roseus__KAI5649788.1",
+        "Coffea_arabica__XP_5f027120291.2",
+        "Coffea_arabica__XP_5f071938180.1",
+        "Cornus_florida__XP_5f059653976.1",
+        "Cuscuta_australis__RAL54505.1",
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.01G072000.1.p",
+        "Hydocotyle_leucocephala__HyleuH1.07G040500.1.p",
+        "Hydrangea_quercifolia__Hyque.10G114500.1.p",
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600",
+        "Medicago_truncatula__Medtr1g045950.1",
+        "Medicago_truncatula__Medtr1g045980.1",
+        "Mimulus_guttatus__MgNONTOL.H0850.1.p",
+        "Mimulus_guttatus__MgNONTOL.N0321.1.p",
+        "Prunus_persica__Prupe.1G053900.1.p",
+        "Solanum_lycopersicum__Solyc05T002464.1",
+        "Solanum_lycopersicum__Solyc09T002631.1",
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1",
+        "Vaccinium_darrowii__Vadar_5fg11906.t1"
+      ],
+      "duplications": 33,
+      "losses": 107,
+      "extra_lineages": 76,
+      "cost": 206.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Solanum_lycopersicum__Solyc09T002631.1"
+      ],
+      "duplications": 34,
+      "losses": 108,
+      "extra_lineages": 75,
+      "cost": 210.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Solanum_lycopersicum__Solyc05T002464.1"
+      ],
+      "duplications": 34,
+      "losses": 108,
+      "extra_lineages": 75,
+      "cost": 210.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Catharanthus_roseus__KAI5649788.1"
+      ],
+      "duplications": 34,
+      "losses": 108,
+      "extra_lineages": 75,
+      "cost": 210.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Coffea_arabica__XP_5f027120291.2",
+        "Coffea_arabica__XP_5f071938180.1"
+      ],
+      "duplications": 34,
+      "losses": 108,
+      "extra_lineages": 75,
+      "cost": 210.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Medicago_truncatula__Medtr1g045980.1"
+      ],
+      "duplications": 34,
+      "losses": 109,
+      "extra_lineages": 76,
+      "cost": 211.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Medicago_truncatula__Medtr1g045950.1"
+      ],
+      "duplications": 34,
+      "losses": 109,
+      "extra_lineages": 76,
+      "cost": 211.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Prunus_persica__Prupe.1G053900.1.p"
+      ],
+      "duplications": 35,
+      "losses": 106,
+      "extra_lineages": 71,
+      "cost": 211.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Malus_domestica__MD13G1226500",
+        "Malus_domestica__MD16G1231600"
+      ],
+      "duplications": 35,
+      "losses": 106,
+      "extra_lineages": 71,
+      "cost": 211.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785",
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 35,
+      "losses": 109,
+      "extra_lineages": 74,
+      "cost": 214.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.10G124500.1.p",
+        "Glycine_max__GlymaFiskIII.20G072800.1.p"
+      ],
+      "duplications": 35,
+      "losses": 109,
+      "extra_lineages": 74,
+      "cost": 214.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIM98988.1",
+        "Handroanthus_impetiginosus__PIM98989.1",
+        "Handroanthus_impetiginosus__PIM98990.1"
+      ],
+      "duplications": 33,
+      "losses": 115,
+      "extra_lineages": 84,
+      "cost": 214.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Handroanthus_impetiginosus__PIN14468.1",
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.04G034100.1.p",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+        "Mimulus_guttatus__MgNONTOL.G0611.1.p",
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Orobanche_hederae__KAL6571318.1",
+        "Phelipanche_aegyptica__GWHTBHPU039353",
+        "Phelipanche_aegyptica__GWHTBHPU042200",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Rehmannia_glutinosa__KAK6122936.1",
+        "Rehmannia_glutinosa__KAK6130505.1",
+        "Sesamum_indicum__XP_5f011073739.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 33,
+      "losses": 115,
+      "extra_lineages": 84,
+      "cost": 214.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Malus_domestica__MD16G1231600"
+      ],
+      "duplications": 35,
+      "losses": 110,
+      "extra_lineages": 75,
+      "cost": 215.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Malus_domestica__MD13G1226500"
+      ],
+      "duplications": 35,
+      "losses": 110,
+      "extra_lineages": 75,
+      "cost": 215.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Mimulus_guttatus__MgNONTOL.H0850.1.p"
+      ],
+      "duplications": 33,
+      "losses": 118,
+      "extra_lineages": 87,
+      "cost": 217.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Mimulus_guttatus__MgNONTOL.N0321.1.p"
+      ],
+      "duplications": 33,
+      "losses": 118,
+      "extra_lineages": 87,
+      "cost": 217.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Coffea_arabica__XP_5f027120291.2"
+      ],
+      "duplications": 34,
+      "losses": 116,
+      "extra_lineages": 83,
+      "cost": 218.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Coffea_arabica__XP_5f071938180.1"
+      ],
+      "duplications": 34,
+      "losses": 116,
+      "extra_lineages": 83,
+      "cost": 218.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.20G072800.1.p"
+      ],
+      "duplications": 35,
+      "losses": 113,
+      "extra_lineages": 78,
+      "cost": 218.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Glycine_max__GlymaFiskIII.10G124500.1.p"
+      ],
+      "duplications": 35,
+      "losses": 113,
+      "extra_lineages": 78,
+      "cost": 218.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Sesamum_indicum__XP_5f011073739.1"
+      ],
+      "duplications": 33,
+      "losses": 123,
+      "extra_lineages": 92,
+      "cost": 222.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Handroanthus_impetiginosus__PIN14468.1",
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.04G034100.1.p",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+        "Mimulus_guttatus__MgNONTOL.G0611.1.p",
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Orobanche_hederae__KAL6571318.1",
+        "Phelipanche_aegyptica__GWHTBHPU039353",
+        "Phelipanche_aegyptica__GWHTBHPU042200",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Rehmannia_glutinosa__KAK6122936.1",
+        "Rehmannia_glutinosa__KAK6130505.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 33,
+      "losses": 123,
+      "extra_lineages": 92,
+      "cost": 222.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Trifolium_pratense__Tp57577_5fTGAC_5fv2_5fmRNA24785"
+      ],
+      "duplications": 36,
+      "losses": 116,
+      "extra_lineages": 79,
+      "cost": 224.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Trifolium_repens__WJX10838.1",
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 36,
+      "losses": 116,
+      "extra_lineages": 79,
+      "cost": 224.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIM98988.1"
+      ],
+      "duplications": 33,
+      "losses": 125,
+      "extra_lineages": 94,
+      "cost": 224.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIM98989.1",
+        "Handroanthus_impetiginosus__PIM98990.1"
+      ],
+      "duplications": 33,
+      "losses": 125,
+      "extra_lineages": 94,
+      "cost": 224.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Trifolium_repens__WJX10838.1"
+      ],
+      "duplications": 36,
+      "losses": 122,
+      "extra_lineages": 85,
+      "cost": 230.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Trifolium_repens__WJX17281.1"
+      ],
+      "duplications": 36,
+      "losses": 122,
+      "extra_lineages": 85,
+      "cost": 230.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_phillipensis__Liphi.04G034100.1.p",
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_hederae__KAL6571318.1",
+        "Phelipanche_aegyptica__GWHTBHPU039353",
+        "Phelipanche_aegyptica__GWHTBHPU042200",
+        "Rehmannia_glutinosa__KAK6122936.1"
+      ],
+      "duplications": 33,
+      "losses": 131,
+      "extra_lineages": 100,
+      "cost": 230.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Handroanthus_impetiginosus__PIN14468.1",
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+        "Mimulus_guttatus__MgNONTOL.G0611.1.p",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Rehmannia_glutinosa__KAK6130505.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 33,
+      "losses": 131,
+      "extra_lineages": 100,
+      "cost": 230.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIM98990.1"
+      ],
+      "duplications": 33,
+      "losses": 135,
+      "extra_lineages": 104,
+      "cost": 234.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIM98989.1"
+      ],
+      "duplications": 33,
+      "losses": 135,
+      "extra_lineages": 104,
+      "cost": 234.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIN14468.1",
+        "Mimulus_guttatus__MgNONTOL.G0611.1.p"
+      ],
+      "duplications": 33,
+      "losses": 139,
+      "extra_lineages": 108,
+      "cost": 238.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Rehmannia_glutinosa__KAK6130505.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 33,
+      "losses": 139,
+      "extra_lineages": 108,
+      "cost": 238.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_phillipensis__Liphi.04G034100.1.p"
+      ],
+      "duplications": 33,
+      "losses": 141,
+      "extra_lineages": 110,
+      "cost": 240.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_hederae__KAL6571318.1",
+        "Phelipanche_aegyptica__GWHTBHPU039353",
+        "Phelipanche_aegyptica__GWHTBHPU042200",
+        "Rehmannia_glutinosa__KAK6122936.1"
+      ],
+      "duplications": 33,
+      "losses": 141,
+      "extra_lineages": 110,
+      "cost": 240.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Phelipanche_aegyptica__GWHTBHPU039353",
+        "Phelipanche_aegyptica__GWHTBHPU042200"
+      ],
+      "duplications": 33,
+      "losses": 151,
+      "extra_lineages": 120,
+      "cost": 250.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_hederae__KAL6571318.1",
+        "Rehmannia_glutinosa__KAK6122936.1"
+      ],
+      "duplications": 33,
+      "losses": 151,
+      "extra_lineages": 120,
+      "cost": 250.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Mimulus_guttatus__MgNONTOL.G0611.1.p"
+      ],
+      "duplications": 34,
+      "losses": 149,
+      "extra_lineages": 116,
+      "cost": 251.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Handroanthus_impetiginosus__PIN14468.1"
+      ],
+      "duplications": 34,
+      "losses": 149,
+      "extra_lineages": 116,
+      "cost": 251.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Rehmannia_glutinosa__KAK6130505.1"
+      ],
+      "duplications": 34,
+      "losses": 151,
+      "extra_lineages": 118,
+      "cost": 253.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 34,
+      "losses": 151,
+      "extra_lineages": 118,
+      "cost": 253.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Phelipanche_aegyptica__GWHTBHPU039353"
+      ],
+      "duplications": 33,
+      "losses": 165,
+      "extra_lineages": 134,
+      "cost": 264.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Phelipanche_aegyptica__GWHTBHPU042200"
+      ],
+      "duplications": 33,
+      "losses": 165,
+      "extra_lineages": 134,
+      "cost": 264.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Rehmannia_glutinosa__KAK6122936.1"
+      ],
+      "duplications": 34,
+      "losses": 163,
+      "extra_lineages": 130,
+      "cost": 265.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1",
+        "Orobanche_hederae__KAL6571318.1"
+      ],
+      "duplications": 34,
+      "losses": 163,
+      "extra_lineages": 130,
+      "cost": 265.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990",
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p"
+      ],
+      "duplications": 35,
+      "losses": 164,
+      "extra_lineages": 129,
+      "cost": 269.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Striga_hermonthica__CAA0811637.1",
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 35,
+      "losses": 164,
+      "extra_lineages": 129,
+      "cost": 269.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_hederae__KAL6571318.1"
+      ],
+      "duplications": 34,
+      "losses": 177,
+      "extra_lineages": 144,
+      "cost": 279.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6503538.1",
+        "Orobanche_gracilis__KAL6526638.1"
+      ],
+      "duplications": 34,
+      "losses": 177,
+      "extra_lineages": 144,
+      "cost": 279.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Striga_hermonthica__CAA0839946.1"
+      ],
+      "duplications": 35,
+      "losses": 176,
+      "extra_lineages": 141,
+      "cost": 281.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Phtheirospermum_japonicum__GFP96182.1",
+        "Striga_hermonthica__CAA0811637.1"
+      ],
+      "duplications": 35,
+      "losses": 176,
+      "extra_lineages": 141,
+      "cost": 281.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_phillipensis__Liphi.10G050000.1.p"
+      ],
+      "duplications": 36,
+      "losses": 178,
+      "extra_lineages": 141,
+      "cost": 286.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_luchunensis__GWHTBHPT003498",
+        "Lindenbergia_luchunensis__GWHTBHPT024990"
+      ],
+      "duplications": 36,
+      "losses": 178,
+      "extra_lineages": 141,
+      "cost": 286.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_gracilis__KAL6503538.1"
+      ],
+      "duplications": 34,
+      "losses": 191,
+      "extra_lineages": 158,
+      "cost": 293.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060",
+        "Orobanche_gracilis__KAL6526638.1"
+      ],
+      "duplications": 34,
+      "losses": 191,
+      "extra_lineages": 158,
+      "cost": 293.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Castilleja_foliolosa__KAL3628059.1",
+        "Phtheirospermum_japonicum__GFP96182.1"
+      ],
+      "duplications": 35,
+      "losses": 188,
+      "extra_lineages": 153,
+      "cost": 293.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1",
+        "Striga_hermonthica__CAA0811637.1"
+      ],
+      "duplications": 35,
+      "losses": 188,
+      "extra_lineages": 153,
+      "cost": 293.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_luchunensis__GWHTBHPT003498"
+      ],
+      "duplications": 36,
+      "losses": 191,
+      "extra_lineages": 154,
+      "cost": 299.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Lindenbergia_luchunensis__GWHTBHPT024990"
+      ],
+      "duplications": 36,
+      "losses": 191,
+      "extra_lineages": 154,
+      "cost": 299.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3628059.1"
+      ],
+      "duplications": 35,
+      "losses": 202,
+      "extra_lineages": 167,
+      "cost": 307.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1",
+        "Phtheirospermum_japonicum__GFP96182.1"
+      ],
+      "duplications": 35,
+      "losses": 202,
+      "extra_lineages": 167,
+      "cost": 307.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Striga_hermonthica__CAA0811637.1"
+      ],
+      "duplications": 36,
+      "losses": 202,
+      "extra_lineages": 165,
+      "cost": 310.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV054043",
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1"
+      ],
+      "duplications": 36,
+      "losses": 202,
+      "extra_lineages": 165,
+      "cost": 310.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_gracilis__KAL6526638.1"
+      ],
+      "duplications": 35,
+      "losses": 207,
+      "extra_lineages": 172,
+      "cost": 312.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058",
+        "Orobanche_cumana__GWHPBHPV007060"
+      ],
+      "duplications": 35,
+      "losses": 207,
+      "extra_lineages": 172,
+      "cost": 312.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Phtheirospermum_japonicum__GFP96182.1"
+      ],
+      "duplications": 36,
+      "losses": 218,
+      "extra_lineages": 181,
+      "cost": 326.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Castilleja_foliolosa__KAL3620087.1"
+      ],
+      "duplications": 36,
+      "losses": 218,
+      "extra_lineages": 181,
+      "cost": 326.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007058"
+      ],
+      "duplications": 35,
+      "losses": 222,
+      "extra_lineages": 187,
+      "cost": 327.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV007060"
+      ],
+      "duplications": 35,
+      "losses": 222,
+      "extra_lineages": 187,
+      "cost": 327.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_cumana__GWHPBHPV054043"
+      ],
+      "duplications": 37,
+      "losses": 218,
+      "extra_lineages": 179,
+      "cost": 329.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_gracilis__KAL6548479.1",
+        "Orobanche_hederae__KAL6517162.1"
+      ],
+      "duplications": 37,
+      "losses": 218,
+      "extra_lineages": 179,
+      "cost": 329.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_hederae__KAL6517162.1"
+      ],
+      "duplications": 38,
+      "losses": 235,
+      "extra_lineages": 194,
+      "cost": 349.0,
+      "optimal": false,
+      "displayed": false
+    },
+    {
+      "side": [
+        "Orobanche_gracilis__KAL6548479.1"
+      ],
+      "duplications": 38,
+      "losses": 235,
+      "extra_lineages": 194,
+      "cost": 349.0,
+      "optimal": false,
+      "displayed": false
+    }
+  ],
+  "minimum": 198.0,
+  "tied_optima": 13,
+  "next_cost_gap": 5.0
+}

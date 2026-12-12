@@ -7,10 +7,15 @@ clustering (MCL). Provide the whole search directory, including its
 or pass its executable path with `--mcl`.
 
 ```bash
-twig families --search search -o families --scoring pair-fit --inflation 1.2 --threads 12
+twig families \
+  --search search/ \
+  --threads 8 \
+  -o families/
 ```
 
-Choose a new output directory for each run. `--threads` sets the MCL thread
+This command clusters the [reference-genome panel](examples/reference-genome-panel.md)
+with the default pair-fit scoring and inflation of 1.2. Choose a new output
+directory for each run. `--threads` sets the MCL thread
 count and controls concurrency during score normalization, with up to four
 sample-pair score blocks processed at once. Lower it when the largest pairs
 use too much memory.

@@ -1,5 +1,6 @@
 """Fingerprint the Twig code used by family alignment and verify legacy receipts."""
 
+import sys
 import ast
 import hashlib
 import json
@@ -178,3 +179,16 @@ def _resume_signature(root, saved, current, legacy_source):
     if not proof_path.is_file():
         _atomic_json(proof_path, proof)
     return saved
+
+
+def _tool_pins(tools, mafft):
+    pins = {}
+    if mafft:
+        pins["binary:mafft"] = digest_file(Path(mafft))
+    for name in tools:
+        tool = Path(sys.prefix) / "bin" / name
+        if tool.is_file():
+            pins["binary:" + name] = digest_file(tool)
+    for jar in sorted((Path(sys.prefix) / "share").glob("macse*/*.jar")):
+        pins["binary:macse/" + jar.name] = digest_file(jar)
+    return pins

@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 
 from twig.locus.annotation import _translate
+from twig.seqlab.alignment_identity import _taxon
 from twig.seqlab.local_frame import _pair
 from twig.utils import TwigError
 
@@ -155,12 +156,7 @@ def _paired_intervals(events):
 
 def _audit_frames(records, evidence, aligned):
     """Return advisory evidence only. Never move codons or synthesize alignment markers."""
-    taxa = {
-        k: evidence[k].get("biological_taxon")
-        or evidence[k].get("taxon")
-        or (k.split("__")[0] if "__" in k else "")
-        for k in records
-    }
+    taxa = {k: _taxon(k, evidence) for k in records}
     subjects = {}
     audits = {}
     for name, seq in records.items():

@@ -20,7 +20,7 @@ def test_weak_shift_requires_independent_peers():
     row = dict(peers=peers, reference_hits=[["ref", "gene", 1, 30]], taxon="Q")
     flags = {"Q": ["alternative_frame_hit"]}
 
-    def get(mode="adaptive-evidence", s="ATGGCT"):
+    def get(mode="guarded", s="ATGGCT"):
         return adaptive._plan({"Q": s}, flags, {"Q": row}, mode)["Q"]["route"]
 
     assert get() == "macse"
@@ -28,7 +28,7 @@ def test_weak_shift_requires_independent_peers():
     assert get() == "macse"
     peers.append(["C", "gene", 0, 150])
     assert get() == "add"
-    assert get("adaptive") == "macse"
+    assert get("macse") == "macse"
     for seq in ("ATGTAGGCT", "ATGGC", "ATGTGN"):
         assert get(s=seq) == "macse"
     peers.append(["D", "alt", 2, 31])
@@ -62,7 +62,7 @@ def test_mafft_projections_and_cache(tmp_path, monkeypatch):
         )
     )
     d = {f"{t}__id description": seq + "TGA" for t in "ABC"}
-    d["D__frag"] = seq[12:144]
+    d["D__frag"] = seq[12:300]
     d["E__insert"] = seq[:210] + "GCTTGGGAC" + seq[210:]
     src = tmp_path / "pre.fa"
     src.write_text("".join(f">{n}\n{s}\n" for n, s in d.items()))
@@ -93,7 +93,7 @@ def test_mafft_projections_and_cache(tmp_path, monkeypatch):
             "--engine",
             "hybrid",
             "--enrichment-method",
-            "adaptive",
+            "guarded",
         ]
     )
     run_align_cds(args)
@@ -101,13 +101,13 @@ def test_mafft_projections_and_cache(tmp_path, monkeypatch):
     assert list(out) == list(d)
     assert {n: s.replace("-", "") for n, s in out.items()} == d
     report = json.loads(Path(str(dest) + ".engine.json").read_text())
-    assert report["placements"]["D__frag"]["placed_by"] == "addfragments"
+    assert report["placements"]["D__frag"]["placed_by"] == "add"
     assert report["placements"]["E__insert"]["placed_by"] == "add"
-    assert {"backbone", "add", "addfragments", "project"} <= report["seconds"].keys()
+    assert {"backbone", "add", "project"} <= report["seconds"].keys()
     args.enrichment_method = "macse"
     with pytest.raises(TwigError, match="Existing alignment"):
         run_align_cds(args)
-    args.enrichment_method = "adaptive"
+    args.enrichment_method = "guarded"
     args.engine = "macse"
     with pytest.raises(TwigError, match="hybrid"):
         run_align_cds(args)
@@ -118,14 +118,14 @@ def test_profile_and_defaults():
 
     d = _resolve({}, preset="hybrid")
     assert "enrichment-method" not in d["align-cds"]
-    grid = _grid(["align-cds.enrichment-method=macse,adaptive,adaptive-evidence"])
+    grid = _grid(["align-cds.enrichment-method=macse,guarded,independent-local"])
     assert grid["profile-01"] == d
-    for n, name in ((2, "adaptive"), (3, "adaptive-evidence")):
+    for n, name in ((2, "guarded"), (3, "independent-local")):
         opts = grid[f"profile-0{n}"]["align-cds"]
         assert opts["enrichment-method"] == name
         assert "--enrichment-method" in _argv(opts)
     with pytest.raises(TwigError):
-        _resolve({"align-cds": {"engine": "macse", "enrichment-method": "adaptive"}})
+        _resolve({"align-cds": {"engine": "macse", "enrichment-method": "guarded"}})
     with pytest.raises(TwigError):
         _grid(["align-cds.enrichment-method=auto"])
 
@@ -134,9 +134,9 @@ def test_malformed_or_own_frame_evidence_cannot_unlock_protein_route():
     peers = [[n, "locus", 0, 500] for n in "ABC"] + [["D", "weak", 1, 12]]
     row = {"taxon": "AH1", "biological_taxon": "A", "peers": peers}
     args = ({"Q": "ATGGCT"}, {"Q": ["alternative_frame_hit"]}, {"Q": row})
-    assert adaptive._plan(*args, "adaptive-evidence")["Q"]["route"] == "macse"
+    assert adaptive._plan(*args, "guarded")["Q"]["route"] == "macse"
     peers.append(["E", "locus", 0, 500])
-    assert adaptive._plan(*args, "adaptive-evidence")["Q"]["route"] == "add"
+    assert adaptive._plan(*args, "guarded")["Q"]["route"] == "add"
     for bad in (
         None,
         [["old"]],
@@ -144,5 +144,5 @@ def test_malformed_or_own_frame_evidence_cannot_unlock_protein_route():
         [["a", "b", 2, float("nan")]],
     ):
         row["reference_hits"] = bad
-        for method in ("adaptive", "adaptive-evidence", "macse"):
+        for method in ("guarded", "macse"):
             assert adaptive._plan(*args, method)["Q"]["route"] == "macse"

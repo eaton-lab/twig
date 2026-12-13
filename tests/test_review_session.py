@@ -348,7 +348,8 @@ def test_reference_locus_recurrence_requires_broad_voucher_coverage():
     assert flags["E"]["sample_at"] == []
 
 
-def test_archived_sequence_uses_latest_verified_artifact(tmp_path):
+@pytest.mark.parametrize("prefix", ["", "attempts/id"])
+def test_archived_sequence_uses_latest_verified_artifact(tmp_path, prefix):
     from twig.review.overview import _archived_record
 
     root = tmp_path / "twig-post" / "OG1"
@@ -359,7 +360,7 @@ def test_archived_sequence_uses_latest_verified_artifact(tmp_path):
         ("twig-align", "aligned.nt.fa", "---AACCCC"),
         ("twig-post", "filtered.nt.fa", "TTTCCC"),
     ]:
-        path = tmp_path / stage / "OG1" / name
+        path = tmp_path / prefix / stage / "OG1" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             (">B" if stage == "twig-post" else ">A copy") + "\n" + seq + "\n"
@@ -374,13 +375,12 @@ def test_archived_sequence_uses_latest_verified_artifact(tmp_path):
         return _archived_record(data, "OG1", pid, {"OG1": receipt})
 
     assert (
-        fetch("A")["stage"] == "MACSE alignment"
-        and fetch("A")["sequence"] == "---AACCCC"
+        fetch("A")["stage"] == "CDS alignment" and fetch("A")["sequence"] == "---AACCCC"
     )
     assert "sequence" not in fetch("C")
     with pytest.raises(KeyError):
         fetch("unknown")
-    (tmp_path / "twig-align/OG1/aligned.nt.fa").write_text(">A\nCCC\n")
+    (tmp_path / prefix / "twig-align/OG1/aligned.nt.fa").write_text(">A\nCCC\n")
     with pytest.raises(TwigError):
         fetch("A")
 

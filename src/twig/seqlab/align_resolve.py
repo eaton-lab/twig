@@ -19,18 +19,10 @@ from twig.seqlab.protein_alignment import (
     _protein_msa,
     _screen,
 )
+from twig.seqlab.alignment_identity import _taxon
 from twig.seqlab.species_blocks import _choose_cut, _landmark_masks, _species_context
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
-
-
-def _taxon(name, rows):
-    row = rows.get(name, {})
-    return (
-        row.get("biological_taxon")
-        or row.get("taxon")
-        or (name.partition("__")[0] if "__" in name else "")
-    )
 
 
 def _complexity(pre, limits, options=None):

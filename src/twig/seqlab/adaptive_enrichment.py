@@ -78,12 +78,7 @@ def _plan(records, flags, rows, method):
         elif (
             method == "macse"
             or locked
-            or (
-                competing
-                and not (
-                    method in {"adaptive-evidence", "local-frame", "guarded"} and weak
-                )
-            )
+            or (competing and not (method == "guarded" and weak))
         ):
             route = "macse"
         else:

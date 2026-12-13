@@ -18,8 +18,10 @@ from loguru import logger
 from twig.cli.subcommands import get_parser_align_pre
 from twig.seqlab.align_post import parse_fasta_to_dict
 from twig.seqlab.align_settings import _DEFAULT_PRESET, _grid, _read_settings, _resolve
+from twig.seqlab.enrichment_options import _validate_trim
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
+from twig.seqlab.alignment_identity import _sample_taxon
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _atomic_json, _now
 
@@ -531,8 +533,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                 raise TwigError(
                     f"{og}: calibration alignment introduced unexpected IDs"
                 )
-            taxa = {name.partition("__")[0] for name in retained}
-            taxa = {policy.get("taxon_map", {}).get(t, t) for t in taxa}
+            taxa = {_sample_taxon(n, policy) for n in retained}
             coverage = "unavailable"
             report = directory / "filtered.coverage.json"
             if report.is_file():
@@ -706,6 +707,12 @@ def run_align_calibrate(args: Namespace) -> None:
         settings, grid_source = _load_settings(args)
         logger.info("Selecting eligible families and verifying prepared inputs")
         panel, policy, post, selector_pin = _load_panel(args)
+        for profile in settings.values():
+            if profile["align-pre"].get("reuse-identical-cds"):
+                _validate_trim(
+                    profile["align-pre"],
+                    parents=all(parents for _, parents in panel.values()),
+                )
         out = args.output.resolve()
         out.mkdir()
     except (KeyError, OSError, ValueError) as error:
@@ -906,6 +913,15 @@ def _run_trials(out, panel, post, receipt):
         "Summarizing {} trials ({})",
         len(results),
         ", ".join(f"{count} {status}" for status, count in sorted(outcomes.items())),
+    )
+    from twig.seqlab.calibration_reuse import _write_reuse
+
+    reuse = out / "operation-reuse.tsv"
+    receipt["reused_operations"] = _write_reuse(reuse, results)
+    receipt["operation_reuse_sha256"] = _sha256(reuse)
+    logger.info(
+        "Reused {} backend operations across profiles. See operation-reuse.tsv",
+        receipt["reused_operations"],
     )
     _write_usage(out, results, settings)
     if receipt.get("compare_guarded"):

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import csv
-import json
 import re
 import subprocess
 import sys
@@ -15,9 +14,9 @@ from typing import Sequence
 
 from loguru import logger
 
+from twig.seqlab.alignment_products import _start_stage
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.enrichment_options import ENRICHMENT_METHODS, LOCAL_METHODS
-from twig.seqlab.protein_alignment import _HYBRID_DEFAULTS, _hybrid_settings
+from twig.seqlab.enrichment_options import _validate_cds
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
 from twig.utils.provenance import (
@@ -28,7 +27,6 @@ from twig.utils.provenance import (
     run_command,
 )
 
-from twig.utils.provenance_schema import digest_file
 
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
@@ -543,25 +541,11 @@ def run_align_cds(args) -> int:
     set_log_level(args.log_level)
 
     engine = getattr(args, "engine", "macse")
-    method = getattr(args, "enrichment_method", "macse")
-    if getattr(args, "audit_frames", False) and (
-        engine != "hybrid" or not getattr(args, "pre_evidence", None)
-    ):
-        raise TwigError("--audit-frames requires --engine hybrid and --pre-evidence")
-    if method not in ENRICHMENT_METHODS or (method != "macse" and engine != "hybrid"):
-        raise TwigError("Adaptive enrichment requires --engine hybrid")
-    limit = getattr(args, "traceback_mb", 0)
-    if limit < 0 or (limit and method not in LOCAL_METHODS):
-        raise TwigError(
-            "Use a nonnegative --traceback-mb with local-frame, guarded, independent or independent-local"
-        )
-    heap = getattr(args, "enrichment_heap_gb", 0)
-    if heap < 0 or (
-        heap and engine != "hybrid" and not getattr(args, "backbone", None)
-    ):
-        raise TwigError(
-            "Use --enrichment-heap-gb with hybrid or manual backbone enrichment"
-        )
+    _validate_cds(
+        {k.replace("_", "-"): v for k, v in vars(args).items()},
+        evidence=bool(getattr(args, "pre_evidence", None)),
+        manual=bool(getattr(args, "backbone", None)),
+    )
     if engine != "mafft-protein" and not Path(BIN_MACSE).exists():
         raise TwigError(f"macse binary not found. Checked: {BIN_MACSE}")
 
@@ -582,33 +566,9 @@ def run_align_cds(args) -> int:
             sources.add(evidence.resolve())
         if sources & {args.outpath.resolve(), receipt.resolve()}:
             raise TwigError("Choose outputs separate from the CDS and pretrim evidence")
-    if args.outpath.exists() and not args.force:
-        if receipt.is_file() or engine != "macse":
-            saved = json.loads(receipt.read_text()) if receipt.is_file() else {}
-            # Legacy receipts predate configurable routing and used fixed defaults.
-            # A receipt reporting route checks requires the matching settings too.
-            original_settings = saved.get("hybrid_settings")
-            if original_settings is None and "backbone_site_check" not in saved:
-                original_settings = _HYBRID_DEFAULTS
-            if (
-                (engine == "hybrid" and original_settings != _hybrid_settings(args))
-                or saved.get("requested") != engine
-                or saved.get("input_sha256") != digest_file(args.input)
-                or saved.get("output_sha256") != digest_file(args.outpath)
-                or saved.get("pre_evidence_sha256")
-                != (digest_file(evidence) if evidence else None)
-                or saved.get("reliability_selectors", [])
-                != _load_seq_lr_selectors(args.seq_lr or [])
-            ):
-                raise TwigError(
-                    "Existing alignment has different engine, settings, inputs or evidence; choose a new output or --force"
-                )
-        record_event("workflow", "skip", reason="existing_output_unvalidated")
-        logger.warning(
-            f"[skipping] {args.outpath} already exists. Use --force to overwrite"
-        )
+    complete = _start_stage(args, "cds")
+    if complete is None:
         return 0
-
     backbone = getattr(args, "backbone", None)
     allow_insertions = getattr(args, "allow_backbone_insertions", False)
     project = getattr(args, "project_backbone", False)
@@ -618,6 +578,7 @@ def run_align_cds(args) -> int:
         from twig.seqlab.protein_alignment import _align_experimental
 
         _align_experimental(args)
+        complete()
         return 0
     if getattr(args, "pre_evidence", None):
         raise TwigError("--pre-evidence requires a protein or hybrid engine")
@@ -625,6 +586,7 @@ def run_align_cds(args) -> int:
     if args.force and receipt.is_file():
         capture_artifact(receipt, "superseded_engine_receipt")
         receipt.unlink()
+    complete()
     return status
 
 

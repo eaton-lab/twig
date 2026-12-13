@@ -12,6 +12,7 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
+from twig.seqlab.calibration_reuse import _reuse_scope
 from twig.seqlab.align_settings import _argv
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
@@ -195,6 +196,32 @@ def _align_steps(
         # Cache only within one family, keyed by every upstream scientific option.
         # Each consumer retains its own path and the original execution receipt.
         prefix_key += ((name, tuple(sorted(settings.get(name, {}).items()))),)
+        if cache is not None and name == "align-post":
+            # Coverage rules and sample metadata are fixed for this family worker.
+            # Equivalent upstream engines may produce exactly the same NT rows.
+            prefix_key = (
+                name,
+                _sha256(aligned),
+                prefix_key[-1],
+                tuple(map(str, post_options)),
+            )
+            if prefix_key in cache:
+                source, receipt, products = cache[prefix_key]
+                if all(
+                    path.is_file() and _sha256(path) == pin for path, pin in products
+                ):
+                    for path, _ in products:
+                        (post.parent / path.name).symlink_to(
+                            os.path.relpath(path, post.parent)
+                        )
+                    stages[name] = dict(
+                        receipt,
+                        reused_from=str(source),
+                        source_seconds=receipt["seconds"],
+                        seconds=0.0,
+                    )
+                    continue
+                del cache[prefix_key]
         if cache is not None and prefix_key in cache:
             source, receipt = cache[prefix_key]
             if source.is_file():
@@ -202,7 +229,7 @@ def _align_steps(
             stages[name] = dict(
                 receipt,
                 reused_from=str(source),
-                source_seconds=receipt.get("seconds"),
+                source_seconds=receipt.get("source_seconds", receipt.get("seconds")),
                 seconds=0.0,
             )
             if receipt["status"] != "completed":
@@ -221,7 +248,25 @@ def _align_steps(
         operation = getattr(
             import_module(f".{module_name}", __package__), f"run_{module_name}"
         )
-        status = stages[name] = _run_stage(operation, parser, options, expected, prefix)
+        status = stages[name] = {}
+        with _reuse_scope(
+            cache if name == "align-cds" else None, expected.parent.name, status
+        ):
+            status.update(_run_stage(operation, parser, options, expected, prefix))
+        if (
+            cache is not None
+            and name == "align-post"
+            and status["status"] == "completed"
+        ):
+            products = [expected, post.with_suffix(".aa.fa")]
+            if "--min-taxa-map" in options:
+                products.append(post.with_suffix(".coverage.json"))
+            if all(path.is_file() for path in products):
+                cache[prefix_key] = (
+                    expected,
+                    status,
+                    [(path, _sha256(path)) for path in products],
+                )
         if (
             name == "align-pre"
             and status["status"] == "completed"

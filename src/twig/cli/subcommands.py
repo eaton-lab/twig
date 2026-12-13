@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import gettempdir
 from textwrap import dedent
 
-from twig.seqlab.enrichment_options import ENRICHMENT_METHODS
+from twig.seqlab.enrichment_options import _cli_method, _HYBRID_DEFAULTS
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
 
 TMPDIR = gettempdir()
@@ -2081,12 +2081,10 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             | and copy quality. Inspect the engine receipt for fallback.
             | Pass the resulting nucleotide alignment to twig align-post.
             |
-            | Hybrid additions default to macse. Experimental alternatives
-            | include adaptive and adaptive-evidence (can hide frameshifts).
-            | local-frame screens intact copies for changes of frame.
-            | guarded also directs short fragments to MACSE. independent
-            | aligns each query to one anchor and can inflate alignment width.
-            | independent-local aligns similar insertions at shared boundaries.
+            | Hybrid additions default to macse. Guarded placement uses
+            | protein addition only for intact copies with local support.
+            | independent-local places copies against single anchors and
+            | aligns similar insertions. Check for inflated alignment width.
             | --audit-frames records peer support for missed frame changes
             | in the engine JSON without altering the alignment.
             | Inspect placements and frame markers before drawing conclusions.
@@ -2142,14 +2140,14 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
     align.add_argument(
         "--backbone-min-taxa",
         type=int,
-        default=3,
+        default=_HYBRID_DEFAULTS["backbone-min-taxa"],
         metavar="N",
         help="Hybrid: minimum independent backbone taxa [%(default)s].",
     )
     align.add_argument(
         "--backbone-min-sites",
         type=int,
-        default=25,
+        default=_HYBRID_DEFAULTS["backbone-min-sites"],
         metavar="N",
         help="Hybrid: supported amino-acid positions required per row [%(default)s].",
     )
@@ -2168,13 +2166,13 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
     align.add_argument(
         "--fallback-max-refine-iter",
         type=int,
-        default=-1,
+        default=_HYBRID_DEFAULTS["fallback-max-refine-iter"],
         metavar="N",
         help="Hybrid: joint MACSE fallback refinement limit (-1: MACSE default).",
     )
     align.add_argument(
         "--enrichment-method",
-        choices=ENRICHMENT_METHODS,
+        type=_cli_method,
         metavar="METHOD",
         default="macse",
         help="Hybrid additions [%(default)s]. See experimental methods above.",

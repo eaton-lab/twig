@@ -12,17 +12,13 @@ from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.adaptive_enrichment import _place, _plan
-from twig.seqlab.enrichment_options import LOCAL_METHODS
+from twig.seqlab.enrichment_options import LOCAL_METHODS, _HYBRID_DEFAULTS
+from twig.seqlab.alignment_identity import _taxon
+from twig.seqlab.calibration_reuse import _cached_operation
 from twig.seqlab.local_frame import _local_plan, _merge_paths
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
-
-_HYBRID_DEFAULTS = {
-    "backbone-min-taxa": 3,
-    "backbone-min-sites": 25,
-    "fallback-max-refine-iter": -1,
-}
 
 
 def _hybrid_settings(args):
@@ -209,12 +205,7 @@ def _align_experimental(args):
         aligned = work / "result.fa"
         # Tokens outside the prepared sample-scoped convention require a verified taxon map
         # before they can contribute an independent vote for a hybrid backbone.
-        taxa = {
-            n: rows.get(n, {}).get("biological_taxon")
-            or rows.get(n, {}).get("taxon")
-            or (n.split("__")[0] if "__" in n else "")
-            for n in clean
-        }
+        taxa = {n: _taxon(n, rows) for n in clean}
         insertion_blocks = []
         fallback = None
         if len(clean) < 2 or (
@@ -223,8 +214,9 @@ def _align_experimental(args):
             fallback = "too_few_independent_backbone_copies"
         else:
             step = perf_counter()
-            msa = _protein_msa(
-                {n: _translate(s).removesuffix("*") for n, s in clean.items()}, work
+            proteins = {n: _translate(s).removesuffix("*") for n, s in clean.items()}
+            msa = _cached_operation(
+                "backbone", proteins, lambda: _protein_msa(proteins, work)
             )
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":
@@ -247,17 +239,6 @@ def _align_experimental(args):
                 )
                 timings["local_frame"] = perf_counter() - step
             if method != "macse" and unsure:
-                bypassed = sum(
-                    p["weak_competition"] and p["route"] in {"add", "addfragments"}
-                    for p in plan.values()
-                )
-                if bypassed and method == "adaptive-evidence":
-                    logger.warning(
-                        "Benchmark only. Protein placement bypasses MACSE for {} "
-                        "copies with competing frames and can hide frameshifts. "
-                        "Review the original flags in the engine receipt.",
-                        bypassed,
-                    )
                 msa = _place(msa, records, plan, work, timings)
                 unsure = {
                     n: s for n, s in unsure.items() if n not in msa and n not in paths
@@ -285,8 +266,16 @@ def _align_experimental(args):
                 placement._source_names = {v: k for k, v in ids.items()}
                 step = perf_counter()
                 try:
-                    _align_to_backbone(
-                        placement, backbone, True, False, stage_snapshot=False
+                    _cached_operation(
+                        "enrichment",
+                        (ids, projected, unsure, settings.get("enrichment-heap-gb", 0)),
+                        lambda: _align_to_backbone(
+                            placement, backbone, True, False, stage_snapshot=False
+                        ),
+                        (
+                            placement.outpath,
+                            placement.outpath.with_suffix(".fa.additions.tsv"),
+                        ),
                     )
                 except _EnrichmentFailed as error:
                     if not getattr(args, "fallback_on_enrichment_error", False):
@@ -332,7 +321,14 @@ def _align_experimental(args):
                     )
         if fallback:
             step = perf_counter()
-            call_macse_align(args.input, aligned, fallback_limit, args.verbose)
+            _cached_operation(
+                "joint",
+                (source_sha, fallback_limit),
+                lambda: call_macse_align(
+                    args.input, aligned, fallback_limit, args.verbose
+                ),
+                (aligned,),
+            )
             timings["joint"] = perf_counter() - step
         observed = dict(_unique_fasta(aligned))
         if (

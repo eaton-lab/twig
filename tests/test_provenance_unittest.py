@@ -211,13 +211,11 @@ class TestProvenance(unittest.TestCase):
     def test_skipped_output_not_claimed_as_new_result(self):
         self.out.write_text("existing output")
         with patch.object(align_pre, "BIN_MACSE", str(self.tool)):
-            align_pre.run_align_pre(self.pre_args())
-        _, manifest, events = read_run(self.out)
-        self.assertEqual(manifest["status"], "skipped")
+            with self.assertRaisesRegex(TwigError, "unverified"):
+                align_pre.run_align_pre(self.pre_args())
+        _, manifest, _ = read_run(self.out)
+        self.assertEqual(manifest["status"], "failed")
         self.assertEqual(self.out.read_text(), "existing output")
-        self.assertTrue(
-            any(e.get("reason") == "existing_output_unvalidated" for e in events)
-        )
 
     def test_failed_command_preserves_partial_output_and_exception(self):
         @provenance_workflow

@@ -264,6 +264,7 @@ def test_hybrid_keeps_original_names_provenance_and_verifies_reuse(
     args.backbone_min_sites += 1
     with pytest.raises(TwigError, match="Existing alignment"):
         align_cds.run_align_cds(args)
+    args.backbone_min_sites -= 1
     args.engine = "macse"
     with pytest.raises(TwigError, match="different engine"):
         align_cds.run_align_cds(args)

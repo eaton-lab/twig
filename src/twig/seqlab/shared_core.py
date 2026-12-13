@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.orthogroup_cds import _coverage_counts
 from twig.seqlab.protein_alignment import _protein_msa, _screen
+from twig.seqlab.alignment_identity import _sample_taxon
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
@@ -95,12 +96,7 @@ def _write_core(pre, policy):
                 msa[n] = "-" * width
             result = _assess_core(
                 msa,
-                {
-                    n: policy.get("taxon_map", {}).get(
-                        n.split("__", 1)[0], n.split("__", 1)[0]
-                    )
-                    for n in records
-                },
+                {n: _sample_taxon(n, policy) for n in records},
                 {n for n in records if not flags[n]},
                 policy,
             )

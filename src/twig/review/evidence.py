@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from twig.locus.annotation import _unique_fasta
 from twig.review.junctions import _junction_index
 from twig.review.pins import _digest as _digest
-from twig.review.pins import _json, _pin
+from twig.review.pins import _json, _pin, _stage_product
 from twig.review.rescues import _attach_rescues
 from twig.review.terminal import _terminal_evidence
 from twig.review.trees import _screen, _tree, _view
@@ -89,17 +89,18 @@ def _markers(align, g, code, pins):
     if not receipt.is_file():
         return data
     info = _json(_pin(receipt, pins))
+    product = _stage_product(align, info["files"], g, "twig-align", "aligned.nt.fa")
+    if product:
+        source = _pin(product[0], pins, product[1])
+        for pid, seq in _profile_records(source, aligned=True).items():
+            data[pid]["CDS alignment"] = dict(
+                path=str(source),
+                frameshift_marker_columns=[
+                    i + 1 for i, x in enumerate(seq) if x == "!"
+                ],
+            )
     for rel, sha in info["files"].items():
         file = Path(rel)
-        if file.name == "aligned.nt.fa":
-            source = _pin(align / file, pins, sha)
-            for pid, seq in _profile_records(source, aligned=True).items():
-                data[pid]["MACSE alignment"] = dict(
-                    path=str(source),
-                    frameshift_marker_columns=[
-                        i + 1 for i, x in enumerate(seq) if x == "!"
-                    ],
-                )
         if file.name.endswith(".trimmed.mask"):
             source = _pin(align / file, pins, sha)
             for header, seq in _unique_fasta(source):

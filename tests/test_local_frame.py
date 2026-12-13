@@ -37,11 +37,11 @@ def test_fragment_and_compensating_indel_routing():
         "short": DNA[30:150],
         "hidden": DNA[:120] + DNA[121:180] + "A" + DNA[180:],
     }
-    for method in ("local-frame", "guarded", "independent"):
+    for method in ("guarded", "independent-local"):
         plan = {n: dict(route="addfragments" if n == "short" else "add") for n in rows}
         paths = _local_plan({"b": AA}, rows, plan, method)
         assert plan["hidden"]["local_frame"]["partial_codons"] >= 2
-        if method == "independent":
+        if method == "independent-local":
             assert len(paths) == 3
             out = _merge_paths({"b": DNA}, paths)
             assert all(
@@ -73,12 +73,12 @@ def test_independent_paths():
 
 
 def test_weak_anchor_and_profiles():
-    opts = _grid(["align-cds.enrichment-method=macse,local-frame,guarded,independent"])
+    opts = _grid(["align-cds.enrichment-method=macse,guarded,independent-local"])
     assert opts["profile-01"] == _resolve({}, preset="hybrid")
-    assert len(opts) == 4
+    assert len(opts) == 3
     plan = {"b": {}, "short": dict(route="addfragments")}
     assert not _local_plan(
-        {"b": AA}, {"b": DNA, "short": "GCT" * 50}, plan, "independent"
+        {"b": AA}, {"b": DNA, "short": "GCT" * 50}, plan, "independent-local"
     )
     assert plan["short"]["route"] == "macse"
 
@@ -91,7 +91,7 @@ def test_settings_and_usage():
         {
             "align-cds": {
                 "engine": "hybrid",
-                "enrichment-method": "independent",
+                "enrichment-method": "independent-local",
                 "traceback-mb": 64,
             }
         }
@@ -113,7 +113,12 @@ def test_settings_and_usage():
         _resolve({"align-cds": {"traceback-mb": 64}}, preset="hybrid")
     with pytest.raises(TwigError):
         _resolve(
-            {"align-cds": {"enrichment-method": "independent", "traceback-mb": -1}},
+            {
+                "align-cds": {
+                    "enrichment-method": "independent-local",
+                    "traceback-mb": -1,
+                }
+            },
             preset="hybrid",
         )
 
@@ -124,9 +129,11 @@ def test_memory_guard(monkeypatch):
     monkeypatch.setattr(local_frame, "_MAX_CELLS", 100)
     rows = {"b": DNA, "q": DNA}
     plan = {"b": {}, "q": {"route": "macse"}}
-    assert _local_plan({"b": AA}, rows, plan, "independent") == {}
+    assert _local_plan({"b": AA}, rows, plan, "independent-local") == {}
     assert plan["q"]["local_reason"] == "traceback_limit"
-    assert "q" in _local_plan({"b": AA}, rows, plan, "independent", traceback_mb=1)
+    assert "q" in _local_plan(
+        {"b": AA}, rows, plan, "independent-local", traceback_mb=1
+    )
 
 
 def test_mixed_enrichment_and_replay(tmp_path, monkeypatch):
@@ -165,7 +172,7 @@ def test_mixed_enrichment_and_replay(tmp_path, monkeypatch):
             "--engine",
             "hybrid",
             "--enrichment-method",
-            "independent",
+            "independent-local",
             "--traceback-mb",
             "64",
         ]

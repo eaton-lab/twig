@@ -7,6 +7,7 @@ from pathlib import Path
 
 from twig.locus.annotation import _unique_fasta
 from twig.review.evidence import _json
+from twig.review.pins import _stage_product
 from twig.seqlab.align_review import _checked
 from twig.seqlab.protein_identity import _source_id
 from twig.utils import TwigError
@@ -227,12 +228,11 @@ def _archived_record(data, group, pid, receipts):
         # The receipt binds each stage's output, including outputs for held families.
         for stage, name, label in (
             ("twig-post", "filtered.nt.fa", "Post-filter alignment"),
-            ("twig-align", "aligned.nt.fa", "MACSE alignment"),
+            ("twig-align", "aligned.nt.fa", "CDS alignment"),
             ("twig-pre", "pre.nt.fa", "Pre-alignment CDS"),
         ):
-            rel = str(Path(stage) / group / name)
-            if rel in files:
-                sources.append((label, root / rel, files[rel]))
+            if product := _stage_product(root, files, group, stage, name):
+                sources.append((label, *product))
     raw = family["markers"].get(pid, {}).get("Original CDS", {}).get("path")
     if raw and raw in data["pins"]:
         sources.append(("Original CDS", Path(raw), data["pins"][raw]))

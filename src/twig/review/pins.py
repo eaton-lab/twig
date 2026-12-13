@@ -34,3 +34,26 @@ def _digest(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def _stage_product(root, files, group, stage, name):
+    """Resolve only the direct or retry product named in a pinned family receipt."""
+    suffix = (stage, group, name)
+    matches = []
+    for rel, sha in files.items():
+        path = Path(rel)
+        if path.parts[-3:] != suffix:
+            continue
+        if (
+            path.is_absolute()
+            or ".." in path.parts
+            or not (
+                len(path.parts) == 3
+                or (len(path.parts) == 5 and path.parts[0] == "attempts")
+            )
+        ):
+            raise TwigError(f"Unexpected stage product: {rel}")
+        matches.append((_inside(root.resolve(), rel), sha))
+    if len(matches) > 1:
+        raise TwigError(f"Ambiguous {stage} receipt for {group}")
+    return matches[0] if matches else None

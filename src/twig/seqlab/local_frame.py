@@ -5,9 +5,10 @@ from statistics import median
 
 import numpy as np
 
+from twig.seqlab.calibration_reuse import _cached_operation
 from twig.locus.annotation import _translate
 from twig.utils import TwigError
-from twig.seqlab.enrichment_options import INDEPENDENT_METHODS
+
 
 # Traceback uses one byte per cell. Oversize and unanchored comparisons
 # stay on MACSE instead of silently using an approximate band.
@@ -181,15 +182,17 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0):
         if (len(anchor) + 1) * (len(dna) + 3) > cell_limit:
             p.update(route="macse", local_reason="traceback_limit")
             continue
-        path = _pair(anchor, dna, frames)
+        path = _cached_operation(
+            "local_frame", (anchor, dna), lambda: _pair(anchor, dna, frames)
+        )
         evidence = _support(path, anchor)
         p["local_frame"] = evidence
         short = len(dna) < 0.6 * 3 * typical
-        if method in INDEPENDENT_METHODS and evidence["paired"] < min(
+        if method == "independent-local" and evidence["paired"] < min(
             12, len(dna) // 3
         ):
             p.update(route="macse", local_reason="insufficient_pairs")
-        elif method in INDEPENDENT_METHODS:
+        elif method == "independent-local":
             p.update(route="independent", local_reason="fixed_anchor")
             paths[name] = (key, path)
         elif p["route"] == "macse":

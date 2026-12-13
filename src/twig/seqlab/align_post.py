@@ -24,6 +24,7 @@ import numpy as np
 import toytree
 from loguru import logger
 
+from twig.seqlab.alignment_products import _start_stage
 from twig.locus.annotation import _unique_fasta
 from twig.seqlab.orthogroup_cds import _coverage_counts, _coverage_rules, _sha256
 from twig.utils import TwigError, set_log_level
@@ -782,13 +783,8 @@ def run_align_post(args):
         raise TwigError("out-prefix must be a file path prefix, not a directory")
     args.out_prefix.parent.mkdir(exist_ok=True, parents=True)
 
-    # bail out if final file exists
-    result = args.out_prefix.with_suffix(args.out_prefix.suffix + ".nt.fa")
-    if result.exists() and not args.force:
-        record_event("workflow", "skip", reason="existing_output_unvalidated")
-        logger.warning(
-            f"[skipping] result {result} already exists. Use --force to overwrite"
-        )
+    complete = _start_stage(args, "post")
+    if complete is None:
         return
     ####################################################################
 
@@ -945,6 +941,8 @@ def run_align_post(args):
                 path = args.out_prefix.with_suffix(args.out_prefix.suffix + suffix)
                 if path.exists():
                     path.unlink()
+
+    complete()
 
 
 def main():

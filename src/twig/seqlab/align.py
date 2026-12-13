@@ -27,8 +27,10 @@ from twig.seqlab.align_settings import (
 )
 from twig.seqlab.alignment_checkpoint import _Checkpoints
 from twig.seqlab.alignment_publication import _publish
+from twig.seqlab.enrichment_options import _validate_trim
 from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
+from twig.seqlab.alignment_identity import _sample_taxon
 from twig.utils import TwigError, set_log_level
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import _atomic_json
@@ -188,14 +190,7 @@ def _family(
         else:
             coverage = (
                 "eligible"
-                if len(
-                    {
-                        policy.get("taxon_map", {}).get(
-                            k.split("__", 1)[0], k.split("__", 1)[0]
-                        )
-                        for k in retained
-                    }
-                )
+                if len({_sample_taxon(k, policy) for k in retained})
                 >= policy["min_taxa"]
                 else "below_min_taxa"
             )
@@ -319,7 +314,11 @@ def run_align(args: Namespace) -> None:
 
     from twig.cli.receipt import _Invocation
     from twig.seqlab.align_selection import _select_align_groups
-    from twig.seqlab.alignment_provenance import _alignment_code, _resume_signature
+    from twig.seqlab.alignment_provenance import (
+        _alignment_code,
+        _resume_signature,
+        _tool_pins,
+    )
     from twig.utils.slurm_plan import (
         _batch_assignments,
         _batches,
@@ -401,6 +400,12 @@ def run_align(args: Namespace) -> None:
     panel, policy, post_options, selection_sha256 = _load_panel(
         _select_align_groups(args), all_eligible=True
     )
+    _validate_trim(
+        settings["align-pre"],
+        parents=all(parents for _, parents in panel.values())
+        if settings["align-pre"].get("reuse-identical-cds")
+        else None,
+    )
     logger.info(
         "Verified {:,} prepared families in {:.2f}s",
         len(panel),
@@ -467,13 +472,9 @@ def run_align(args: Namespace) -> None:
                 raise TwigError(
                     "MAFFT is required for the requested alignment or shared-core warning"
                 )
-            pins["binary:mafft"] = _sha256(Path(mafft))
-        for name in tools:
-            tool = Path(sys.prefix) / "bin" / name
-            if tool.is_file():
-                pins["binary:" + name] = _sha256(tool)
-        for jar in sorted((Path(sys.prefix) / "share").glob("macse*/*.jar")):
-            pins["binary:macse/" + jar.name] = _sha256(jar)
+        else:
+            mafft = None
+        pins.update(_tool_pins(tools, mafft))
         signature = dict(
             prepared=str(args.prepared.resolve()),
             selection_sha256=selection_sha256,

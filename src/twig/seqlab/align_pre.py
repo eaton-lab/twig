@@ -13,7 +13,6 @@ Output
 """
 
 import csv
-import json
 import re
 import subprocess
 import sys
@@ -25,6 +24,8 @@ from typing import List
 import numpy as np
 from loguru import logger
 
+from twig.seqlab.alignment_products import _start_stage
+from twig.seqlab.enrichment_options import _validate_trim
 from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_naming import groups_from_naming_rules, groups_from_parent_map
 from twig.utils.exceptions import TwigError
@@ -705,25 +706,14 @@ def run_align_pre(args):
     if getattr(args, "fragment_policy", None) is None:
         args.fragment_policy = "reviewed" if method == "homolog-blocks" else "original"
     dedup = getattr(args, "reuse_identical_cds", False)
-    if method != "homolog-blocks" and (
-        getattr(args, "hit_cache", None)
-        or getattr(args, "fragment_policy", "original") != "original"
-    ):
-        raise TwigError(
-            "--hit-cache and reviewed fragment policy require homolog-blocks"
-        )
-    if dedup and (
-        method != "macse"
-        or args.skip_macse_trim
-        or not getattr(args, "isoform_parent_map", None)
-    ):
-        raise TwigError(
-            "--reuse-identical-cds requires MACSE trimming and --isoform-parent-map"
-        )
+    _validate_trim(
+        {k.replace("_", "-"): v for k, v in vars(args).items()},
+        parents=bool(getattr(args, "isoform_parent_map", None)),
+    )
+    if method != "homolog-blocks" and getattr(args, "hit_cache", None):
+        raise TwigError("--hit-cache requires homolog-blocks")
     if method == "macse" and not args.skip_macse_trim and not Path(BIN_MACSE).is_file():
         raise TwigError(f"MACSE executable missing: {BIN_MACSE}")
-    if method == "homolog-blocks" and args.skip_macse_trim:
-        raise TwigError("--skip-macse-trim conflicts with --trim-method homolog-blocks")
     if method != "homolog-blocks" and (
         getattr(args, "prepared", None) or getattr(args, "reference_cache", None)
     ):
@@ -765,41 +755,9 @@ def run_align_pre(args):
     args.outpath.parent.mkdir(exist_ok=True, parents=True)
 
     alias_receipt = Path(f"{args.outpath}.trim-aliases.json")
-    # bail out if final file exists
-    if args.outpath.exists() and not args.force:
-        old_blocks = Path(f"{args.outpath}.homolog-blocks.json").is_file()
-        if old_blocks != (method == "homolog-blocks"):
-            raise TwigError(
-                "Existing output uses a different trimming method; choose a new output prefix"
-            )
-        if dedup != alias_receipt.is_file():
-            raise TwigError(
-                "Existing output uses a different alias policy; choose a new output or --force"
-            )
-        if dedup:
-            pin = json.loads(alias_receipt.read_text())
-            if (
-                pin["input_sha256"] != digest_file(args.input)
-                or pin["parent_map_sha256"] != digest_file(parent_map)
-                or pin["output_sha256"] != digest_file(args.outpath)
-            ):
-                raise TwigError(
-                    "Existing alias trial has different inputs or output; choose a new prefix"
-                )
-        if old_blocks:
-            policy = json.loads(
-                Path(f"{args.outpath}.homolog-blocks.json").read_text()
-            ).get("fragment_policy", "original")
-            if policy != getattr(args, "fragment_policy", "original"):
-                raise TwigError(
-                    "Existing output uses a different fragment policy; choose a new output or --force"
-                )
-        record_event("workflow", "skip", reason="existing_output_unvalidated")
-        logger.warning(
-            f"[skipping] {args.outpath} already exists. Use --force to overwrite"
-        )
+    complete = _start_stage(args, "pre")
+    if complete is None:
         return
-
     # filter sequences by user selection
     nt_fa, f_user = filter_by_selection(
         args.input,
@@ -894,6 +852,8 @@ def run_align_pre(args):
             if path.exists():
                 path.unlink()
     logger.info(f"trimmed/filtered sequences written to {args.outpath}")
+
+    complete()
 
 
 def main():

@@ -14,7 +14,7 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
-from twig.seqlab.enrichment_options import ENRICHMENT_METHODS, LOCAL_METHODS
+from twig.seqlab.enrichment_options import _method, _validate_trim, _validate_cds
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -126,8 +126,8 @@ def _value(stage, key, raw, *, cli=False):
             raise ValueError
         if key == "engine" and value not in {"macse", "mafft-protein", "hybrid"}:
             raise ValueError
-        if key == "enrichment-method" and value not in ENRICHMENT_METHODS:
-            raise ValueError
+        if key == "enrichment-method":
+            _method(value)
         if key == "fragment-policy" and value not in {"original", "reviewed"}:
             raise ValueError
         if key == "trim-method" and value not in {"macse", "homolog-blocks"}:
@@ -164,25 +164,13 @@ def _resolve(stages, *, preset="macse"):
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     # Preserve historical fingerprints when no recovery options are enabled.
     align = result["align-cds"]
-    if not align["audit-frames"]:
-        align.pop("audit-frames")
-    elif align["engine"] != "hybrid" or pre["trim-method"] != "homolog-blocks":
-        raise TwigError("audit-frames requires hybrid and homolog-blocks")
-    if not align["traceback-mb"]:
-        align.pop("traceback-mb")
-    elif align["enrichment-method"] not in LOCAL_METHODS:
-        raise TwigError(
-            "traceback-mb requires local-frame, guarded, independent or independent-local"
-        )
+    _validate_trim(pre)
+    _validate_cds(align, evidence=pre["trim-method"] == "homolog-blocks")
+    for key in ("audit-frames", "traceback-mb"):
+        if not align[key]:
+            align.pop(key)
     if align["enrichment-method"] == "macse":
         align.pop("enrichment-method")
-    elif align["engine"] != "hybrid":
-        raise TwigError("Adaptive enrichment requires hybrid alignment")
-    if (
-        result["align-cds"].get("enrichment-heap-gb")
-        and result["align-cds"]["engine"] != "hybrid"
-    ):
-        raise TwigError("An enrichment heap requires hybrid alignment")
     for stage, key in (
         ("align-post", "edge-index-fallback"),
         ("align-cds", "fallback-on-enrichment-error"),

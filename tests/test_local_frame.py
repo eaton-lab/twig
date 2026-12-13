@@ -3,7 +3,6 @@
 import random
 
 import pytest
-
 from twig.locus.annotation import _translate
 from twig.seqlab.align_settings import _grid, _resolve
 from twig.seqlab.local_frame import _local_plan, _merge_paths, _pair, _support
@@ -82,3 +81,104 @@ def test_weak_anchor_and_profiles():
         {"b": AA}, {"b": DNA, "short": "GCT" * 50}, plan, "independent"
     )
     assert plan["short"]["route"] == "macse"
+
+
+def test_settings_and_usage():
+    from twig.seqlab.align_calibrate import _setting_use
+    from twig.seqlab.align_settings import _argv
+
+    profile = _resolve(
+        {
+            "align-cds": {
+                "engine": "hybrid",
+                "enrichment-method": "independent",
+                "traceback-mb": 64,
+            }
+        }
+    )
+    assert "--traceback-mb" in _argv(profile["align-cds"])
+    assert "traceback-mb" not in _resolve({}, preset="hybrid")["align-cds"]
+    for key in ("enrichment-method", "traceback-mb"):
+        assert (
+            _setting_use(
+                "align-cds",
+                key,
+                profile,
+                {"align-cds": {"status": "completed"}},
+                {"seconds": {"local_frame": 1}, "placements": {"q": {"anchor": "b"}}},
+            )
+            == "exercised"
+        )
+    with pytest.raises(TwigError):
+        _resolve({"align-cds": {"traceback-mb": 64}}, preset="hybrid")
+    with pytest.raises(TwigError):
+        _resolve(
+            {"align-cds": {"enrichment-method": "independent", "traceback-mb": -1}},
+            preset="hybrid",
+        )
+
+
+def test_memory_guard(monkeypatch):
+    from twig.seqlab import local_frame
+
+    monkeypatch.setattr(local_frame, "_MAX_CELLS", 100)
+    rows = {"b": DNA, "q": DNA}
+    plan = {"b": {}, "q": {"route": "macse"}}
+    assert _local_plan({"b": AA}, rows, plan, "independent") == {}
+    assert plan["q"]["local_reason"] == "traceback_limit"
+    assert "q" in _local_plan({"b": AA}, rows, plan, "independent", traceback_mb=1)
+
+
+def test_mixed_enrichment_and_replay(tmp_path, monkeypatch):
+    import json
+
+    from twig.cli.subcommands import get_parser_align_cds
+    from twig.locus.annotation import _unique_fasta
+    from twig.seqlab import align_cds, protein_alignment
+    from twig.seqlab.align_cds import _write_fasta_records, run_align_cds
+
+    # One unresolved copy must fall back to MACSE without making its
+    # columns part of the independent anchor selection.
+    src = tmp_path / "in.fa"
+    dest = tmp_path / "out.fa"
+    records = {f"{n}__gene": DNA for n in "ABC"}
+    records["X__shift"] = DNA[:81] + DNA[82:]
+    records["Y__no_seed"] = "N" * len(DNA)
+    _write_fasta_records(list(records.items()), src)
+    monkeypatch.setattr(align_cds, "BIN_MACSE", __file__)
+    monkeypatch.setattr(protein_alignment, "_protein_msa", lambda seq, work: seq)
+
+    def mock_enrich(args, backbone, *a, **kw):
+        msa = dict(_unique_fasta(backbone))
+        queries = dict(_unique_fasta(args.input))
+        assert list(queries) == ["copy4"]
+        _write_fasta_records(list((msa | queries).items()), args.outpath)
+
+    monkeypatch.setattr(align_cds, "_align_to_backbone", mock_enrich)
+    monkeypatch.setattr(protein_alignment, "capture_artifact", lambda *args: None)
+    args = get_parser_align_cds().parse_args(
+        [
+            "-i",
+            str(src),
+            "-o",
+            str(dest),
+            "--engine",
+            "hybrid",
+            "--enrichment-method",
+            "independent",
+            "--traceback-mb",
+            "64",
+        ]
+    )
+    run_align_cds(args)
+    data = dict(_unique_fasta(dest))
+    assert list(data) == list(records)
+    assert "!" in data["X__shift"]
+    assert data["Y__no_seed"] == records["Y__no_seed"]
+    info = json.loads((tmp_path / "out.fa.engine.json").read_text())
+    assert info["placements"]["X__shift"]["placed_by"] == "independent"
+    assert info["placements"]["Y__no_seed"]["placed_by"] == "macse"
+    assert info["hybrid_settings"]["traceback-mb"] == 64
+    args.traceback_mb = 0
+    with pytest.raises(TwigError, match="Existing alignment"):
+        run_align_cds(args)

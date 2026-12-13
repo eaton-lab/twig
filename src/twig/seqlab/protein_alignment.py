@@ -3,16 +3,17 @@
 import hashlib
 import json
 import shutil
-from time import perf_counter
-from twig.seqlab.adaptive_enrichment import _plan, _place
-from twig.seqlab.local_frame import _LOCAL_METHODS, _local_plan, _merge_paths
 from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
+from twig.seqlab.adaptive_enrichment import _place, _plan
+from twig.seqlab.enrichment_options import LOCAL_METHODS
+from twig.seqlab.local_frame import _local_plan, _merge_paths
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -29,7 +30,7 @@ def _hybrid_settings(args):
         key: getattr(args, key.replace("-", "_"), default)
         for key, default in _HYBRID_DEFAULTS.items()
     }
-    for key in ("fallback-on-enrichment-error", "enrichment-heap-gb"):
+    for key in ("fallback-on-enrichment-error", "enrichment-heap-gb", "traceback-mb"):
         if value := getattr(args, key.replace("-", "_"), None):
             settings[key] = value
     if getattr(args, "enrichment_method", "macse") != "macse":
@@ -228,9 +229,15 @@ def _align_experimental(args):
             raise TwigError("At least two intact coding sequences are required")
         if not fallback:
             paths = {}
-            if method in _LOCAL_METHODS and unsure:
+            if method in LOCAL_METHODS and unsure:
                 step = perf_counter()
-                paths = _local_plan(msa, records, plan, method)
+                paths = _local_plan(
+                    msa,
+                    records,
+                    plan,
+                    method,
+                    traceback_mb=settings.get("traceback-mb", 0),
+                )
                 timings["local_frame"] = perf_counter() - step
             if method != "macse" and unsure:
                 bypassed = sum(
@@ -301,6 +308,15 @@ def _align_experimental(args):
                 merged = _merge_paths(profile, paths)
                 _write_fasta_records([(n, merged[n]) for n in records], aligned)
                 timings["merge"] = perf_counter() - step
+                original_width = len(next(iter(profile.values())))
+                final_width = len(next(iter(merged.values())))
+                if final_width > 2 * original_width:
+                    logger.warning(
+                        "Independent insertions expanded the backbone from {} to {} nt. "
+                        "Inspect occupancy before using this alignment.",
+                        original_width,
+                        final_width,
+                    )
         if fallback:
             step = perf_counter()
             call_macse_align(args.input, aligned, fallback_limit, args.verbose)

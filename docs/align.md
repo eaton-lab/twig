@@ -401,3 +401,54 @@ joint alignment. The total also includes screening and validation.
 In `placements`, compare each copy's planned `route` with `placed_by`
 after any fallback. `frameshift_markers` counts individual `!` characters,
 not inferred events. Check `flags` alongside those records.
+
+### Test local reading frames and short fragments
+
+Use the same completed pretrim and separate output files for each trial.
+These experiments leave the original backbone criteria and filtering
+defaults unchanged. The standard hybrid route remains the recommended
+comparison for disrupted genes.
+
+```bash
+twig align-cds \
+  -i pre.nt.fa \
+  --pre-evidence pre.nt.fa.homolog-blocks.json \
+  --engine hybrid \
+  --enrichment-method guarded \
+  -o trial/guarded.nt.fa
+```
+
+| Experimental method | How Twig places uncertain copies |
+|---|---|
+| `local-frame` | Check adaptive-evidence candidates against one intact anchor. Use protein addition only with continuous support and no partial codons. |
+| `guarded` | Apply the local check and send fragments shorter than 60% of the median backbone CDS directly to MACSE. |
+| `independent` | Place each uncertain CDS against a fixed anchor using a codon-aware alignment, including copies with coding defects. Send unanchored or oversized comparisons to MACSE. |
+
+Twig chooses the original backbone sequence sharing the most distinct
+four-residue words with the three forward translations of each query.
+It requires three shared words. It then aligns the full query against
+that anchor with free overhangs on the anchor. A partial codon can change
+the reading frame and a later change can restore it. Protein placement
+requires at least 25 paired positions, 70% identity across the query and
+50% identity in every 18-position query window. The thresholds are
+experimental. A locally similar anchor could still be a paralog.
+
+For `independent`, Twig projects each placement onto the original anchor's
+columns. It gives different insertions separate columns, sharing only
+identical insertion strings at the same boundary. This can produce very
+wide, sparse alignments, especially when the anchors cover only part of
+long queries. Twig warns when the merge more than doubles alignment width.
+Inspect the alignment before tree inference. A warning does not exclude a
+copy or a family.
+
+Each comparison uses at most 32 MB for the traceback matrix by default.
+Use `--traceback-mb 64` to test a larger matrix. This is a per-pair limit
+in decimal megabytes. It does not limit total process memory. Twig records
+an explicit override in the settings and checks it on resume.
+
+Compare `placements` in the engine receipts. Look at `anchor`, `local_reason`,
+`local_frame.partial_codons`, `local_frame.minimum_window_identity` and
+`placed_by`. A partial codon in the local comparison is evidence for review.
+The marker count in the final alignment can differ when MACSE places that
+copy in a different context. Compare ungapped source positions before
+treating two markers as evidence of the same disruption.

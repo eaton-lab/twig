@@ -14,6 +14,7 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
+from twig.seqlab.enrichment_options import ENRICHMENT_METHODS, LOCAL_METHODS
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -57,6 +58,7 @@ _OPTIONS = {
             "fallback-on-enrichment-error",
             "enrichment-heap-gb",
             "enrichment-method",
+            "traceback-mb",
         ),
     ),
     "align-post": (
@@ -123,14 +125,7 @@ def _value(stage, key, raw, *, cli=False):
             raise ValueError
         if key == "engine" and value not in {"macse", "mafft-protein", "hybrid"}:
             raise ValueError
-        if key == "enrichment-method" and value not in {
-            "macse",
-            "adaptive",
-            "adaptive-evidence",
-            "local-frame",
-            "guarded",
-            "independent",
-        }:
+        if key == "enrichment-method" and value not in ENRICHMENT_METHODS:
             raise ValueError
         if key == "fragment-policy" and value not in {"original", "reviewed"}:
             raise ValueError
@@ -168,6 +163,10 @@ def _resolve(stages, *, preset="macse"):
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     # Preserve historical fingerprints when no recovery options are enabled.
     align = result["align-cds"]
+    if not align["traceback-mb"]:
+        align.pop("traceback-mb")
+    elif align["enrichment-method"] not in LOCAL_METHODS:
+        raise TwigError("traceback-mb requires local-frame, guarded or independent")
     if align["enrichment-method"] == "macse":
         align.pop("enrichment-method")
     elif align["engine"] != "hybrid":

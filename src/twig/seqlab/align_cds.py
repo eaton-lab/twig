@@ -16,6 +16,7 @@ from typing import Sequence
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab.enrichment_options import ENRICHMENT_METHODS, LOCAL_METHODS
 from twig.seqlab.protein_alignment import _HYBRID_DEFAULTS, _hybrid_settings
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
@@ -543,15 +544,13 @@ def run_align_cds(args) -> int:
 
     engine = getattr(args, "engine", "macse")
     method = getattr(args, "enrichment_method", "macse")
-    if method not in {
-        "macse",
-        "adaptive",
-        "adaptive-evidence",
-        "local-frame",
-        "guarded",
-        "independent",
-    } or (method != "macse" and engine != "hybrid"):
+    if method not in ENRICHMENT_METHODS or (method != "macse" and engine != "hybrid"):
         raise TwigError("Adaptive enrichment requires --engine hybrid")
+    limit = getattr(args, "traceback_mb", 0)
+    if limit < 0 or (limit and method not in LOCAL_METHODS):
+        raise TwigError(
+            "Use a nonnegative --traceback-mb with local-frame, guarded or independent"
+        )
     heap = getattr(args, "enrichment_heap_gb", 0)
     if heap < 0 or (
         heap and engine != "hybrid" and not getattr(args, "backbone", None)

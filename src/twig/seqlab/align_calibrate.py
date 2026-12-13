@@ -340,6 +340,14 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "traceback-mb":
+            if engine is None:
+                return "unassessed"
+            return (
+                "exercised"
+                if any("anchor" in row for row in engine.get("placements", {}).values())
+                else "inactive"
+            )
         if key == "enrichment-method":
             if engine is None:
                 return "unassessed"
@@ -347,7 +355,7 @@ def _setting_use(stage, key, profile, stages, engine):
                 "exercised"
                 if any(
                     k in engine.get("seconds", {})
-                    for k in ("add", "addfragments", "enrichment")
+                    for k in ("add", "addfragments", "enrichment", "local_frame")
                 )
                 else "inactive"
             )

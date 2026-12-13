@@ -8,7 +8,6 @@ import numpy as np
 from twig.locus.annotation import _translate
 from twig.utils import TwigError
 
-_LOCAL_METHODS = ("local-frame", "guarded", "independent")
 # Traceback uses one byte per cell. Oversize and unanchored comparisons
 # stay on MACSE instead of silently using an approximate band.
 _MAX_CELLS = 32_000_000
@@ -153,8 +152,9 @@ def _support(path, anchor):
     )
 
 
-def _local_plan(msa, records, plan, method):
+def _local_plan(msa, records, plan, method, *, traceback_mb=0):
     """Use only the original unflagged backbone for both screening and placement."""
+    cell_limit = traceback_mb * 1_000_000 if traceback_mb else _MAX_CELLS
     index = defaultdict(list)
     anchors = {}
     for n in sorted(msa):
@@ -177,7 +177,7 @@ def _local_plan(msa, records, plan, method):
         key = min(votes, key=lambda k: (-votes[k], k))
         anchor = anchors[key]
         p["anchor"] = key
-        if (len(anchor) + 1) * (len(dna) + 3) > _MAX_CELLS:
+        if (len(anchor) + 1) * (len(dna) + 3) > cell_limit:
             p.update(route="macse", local_reason="traceback_limit")
             continue
         path = _pair(anchor, dna, frames)

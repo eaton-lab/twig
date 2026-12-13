@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import gettempdir
 from textwrap import dedent
 
+from twig.seqlab.enrichment_options import ENRICHMENT_METHODS
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
 
 TMPDIR = gettempdir()
@@ -2074,6 +2075,13 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             | MACSE. Supply homolog-blocks evidence to check reading frames
             | and copy quality. Inspect the engine receipt for fallback.
             | Pass the resulting nucleotide alignment to twig align-post.
+            |
+            | Hybrid additions default to macse. Experimental alternatives
+            | include adaptive and adaptive-evidence (can hide frameshifts).
+            | local-frame screens intact copies for changes of frame.
+            | guarded also directs short fragments to MACSE. independent
+            | aligns each query to one anchor and can inflate alignment width.
+            | Inspect placements and frame markers before drawing conclusions.
             -------------------------------------------------------------------
         """),
         epilog=dedent("""
@@ -2158,16 +2166,17 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
     )
     align.add_argument(
         "--enrichment-method",
-        choices=[
-            "macse",
-            "adaptive",
-            "adaptive-evidence",
-            "local-frame",
-            "guarded",
-            "independent",
-        ],
+        choices=ENRICHMENT_METHODS,
+        metavar="METHOD",
         default="macse",
-        help="Hybrid additions [%(default)s]. Other modes are experimental. adaptive-evidence can hide frameshifts.",
+        help="Hybrid additions [%(default)s]. See experimental methods above.",
+    )
+    align.add_argument(
+        "--traceback-mb",
+        type=int,
+        default=0,
+        metavar="MB",
+        help="Local traceback limit per pair in decimal MB (0 uses 32).",
     )
     align.add_argument(
         "--engine",

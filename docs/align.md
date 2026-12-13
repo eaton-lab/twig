@@ -466,3 +466,18 @@ error or an incomplete transcript.
 The check is opt-in and leaves the sequences, alignment and filters
 unchanged. It only examines copies with alternate-frame pretrim evidence.
 An empty result does not rule out disruption.
+
+When you use a saved profile with `"audit-frames": true` in `align-cds`,
+the family workflow also writes `twig-post/<family>/filtered.frames.tsv`.
+The table keeps one row per copy that entered codon alignment, including
+copies later excluded. Each event in the `events` JSON field has **one-based**
+source and pretrimmed nucleotide positions and raw and filtered codon
+numbers. The underlying `paired_intervals` field keeps the engine's
+zero-based offsets. A missing filtered position means the copy or column
+was removed, its placement was ambiguous, or no filtered alignment was
+available. Check `projection` before interpreting that site.
+
+Open [Twig review](align-review.md#reading-frame-evidence) to inspect the
+events. Targeted rescue and transcript reference review preserve the
+original observations in `baseline-frames.tsv`. Use those coordinates
+only with the baseline alignment.

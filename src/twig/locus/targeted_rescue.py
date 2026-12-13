@@ -564,7 +564,15 @@ def _run(args):
     started = time.monotonic()
     rows = []
     try:
+        from twig.seqlab.frame_table import _baseline_frames, _export_baseline
+
+        report["baseline_frames"] = {}
         for group, taxon in pairs:
+            family = json.loads(
+                (baseline / "twig-post" / group / "family.json").read_text()
+            )
+            if pin := _baseline_frames(baseline, group, family):
+                report["baseline_frames"][group] = pin
             result = _case(
                 args,
                 root,
@@ -605,6 +613,9 @@ def _run(args):
                 rows,
                 "family taxon kind model native_fusion status reason tips coverage retained codon_columns shared_codons shared_in_source_frame original_copies_lost other_copies_gained protein_id alignment".split(),
             )
+        report["baseline_frames_sha256"] = _export_baseline(
+            root, report["baseline_frames"]
+        )
         report["comparison_sha256"] = digest_file(root / "comparison.tsv")
         report["status"] = "completed"
     except Exception as exc:

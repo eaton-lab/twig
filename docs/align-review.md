@@ -394,3 +394,18 @@ The report stores these comparisons in each family's `phased` list in
 `neighborhoods.json`. The separate within-assembly comparison of identical
 rows on different contigs uses BLAST. Neither comparison removes a copy
 or saves a reviewer decision.
+
+## Reading frame evidence
+
+For a family aligned with the [optional frame audit](align.md#check-for-missing-frameshift-evidence),
+expand **Reading frame evidence**. The first entries show sites supported by
+other taxa where the raw alignment has no corresponding marker nearby.
+Select a copy to inspect it. Purple highlights identify sites that can
+be placed uniquely in the filtered alignment. For an ambiguous or removed
+site, use the raw codon and source CDS base shown in the panel.
+
+Distinguish an internal partial codon from padding at the end of an
+incomplete transcript. A pair of sites ending in terminal padding does
+not establish a return to the original frame. The panel does not change
+family routing, select representatives or exclude copies. Without an
+audit, this panel is absent.

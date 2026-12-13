@@ -471,6 +471,8 @@ def _review(args):
             else Path(__file__).resolve().parents[1] / name
         )
         _locked_path(path, digest)
+    from twig.seqlab.frame_table import _baseline_frames, _export_baseline
+
     recs = _checked_baseline(baseline, panel)
     files = {
         k: _locked_path(Path(pin["path"]), pin["sha256"])
@@ -480,6 +482,11 @@ def _review(args):
     # Keep failed or interrupted trials and their tool logs inspectable. Only a
     # completed receipt identifies a review whose family decisions are final.
     receipt = dict(
+        baseline_frames={
+            g: pin
+            for g, rec in recs.items()
+            if (pin := _baseline_frames(baseline, g, rec))
+        },
         rule_version="transcript-reference-1",
         status="running",
         reference=ref,
@@ -626,6 +633,9 @@ def _review(args):
                     )
                 )
             results.append(record)
+        receipt["baseline_frames_sha256"] = _export_baseline(
+            root, receipt["baseline_frames"]
+        )
         _write_table(root / "placements.tsv", placements, placements[0].keys())
         _write_table(
             root / "proposals.tsv",

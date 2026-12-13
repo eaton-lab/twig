@@ -301,4 +301,12 @@ def _align_steps(
             break
         if status["status"] != "completed":
             break
+    if (
+        settings.get("align-cds", {}).get("audit-frames")
+        and stages.get("align-post", {}).get("status") == "completed"
+    ):
+        from twig.seqlab.frame_table import _write_frames
+
+        # Per-profile metadata stays distinct even with identical shared FASTAs.
+        stages["align-post"]["frames"] = _write_frames(pre, aligned, post)
     return stages

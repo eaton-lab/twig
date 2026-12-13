@@ -89,6 +89,12 @@ def _markers(align, g, code, pins):
     if not receipt.is_file():
         return data
     info = _json(_pin(receipt, pins))
+    table = _stage_product(align, info["files"], g, "twig-post", "filtered.frames.tsv")
+    if table:
+        from twig.seqlab.frame_table import _frame_rows
+
+        for pid, row in _frame_rows(_pin(table[0], pins, table[1])):
+            data[pid]["Frame audit"] = row
     product = _stage_product(align, info["files"], g, "twig-align", "aligned.nt.fa")
     if product:
         source = _pin(product[0], pins, product[1])

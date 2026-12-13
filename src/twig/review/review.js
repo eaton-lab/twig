@@ -819,9 +819,53 @@ function choose(pid = "", peer = "", origin = null) {
 }
 let nucleotideObserver;
 let windowsByCopy = new Map();
+function renderFrames() {
+  const panel = $("framePanel"), list = $("frameRows"), entries = [];
+  panel.open = false;
+  list.replaceChildren();
+  let screened = 0;
+  const audited = Object.entries(family.markers || {}).filter(([, value]) => value["Frame audit"]);
+  panel.hidden = !audited.length;
+  if (panel.hidden) return;
+  for (const [pid, observations] of audited) {
+    const audit = observations["Frame audit"];
+    if (audit.status !== "not_screened") screened++;
+    for (const event of audit.events) {
+      const disputed = !event.observed && !event.marked_nearby;
+      const label = event.kind === "terminal_padding" ? "Terminal padding" : "Internal partial codon";
+      const status = event.observed ? "Observed in raw alignment" : disputed ? "Peer support only" : "Marker nearby";
+      const text = label + " · " + status + " · CDS base " + event.original_nt + " · pretrim base " + event.pretrim_nt +
+        " · raw codon " + event.raw_codon + " · " + readable(event.projection) +
+        (event.peer_taxa.length ? " · " + event.peer_taxa.length + " peer taxa" : "");
+      const position = family.seqs[pid] ? event.filtered_codon : null;
+      if (position) {
+        if (!windowsByCopy.has(pid)) windowsByCopy.set(pid, []);
+        windowsByCopy.get(pid).push({start: position, end: position, frame: text});
+      }
+      entries.push({pid, text, position, disputed});
+    }
+  }
+  panel.querySelector("summary").textContent = "Reading frame evidence · " +
+    entries.filter(e => e.disputed).length + " peer-only sites · " + screened + " of " + audited.length + " copies screened";
+  list.append(node("p", "Peer-only sites appear first. Positions start at 1. Terminal padding can complete a partial codon. Only uniquely mapped sites are highlighted. These observations do not change inclusion."));
+  for (const {pid, text, position} of entries.sort((a,b) => Number(b.disputed) - Number(a.disputed))) {
+    const line = node("div"), button = node("button", pretty(pid) + (position ? " · codon " + position : " · inspect"));
+    button.onclick = () => {
+      choose(pid);
+      if (!position) return;
+      const row = Array.from($("alignment").querySelectorAll(".aln-row")).find(r => r.dataset.copy === pid);
+      const block = row?.querySelectorAll("[data-start]")[Math.floor((position-1)/alignmentBlockCodons)];
+      block?.scrollIntoView({block: "center", inline: "start"});
+      if (block) $("alignment").scrollLeft += ((position-1) % alignmentBlockCodons) * block.getBoundingClientRect().width / Math.min(alignmentBlockCodons, (family.seqs[pid].length-Number(block.dataset.start))/3) - $("alignment").clientWidth/2;
+    };
+    line.append(button, node("span", text));
+    list.append(line);
+  }
+}
 function renderAlignmentAdvisory() {
   const panel = $("alignmentAdvisory"), evidence = family.alignment_advisory;
   windowsByCopy = new Map();
+  renderFrames();
   panel.replaceChildren();
   if (!evidence) return;
   if (evidence.status !== "assessed") {
@@ -871,7 +915,11 @@ function colorWindow(element, seq, startCodon, windows) {
     const codon = node("span");
     const position = startCodon + i / 3 + 1;
     codon.className = "codon";
-    if (windows?.some(w => position >= w.start && position <= w.end)) {
+    const frame = windows?.find(w => w.frame && position === w.start);
+    if (frame) {
+      codon.classList.add("frame-codon");
+      codon.title = frame.frame;
+    } else if (windows?.some(w => position >= w.start && position <= w.end)) {
       codon.classList.add("disputed-codon");
       codon.title = "Codon " + position + " · local amino-acid disagreement window";
     }

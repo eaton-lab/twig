@@ -154,7 +154,7 @@ def _support(path, anchor):
     )
 
 
-def _local_plan(msa, records, plan, method, *, traceback_mb=0):
+def _local_plan(msa, records, plan, method, *, traceback_mb=0, consensus_taxa=None):
     """Use only the original unflagged backbone for both screening and placement."""
     cell_limit = traceback_mb * 1_000_000 if traceback_mb else _MAX_CELLS
     index = defaultdict(list)
@@ -175,6 +175,30 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0):
             votes.update(index.get(word, ()))
         if not votes or max(votes.values()) < 3:
             p.update(route="macse", local_reason="insufficient_anchor_words")
+            continue
+        if consensus_taxa is not None:
+            from twig.seqlab.anchor_consensus import _compare
+
+            trial = p["anchor_comparison"] = {}
+            consensus = _compare(
+                msa,
+                anchors,
+                votes,
+                dna,
+                frames,
+                consensus_taxa,
+                name,
+                cell_limit,
+                _pair,
+                trial,
+            )
+            if consensus is None:
+                p.update(route="macse", local_reason=trial["decision"])
+            else:
+                p.update(route="independent", local_reason="anchor_consensus")
+                # An ordered tuple identifies the original backbone columns
+                # even if MACSE inserts additional columns before this merge.
+                paths[name] = (tuple(msa), consensus)
             continue
         key = min(votes, key=lambda k: (-votes[k], k))
         anchor = anchors[key]
@@ -302,9 +326,16 @@ def _merge_paths(projected, paths, *, local_work=None, report=None):
     width = len(next(iter(projected.values()))) // 3
     inserts = defaultdict(lambda: defaultdict(set))
     placed = {}
+    axes = {}
     for name, (key, path) in sorted(paths.items()):
-        row = projected[key]
-        positions = [i for i in range(width) if row[3 * i : 3 * i + 3] != "---"]
+        if key not in axes:
+            ids = key if isinstance(key, tuple) else (key,)
+            axes[key] = [
+                i
+                for i in range(width)
+                if any(projected[k][3 * i : 3 * i + 3] != "---" for k in ids)
+            ]
+        positions = axes[key]
         codons = ["---"] * width
         # Insertions are attached to the next occupied anchor column.
         # Never infer homology by left-justifying unrelated insertion strings.

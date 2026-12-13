@@ -158,7 +158,7 @@ def _shared_backbone(msa, taxa, min_taxa, min_sites):
     )
 
 
-def _align_experimental(args):
+def _align_experimental(args, *, multi_anchor=False):
     from twig.seqlab.align_cds import (
         _align_to_backbone,
         _BackboneChanged,
@@ -192,6 +192,8 @@ def _align_experimental(args):
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
     method = settings.get("enrichment-method", "macse")
+    if multi_anchor and method != "independent-local":
+        raise TwigError("Anchor comparison requires independent-local")
     plan = _plan(records, flags, rows, method)
     timings["screen"] = perf_counter() - started
     clean = {n: s for n, s in records.items() if not flags[n]}
@@ -236,6 +238,11 @@ def _align_experimental(args):
                     plan,
                     method,
                     traceback_mb=settings.get("traceback-mb", 0),
+                    **(
+                        {"consensus_taxa": {n: _taxon(n, rows) for n in records}}
+                        if multi_anchor
+                        else {}
+                    ),
                 )
                 timings["local_frame"] = perf_counter() - step
             if method != "macse" and unsure:
@@ -412,6 +419,8 @@ def _align_experimental(args):
             if unsure
             else {},
         )
+        if multi_anchor:
+            receipt["experimental_anchor_count"] = 3
         if audit is not None:
             receipt["frame_audit"] = audit
         if method == "independent-local":

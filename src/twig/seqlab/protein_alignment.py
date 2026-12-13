@@ -3,6 +3,8 @@
 import hashlib
 import json
 import shutil
+from time import perf_counter
+from twig.seqlab.adaptive_enrichment import _plan, _place
 from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +14,6 @@ from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
-
 _HYBRID_DEFAULTS = {
     "backbone-min-taxa": 3,
     "backbone-min-sites": 25,
@@ -21,10 +22,16 @@ _HYBRID_DEFAULTS = {
 
 
 def _hybrid_settings(args):
-    return {
+    settings = {
         key: getattr(args, key.replace("-", "_"), default)
         for key, default in _HYBRID_DEFAULTS.items()
     }
+    for key in ("fallback-on-enrichment-error", "enrichment-heap-gb"):
+        if value := getattr(args, key.replace("-", "_"), None):
+            settings[key] = value
+    if getattr(args, "enrichment_method", "macse") != "macse":
+        settings["enrichment-method"] = args.enrichment_method
+    return settings
 
 
 def _protein_msa(proteins, work):
@@ -147,13 +154,16 @@ def _shared_backbone(msa, taxa, min_taxa, min_sites):
 
 def _align_experimental(args):
     from twig.seqlab.align_cds import (
-        _BackboneChanged,
         _align_to_backbone,
+        _BackboneChanged,
+        _EnrichmentFailed,
         _load_seq_lr_selectors,
         _write_fasta_records,
         call_macse_align,
     )
 
+    started = perf_counter()
+    timings = {}
     source_sha = digest_file(args.input)
     records = {n: s.upper() for n, s in _unique_fasta(args.input)}
     if not records or any(
@@ -175,6 +185,9 @@ def _align_experimental(args):
         )
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
+    method = settings.get("enrichment-method", "macse")
+    plan = _plan(records, flags, rows, method)
+    timings["screen"] = perf_counter() - started
     clean = {n: s for n, s in records.items() if not flags[n]}
     unsure = {n: s for n, s in records.items() if flags[n]}
     if args.engine == "mafft-protein" and unsure:
@@ -187,7 +200,9 @@ def _align_experimental(args):
         # Tokens outside the prepared sample-scoped convention require a verified taxon map
         # before they can contribute an independent vote for a hybrid backbone.
         taxa = {
-            n: rows.get(n, {}).get("taxon") or (n.split("__")[0] if "__" in n else "")
+            n: rows.get(n, {}).get("biological_taxon")
+            or rows.get(n, {}).get("taxon")
+            or (n.split("__")[0] if "__" in n else "")
             for n in clean
         }
         fallback = None
@@ -196,9 +211,11 @@ def _align_experimental(args):
         ):
             fallback = "too_few_independent_backbone_copies"
         else:
+            step = perf_counter()
             msa = _protein_msa(
                 {n: _translate(s).removesuffix("*") for n, s in clean.items()}, work
             )
+            timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid" and not _shared_backbone(
                 msa, taxa, min_taxa, min_sites
             ):
@@ -206,9 +223,14 @@ def _align_experimental(args):
         if fallback and args.engine == "mafft-protein":
             raise TwigError("At least two intact coding sequences are required")
         if not fallback:
-            projected = _project(clean, msa)
+            if method != "macse" and unsure:
+                msa = _place(msa, records, plan, work, timings)
+                unsure = {n: s for n, s in unsure.items() if n not in msa}
+            step = perf_counter()
+            projected = _project({n: records[n] for n in msa}, msa)
+            timings["project"] = perf_counter() - step
             if not unsure:
-                _write_fasta_records(list(projected.items()), aligned)
+                _write_fasta_records([(n, projected[n]) for n in records], aligned)
             else:
                 # Enrichment uses first tokens internally. Opaque IDs protect descriptions;
                 # restore the full originals and original row order after validation.
@@ -223,10 +245,18 @@ def _align_experimental(args):
                 placement.outpath = work / "enriched.fa"
                 placement.seq_lr = [".*"]
                 placement._source_names = {v: k for k, v in ids.items()}
+                step = perf_counter()
                 try:
                     _align_to_backbone(
                         placement, backbone, True, False, stage_snapshot=False
                     )
+                except _EnrichmentFailed as error:
+                    if not getattr(args, "fallback_on_enrichment_error", False):
+                        raise
+                    from loguru import logger
+
+                    logger.warning("{}; retrying original CDSs with joint MACSE", error)
+                    fallback = "enrichment_backend_failed"
                 except _BackboneChanged:
                     fallback = "enrichment_changed_backbone"
                 else:
@@ -241,9 +271,17 @@ def _align_experimental(args):
                         placement.outpath.with_suffix(".fa.additions.tsv"),
                         "hybrid_additions",
                     )
+                timings["enrichment"] = perf_counter() - step
         if fallback:
+            step = perf_counter()
             call_macse_align(args.input, aligned, fallback_limit, args.verbose)
+            timings["joint"] = perf_counter() - step
         observed = dict(_unique_fasta(aligned))
+        if (
+            len({len(s) for s in observed.values()}) != 1
+            or len(next(iter(observed.values()))) % 3
+        ):
+            raise TwigError("Expected equal, codon-aligned rows")
         if set(observed) != set(records) or any(
             observed[n].replace("-", "").replace("!", "").upper() != s
             for n, s in records.items()
@@ -255,7 +293,13 @@ def _align_experimental(args):
             evidence and digest_file(evidence) != evidence_sha
         ):
             raise TwigError("CDS or pretrim evidence changed during alignment")
+        for n, info in plan.items():
+            info["placed_by"] = "joint" if fallback else info["route"]
+            info["frameshift_markers"] = observed[n].count("!")
+        timings["total"] = perf_counter() - started
         receipt = dict(
+            placements=plan,
+            seconds=timings,
             requested=args.engine,
             hybrid_settings=settings,
             backbone_taxon_check=args.engine == "hybrid" and len(clean) >= 2,
@@ -264,7 +308,15 @@ def _align_experimental(args):
             fallback_refinement=fallback_limit if fallback else None,
             used="macse"
             if fallback
-            else ("mafft+enrichAlignment" if unsure else "mafft-protein"),
+            else (
+                "mafft+enrichAlignment"
+                if unsure
+                else (
+                    "mafft+additions"
+                    if "add" in timings or "addfragments" in timings
+                    else "mafft-protein"
+                )
+            ),
             fallback=fallback,
             flags=flags,
             reliability_selectors=selectors,

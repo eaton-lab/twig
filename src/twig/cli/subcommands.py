@@ -2096,11 +2096,29 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="Hybrid: supported amino-acid positions required per row [%(default)s].",
     )
     align.add_argument(
+        "--enrichment-heap-gb",
+        type=int,
+        default=0,
+        metavar="N",
+        help="MACSE Java heap in GiB for adding sequences (0 uses launcher default).",
+    )
+    align.add_argument(
+        "--fallback-on-enrichment-error",
+        action="store_true",
+        help="Hybrid only: retry a failed MACSE enrichment with joint MACSE (can be slow).",
+    )
+    align.add_argument(
         "--fallback-max-refine-iter",
         type=int,
         default=-1,
         metavar="N",
         help="Hybrid: joint MACSE fallback refinement limit (-1: MACSE default).",
+    )
+    align.add_argument(
+        "--enrichment-method",
+        choices=["macse", "adaptive", "adaptive-evidence"],
+        default="macse",
+        help="Hybrid additions: MACSE, protein placement for intact uncertain copies, or also weak competing frames [%(default)s].",
     )
     align.add_argument(
         "--engine",

@@ -46,7 +46,8 @@ def test_anchors():
     assert _compare_phase(a, {0: a[0]})["status"] == "insufficient_evidence"
 
 
-def test_phased_cli_roundtrip(tmp_path):
+@pytest.mark.parametrize("mode", ["fixture", "pair-fit", "geometric-rbh"])
+def test_phased_cli_roundtrip(tmp_path, mode):
     import csv
     import json
     import shutil
@@ -55,6 +56,8 @@ def test_phased_cli_roundtrip(tmp_path):
 
     if not shutil.which("diamond"):
         pytest.skip("requires DIAMOND")
+    if mode != "fixture" and not shutil.which("mcl"):
+        pytest.skip("requires MCL")
     manifest = tmp_path / "samples.tsv"
     manifest.write_text(
         "sample\ttaxon\tindividual\thaplotype\tpep\tcds\n"
@@ -75,13 +78,18 @@ def test_phased_cli_roundtrip(tmp_path):
     assert main(f"diamond-pw --samples {manifest} -o {hits} -j 1 -t 1") == 0
     search = json.loads((hits / "search.json").read_text())
     assert len(search["hits"]) == 9 and search["assemblies"] == _assemblies(manifest)
-    # Exercise real hit blocks and graph generation without depending on local MCL.
-    mcl = tmp_path / "fixture-mcl"
-    mcl.write_text(
-        "#!/usr/bin/env python3\nimport sys,pathlib\nif '--version' in sys.argv: print('fixture')\nelse: pathlib.Path(sys.argv[sys.argv.index('-o')+1]).write_text('begin\\n0 0 1 2 $\\n)\\n')\n"
-    )
-    mcl.chmod(0o700)
-    assert main(f"families -s {hits} --scoring geometric-rbh --mcl {mcl} -o {fam}") == 0
+    # Retain a deterministic handoff check on runners without MCL. With MCL
+    # installed, both scoring modes also exercise the actual graph partition.
+    if mode == "fixture":
+        mcl = tmp_path / "fixture-mcl"
+        mcl.write_text(
+            "#!/usr/bin/env python3\nimport sys,pathlib\nif '--version' in sys.argv: print('fixture')\nelse: pathlib.Path(sys.argv[sys.argv.index('-o')+1]).write_text('begin\\n0 0 1 2 $\\n)\\n')\n"
+        )
+        mcl.chmod(0o700)
+        options = f"--scoring geometric-rbh --mcl {mcl}"
+    else:
+        options = f"--scoring {mode}"
+    assert main(f"families -s {hits} {options} -o {fam}") == 0
     command = (
         f"prepare --samples {manifest} --groups {fam}/memberships.tsv --min-taxa 2"
     )

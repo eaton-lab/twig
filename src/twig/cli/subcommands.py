@@ -3900,19 +3900,20 @@ def get_parser_align_resolve(parser: ArgumentParser | None = None) -> ArgumentPa
         parser,
         "align-resolve",
         "Preview smaller blocks of a deferred family.",
-        epilog="Examples\n--------\n  twig align-resolve \\\n    -i aligned/twig-pre/OG1/pre.nt.fa \\\n    -o previews/OG1/ \\\n    --align-blocks",
+        epilog="Examples\n--------\n  twig align-resolve \\\n    -i aligned/twig-pre/OG1/pre.nt.fa \\\n    -o previews/OG1/ \\\n    --align-blocks\n\n  twig align-resolve \\\n    -i aligned/ \\\n    --deferred \\\n    --species-tree species/guide.nwk \\\n    -o previews/ \\\n    --align-blocks",
     )
     p.description = _command_outline(
         "align-resolve",
         "Group intact pretrimmed copies using a protein word distance guide. Keep uncertain copies in the ledger. Blocks are computational proposals only. No family tree, alignment or review decision is replaced.",
+        "Optionally favor cuts that preserve the same species branches in both blocks. Use a Newick tree with biological taxon labels. Tip placement remains sequence-based. Review members.tsv and preview.json before interpreting any subdivision.",
     )
     p.add_argument(
         "-i",
         "--input",
         type=Path,
         required=True,
-        metavar="FASTA",
-        help="Single pre.nt.fa with adjacent evidence when available.",
+        metavar="FASTA|DIR",
+        help="Single pre.nt.fa or an alignment project with --deferred.",
     )
     p.add_argument(
         "-o",
@@ -3921,6 +3922,17 @@ def get_parser_align_resolve(parser: ArgumentParser | None = None) -> ArgumentPa
         required=True,
         metavar="DIR",
         help="New preview directory.",
+    )
+    p.add_argument(
+        "--deferred",
+        action="store_true",
+        help="Preview only deferred family receipts in the input project.",
+    )
+    p.add_argument(
+        "--species-tree",
+        type=Path,
+        metavar="NWK",
+        help="Use shared species splits to rank protein guide cuts [off].",
     )
     p.add_argument(
         "--target",

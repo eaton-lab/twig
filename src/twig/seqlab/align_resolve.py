@@ -1,6 +1,8 @@
 """Explore large pretrimmed families without replacing the full-family result."""
 
 import csv
+import hashlib
+import json
 from argparse import Namespace
 from pathlib import Path
 from statistics import median
@@ -125,6 +127,20 @@ def _guide(proteins, max_seeds, target, context=None):
         for node in guide
         if not node.is_root()
     ]
+    inputs = names, matrix, overlaps, chosen, weights, edges, target
+    assignments = _partition(*inputs, context)
+    if context:
+        # Compare copy memberships rather than block labels, which can permute.
+        changed = any(c["changed"] for c in context["report"]["cuts"])
+        context["plain"] = _partition(*inputs, None) if changed else assignments
+    # Stable aliases avoid Newick metacharacters in original FASTA headers.
+    for tip in guide[: guide.ntips]:
+        tip.name = f"S{int(tip.name):04}"
+    return guide.write(), [names[i] for i in chosen], assignments
+
+
+def _partition(names, matrix, overlaps, chosen, weights, edges, target, context):
+    """Reuse one guide and distance matrix for the two alternative cuts."""
     masks = _landmark_masks(context, names, matrix, overlaps) if context else None
     blocks = []
     stack = [frozenset(range(len(chosen)))]
@@ -155,10 +171,51 @@ def _guide(proteins, max_seeds, target, context=None):
             names[chosen[best]],
             round(1 - dist, 6),
         )
-    # Stable aliases avoid Newick metacharacters in original FASTA headers.
-    for tip in guide[: guide.ntips]:
-        tip.name = f"S{int(tip.name):04}"
-    return guide.write(), [names[i] for i in chosen], assignments
+    return assignments
+
+
+def _comparison(path, records, plain, guided):
+    """Count lost and gained comparisons per copy without building all pairs."""
+    from collections import Counter
+
+    def labels(n):
+        return plain.get(n, ("",))[0], guided.get(n, ("",))[0]
+
+    pairs = Counter(labels(n) for n in records)
+    before = Counter()
+    after = Counter()
+    for (a, b), n in pairs.items():
+        before[a] += n
+        after[b] += n
+    lost = gained = newly_placed = withheld = 0
+    with path.open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t")
+        writer.writerow(
+            (
+                "copy",
+                "sequence_block",
+                "guided_block",
+                "lost_partners",
+                "gained_partners",
+            )
+        )
+        for n in records:
+            a, b = labels(n)
+            kept = pairs[a, b] - 1 if a and b else 0
+            removed = before[a] - 1 - kept if a else 0
+            added = after[b] - 1 - kept if b else 0
+            lost += removed
+            gained += added
+            newly_placed += int(bool(b) and not a)
+            withheld += int(bool(a) and not b)
+            writer.writerow((n, a, b, removed, added))
+    # A separated pair affects both partners' rows.
+    return dict(
+        newly_placed=newly_placed,
+        newly_withheld=withheld,
+        lost_pairs=lost // 2,
+        gained_pairs=gained // 2,
+    )
 
 
 def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=None):
@@ -245,6 +302,18 @@ def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=No
         report = context["report"]
         if digest_file(Path(report["path"])) != report["sha256"]:
             raise TwigError("Species tree changed during preview")
+        impact = _comparison(
+            out / "comparison.tsv", records, context.get("plain", {}), assign
+        )
+        files.append("comparison.tsv")
+        report["impact"] = impact
+        if impact["lost_pairs"] or impact["newly_withheld"]:
+            logger.warning(
+                "{}: {} newly unplaced copies and {} previously grouped pairs now apart or unplaced. Inspect comparison.tsv.",
+                out.name,
+                impact["newly_withheld"],
+                impact["lost_pairs"],
+            )
         stats["species_context"] = report
     stats.update(
         source=str(pre.resolve()),
@@ -261,13 +330,109 @@ def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=No
     return stats
 
 
+def _deferred_inputs(root):
+    """Freeze deferred work at discovery, ignoring unstarted or pending families."""
+    from twig.seqlab.orthogroup_cds import GROUP_LABEL
+
+    root = root.resolve()
+    run = root / "run.json"
+    groups = json.loads(run.read_bytes())["signature"]["groups"]
+    if len(groups) != len(set(groups)) or any(
+        not GROUP_LABEL.fullmatch(g) for g in groups
+    ):
+        raise TwigError("Invalid alignment project group list")
+    for g in groups:
+        receipt = root / "twig-post" / g / "family.json"
+        if not receipt.is_file():
+            continue
+        raw = receipt.read_bytes()
+        doc = json.loads(raw)
+        if doc["family"][0] != g:
+            raise TwigError(f"{g}: mismatched alignment receipt")
+        if doc["family"][1] != "deferred":
+            continue
+        pre = root / "twig-pre" / g / "pre.nt.fa"
+        # A missing evidence sidecar could silently turn a flagged copy into a seed.
+        for suff in ("", ".homolog-blocks.json"):
+            path = Path(str(pre) + suff)
+            pin = doc["files"].get(str(path.relative_to(root)))
+            if suff and not pin and not path.exists():
+                continue
+            if (
+                not path.is_file()
+                or not path.resolve().is_relative_to(root)
+                or digest_file(path) != pin
+            ):
+                raise TwigError(f"{g}: missing or changed deferred input {path}")
+        yield g, pre, receipt, hashlib.sha256(raw).hexdigest()
+
+
+def _preview_project(args, options):
+    """Write the project receipt only after every selected preview is complete."""
+    out = args.output
+    root = args.input.resolve()
+    if out.exists() or out.resolve().is_relative_to(root):
+        raise TwigError("Choose a new preview directory outside the alignment project")
+    run = root / "run.json"
+    run_pin = digest_file(run)
+    tree_pin = digest_file(args.species_tree) if args.species_tree else None
+    inputs = list(_deferred_inputs(root))
+    if not inputs:
+        raise TwigError("No deferred family receipts found")
+    summary = []
+    for group, pre, receipt, pin in inputs:
+        result = _preview(pre, out / group, **options)
+        doc = json.loads(receipt.read_bytes())
+        if (
+            digest_file(receipt) != pin
+            or result.get("species_context", {}).get("sha256") != tree_pin
+        ):
+            raise TwigError(f"{group}: source changed during preview")
+        for suffix, key in (
+            ("", "cds_sha256"),
+            (".homolog-blocks.json", "evidence_sha256"),
+        ):
+            rel = str(pre.relative_to(root)) + suffix
+            if doc["files"].get(rel) != result[key]:
+                raise TwigError(f"{group}: input differs from deferred receipt")
+        summary.append(
+            dict(
+                group=group,
+                receipt_sha256=pin,
+                preview_sha256=digest_file(out / group / "preview.json"),
+                copies=result["copies"],
+                placed=result["placed"],
+                aligned=result["aligned"],
+            )
+        )
+        logger.info(
+            "{}: placed {}/{} copies", group, result["placed"], result["copies"]
+        )
+    if digest_file(run) != run_pin:
+        raise TwigError("Alignment run changed during preview")
+    _atomic_json(
+        out / "previews.json",
+        dict(
+            exploratory=True,
+            project=str(root),
+            run_sha256=run_pin,
+            species_tree_sha256=tree_pin,
+            families=summary,
+        ),
+    )
+    logger.info(
+        "Recorded {} deferred previews in {}", len(inputs), out / "previews.json"
+    )
+
+
 def run_align_resolve(args: Namespace) -> None:
     """Build provisional blocks and optional codon projections for a large family.
 
     Args
     ----
     args : argparse.Namespace
-        Pretrim FASTA, new output path, landmark budget, target size and alignment flag.
+        Pretrim FASTA or deferred project, output directory, optional species
+        guide, landmark budget, target size and alignment flag.
 
     Returns
     -------
@@ -281,13 +446,26 @@ def run_align_resolve(args: Namespace) -> None:
     OSError
         If source or destination cannot be accessed.
     """
-    result = _preview(
-        args.input,
-        args.output,
+    options = dict(
         target=args.target,
         landmarks=args.landmarks,
         align=args.align_blocks,
+        species_tree=args.species_tree,
     )
+    if args.deferred:
+        _preview_project(args, options)
+        return
+    if not args.input.is_file():
+        raise TwigError("Supply a pretrimmed FASTA or use --deferred for a project")
+    result = _preview(args.input, args.output, **options)
+    if context := result.get("species_context"):
+        logger.info(
+            "Species guide: {} matched taxa, {} unmatched. Changed {} of {} cuts.",
+            len(context["matched_taxa"]),
+            len(context["unmapped_taxa"]),
+            sum(c["changed"] for c in context["cuts"]),
+            len(context["cuts"]),
+        )
     if "unresolved" in result:
         logger.warning("No guide. {}. Inspect members.tsv.", result["unresolved"])
     logger.info(

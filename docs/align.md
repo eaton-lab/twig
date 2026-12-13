@@ -286,3 +286,53 @@ subset. A smaller gap fraction alone cannot establish a better tree.
 The guide has no species-tree constraint. Keep the full family for HGT
 review because a split could separate a transferred copy from its relatives.
 Preview files are never published as tree inputs.
+
+### Use species context for deferred families
+
+After estimating a preliminary species tree from other families, you can
+test whether it changes the proposed subdivisions. Use Newick tip labels
+matching biological taxa in the pretrim evidence. Without that evidence,
+Twig reads the prefix before `__` in each copy ID.
+
+```bash
+twig align-resolve \
+    -i aligned/ \
+    --deferred \
+    --species-tree species/guide.nwk \
+    -o guided-previews/ \
+    --align-blocks
+```
+
+`--deferred` reads the project's checksummed pretrim inputs for families
+whose latest receipt says `deferred`. Completed, failed and pending
+families are skipped. For one family, supply its `pre.nt.fa` and omit
+`--deferred`. Omit `--align-blocks` to inspect assignments without running
+MAFFT. Always choose a new output directory outside the alignment project.
+
+The species guide is optional. Twig evaluates cuts of the protein guide
+using unrooted species splits. It ignores branch lengths. A split earns
+credit if both proposed blocks contain at least two distinct taxa on
+**each** side of that species split. Each biological taxon counts once
+per block. Twig minimizes the absolute difference in estimated block sizes
+divided by the total, minus 0.2 times the fraction of represented internal
+splits that recur in both blocks. The weight is experimental. When the tree
+provides no informative split, the original balance criterion decides.
+
+A shared split can be consistent with an ancestral duplication. It cannot
+establish orthology or rule out transfer. The species tree never chooses
+a particular copy's nearest protein landmark. A new block boundary can
+still make two assignments nearly tied, leaving that copy unplaced.
+
+* Start with `previews.json` for a project run. Each family has its own directory.
+* Check `preview.json` under `species_context` for unmatched taxa, the guide
+  checksum, the alternatives at each cut and the overall impact.
+* Inspect `comparison.tsv` for the sequence-only and guided block for each
+  copy. Compare lost and gained partners, since a block number can change
+  without changing its membership. A blank block means unplaced.
+* Inspect `members.tsv` for the placement reason. Check lost relationships
+  against the full-family alignment or gene tree before using a subdivision.
+  The audit counts partners and does not score tree support.
+
+These previews leave the source family, review decisions and tree inputs
+unchanged. Measure runtime on identical copies before adopting a subdivision.
+Several small MAFFT runs can take longer than one joint alignment.

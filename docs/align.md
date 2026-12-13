@@ -481,3 +481,39 @@ Open [Twig review](align-review.md#reading-frame-evidence) to inspect the
 events. Targeted rescue and transcript reference review preserve the
 original observations in `baseline-frames.tsv`. Use those coordinates
 only with the baseline alignment.
+
+### Compare short-interval trimming
+
+The default `reviewed` policy leaves terminal proposals for inspection.
+To test the experimental `reviewed-short` policy on the same family, run
+
+```bash
+twig align-pre \
+  -i family.cds.fa \
+  --trim-method homolog-blocks \
+  --fragment-policy reviewed-short \
+  -o short.nt.fa
+```
+
+In a prepared study, compare `--vary align-pre.fragment-policy=reviewed,reviewed-short`
+during calibration. This also passes along the sample metadata. A FASTA
+alone cannot identify a genome-backed sample. Use the prepared workflow
+when genomic evidence is available.
+
+The experimental policy adds a check for short, whole-codon intervals
+within the configured review thresholds and 24–120 nt. Internal candidates
+need a stop and concordant skips across the same interval. Terminal
+candidates need evidence of a coding boundary, such as a start after an
+upstream stop. The check requires at least three independent taxon labels
+and honors higher coverage requirements. At least seven of ten residues
+on each available flank must match per supporting hit. A competing
+reference match, alternate frame, partial CDS or native genome evidence
+prevents the additional trim.
+
+Inspect `fragment_review[].short_review` under each sequence in
+`short.nt.fa.homolog-blocks.json`. Coordinates are zero-based and
+half-open. Check `applied`, the original call, stop positions, supporting
+taxa and `retained_intervals`. The input remains intact. A trimmed stop
+can reflect a real disruption, so compare the original sequence before
+interpreting an apparent recovery. Existing uncertainty flags remain
+available to the alignment engine.

@@ -128,6 +128,7 @@ def _terminal_evidence(root, receipt, copies, pins, *, detail, junctions=None):
                         decision=rec.get("decision"),
                         reason=rec.get("reason"),
                         proposal=rec.get("proposed_mask"),
+                        applied=bool(rec.get("applied")),
                         coding=_coding_end(seq, side, a, b),
                         genome=own,
                         splice=_splice_counts(db, taxon, genome, own),

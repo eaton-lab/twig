@@ -143,7 +143,7 @@ def _stage(operation, parser, args, expected, prefix):
 
 
 def _run(item):
-    source, case, out, seed, placement = item
+    source, case, out, seed, placement, policy, modes = item
     out.mkdir(parents=True)
     name, dna = next(
         (n, s.upper()[:360])
@@ -170,7 +170,7 @@ def _run(item):
             "--trim-method",
             "homolog-blocks",
             "--fragment-policy",
-            "reviewed",
+            policy,
         ],
         pre,
         pre,
@@ -179,7 +179,7 @@ def _run(item):
     evidence = json.loads(ev.read_text())["sequences"]
     inputs = dict(_unique_fasta(pre))
     rows = []
-    for mode in _MODES:
+    for mode in modes:
         d = out / mode
         d.mkdir()
         raw = d / "aligned.nt.fa"
@@ -241,6 +241,7 @@ def _run(item):
         rows.append(
             dict(
                 template=name,
+                fragment_policy=policy,
                 placement_control=placement,
                 expected=len(expected),
                 recovered=recovered,
@@ -265,12 +266,24 @@ def _main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("templates", type=Path, nargs="+")
+    parser.add_argument(
+        "--fragment-policy", choices=["reviewed", "reviewed-short"], default="reviewed"
+    )
+    parser.add_argument("--modes", choices=_MODES, nargs="+", default=_MODES)
     parser.add_argument("--placement-control", action="store_true")
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     items = [
-        (p, case, args.output / f"template{i}" / case, i, args.placement_control)
+        (
+            p,
+            case,
+            args.output / f"template{i}" / case,
+            i,
+            args.placement_control,
+            args.fragment_policy,
+            args.modes,
+        )
         for i, p in enumerate(args.templates)
         for case in _CASES
     ]

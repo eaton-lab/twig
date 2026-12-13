@@ -125,3 +125,93 @@ def _reviewed_mask(report, protein, peers, own, proteins):
     if sum(b - a for a, b in old) > sum(b - a for a, b in result):
         report["flags"].append("protected_disputed_fragment")
     report["masked"] = result
+
+
+def _short_masks(report, seq, traces, own, quorum, *, native):
+    """Require concordant, intact flanks before removing a stop-bearing fragment."""
+    for item in report["fragment_review"]:
+        if item["applied"]:
+            continue
+        inner = item["kind"] == "internal"
+        if inner:
+            if item["reason"] != "stop_inside_disputed_interval":
+                continue
+            a, b = item["interval"]
+        elif item["decision"] == "trim_candidate" and item["reason"] in {
+            "start_after_upstream_stop",
+            "stop_at_supported_end",
+        }:
+            a, b = item["proposed_mask"]
+        else:
+            continue
+        # An intact private exon or weakly aligned end alone is never sufficient.
+        if not 24 <= b - a <= 120 or a % 3 or b % 3:
+            continue
+        check = item["short_review"] = {"interval": [a, b]}
+        if (
+            native
+            or item["supported_hits"]
+            or item["alternate_frame_hits"]
+            or any(
+                row["supports_interval"] for row in item.get("local_comparisons", [])
+            )
+        ):
+            check["reason"] = "native_or_competing_evidence"
+            continue
+        if len(seq) % 3 or set(seq[a:b]) - set("ACGT"):
+            check["reason"] = "partial_or_ambiguous"
+            continue
+        # Require the same HSP to span the proposed junction. Opposing weak
+        # matches can leak a residue or two at either boundary, never centrally.
+        required = {
+            (t, n)
+            for t, n, frame, kind in item["concordant_hits"]
+            if not frame and kind == "family"
+        }
+        voters = set()
+        conflict = False
+        for taxon, name, ref, _, trace in traces:
+            if taxon == own:
+                continue
+            paired, _ = trace.counts(a, b)
+            if paired and (
+                ref or trace.frame or paired > 2 or trace.counts(a + 6, b - 6)[0]
+            ):
+                conflict = True
+                break
+            if ref or trace.frame or (taxon, name) not in required or paired:
+                continue
+            if inner and (a, b) not in trace.skipped:
+                continue
+            flanks = ([(a - 30, a)] if a else []) + (
+                [(b, b + 30)] if b < len(seq) else []
+            )
+            if all(
+                0 <= lo < hi <= len(seq) and trace.counts(lo, hi)[1] >= 7
+                for lo, hi in flanks
+            ):
+                voters.add(taxon)
+        check["taxa"] = sorted(voters)
+        if conflict or len(voters) < max(3, quorum):
+            check["reason"] = (
+                "competing_match" if conflict else "insufficient_strong_flanks"
+            )
+            continue
+        if any(a < y and x < b for x, y in report["masked"]):
+            check["reason"] = "overlapping_mask"
+            continue
+        # Preserve the original call and all disrupted coordinates for review.
+        check["reason"] = "independent_skips" if inner else "concordant_complete_ends"
+        check["stop_offsets"] = [
+            i for i in range(a, b, 3) if seq[i : i + 3] in {"TGA", "TAG", "TAA"}
+        ]
+        item.update(
+            original_reason=item["reason"],
+            original_decision=item["decision"],
+            decision="trim_candidate",
+            proposed_mask=[a, b],
+            applied=True,
+            reason=check["reason"],
+        )
+        report["masked"].append((a, b))
+    report["masked"].sort()

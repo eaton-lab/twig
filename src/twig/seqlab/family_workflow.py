@@ -137,7 +137,10 @@ def _align_steps(
                     pre.parents[2] / ".twig-reference-cache",
                 ]
             )
-        if settings["align-pre"].get("fragment-policy") == "reviewed":
+        if settings["align-pre"].get("fragment-policy") in {
+            "reviewed",
+            "reviewed-short",
+        }:
             if hit_cache is _PROJECT_HIT_CACHE:
                 hit_cache = pre.parents[2] / ".twig-hit-cache"
             if hit_cache is not None:

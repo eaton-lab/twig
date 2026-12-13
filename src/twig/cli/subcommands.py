@@ -1360,9 +1360,9 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
     )
     trim.add_argument(
         "--fragment-policy",
-        choices=["original", "reviewed"],
+        choices=["original", "reviewed", "reviewed-short"],
         default=None,
-        help="Homolog-blocks mask policy (default: reviewed). Reviewed keeps only original internal masks supported by fragment review. Terminal proposals are advisory.",
+        help="Homolog-blocks mask policy (default: reviewed). Experimental reviewed-short also trims short, stop-associated intervals with strong independent flanks. Terminal proposals otherwise remain advisory.",
     )
     trim.add_argument(
         "--hit-cache",

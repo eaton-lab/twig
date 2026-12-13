@@ -128,7 +128,11 @@ def _value(stage, key, raw, *, cli=False):
             raise ValueError
         if key == "enrichment-method":
             _method(value)
-        if key == "fragment-policy" and value not in {"original", "reviewed"}:
+        if key == "fragment-policy" and value not in {
+            "original",
+            "reviewed",
+            "reviewed-short",
+        }:
             raise ValueError
         if key == "trim-method" and value not in {"macse", "homolog-blocks"}:
             raise ValueError

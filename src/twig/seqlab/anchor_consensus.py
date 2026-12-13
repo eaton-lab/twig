@@ -54,6 +54,9 @@ def _compare(msa, anchors, votes, dna, frames, taxa, query, limit, pair, report)
     if not taxa.get(query):
         report["decision"] = "unknown_query_taxon"
         return None
+    from twig.seqlab.local_frame import _support
+
+    by_taxon = {}
     for key in sorted(votes, key=lambda k: (-votes[k], k)):
         taxon = taxa.get(key)
         if taxon in used or votes[key] < 3:
@@ -61,12 +64,49 @@ def _compare(msa, anchors, votes, dna, frames, taxa, query, limit, pair, report)
         anchor = anchors[key]
         if (len(anchor) + 1) * (len(dna) + 3) > limit:
             continue
-        path = pair(anchor, dna, frames)
-        if sum(i is not None for i, _ in path) < min(12, len(dna) // 3):
+        by_taxon.setdefault(taxon, []).append(key)
+    report["comparisons"] = []
+    for taxon, keys in by_taxon.items():
+        # Bound work to the two strongest competitors per taxon. A high word
+        # count can come from a duplicated domain flanking a large deletion.
+        scores = []
+        for key in keys[:2]:
+            anchor = anchors[key]
+            path = pair(anchor, dna, frames)
+            pairs = sum(i is not None for i, _ in path)
+            if pairs < max(1, min(12, len(dna) // 3)):
+                continue
+            support = _support(path, anchor)
+            coverage = pairs / len(path)
+            # Penalize discontinuities without favoring long terminal overhangs.
+            score = (
+                support["identity"]
+                + 0.5 * coverage
+                + 0.25 * support["minimum_window_identity"]
+            )
+            entry = dict(
+                copy=key,
+                taxon=taxon,
+                words=votes[key],
+                coverage=coverage,
+                score=score,
+                **support,
+            )
+            report["comparisons"].append(entry)
+            scores.append((score, entry, path))
+        if not scores:
             continue
-        used.add(taxon)
-        candidates[key] = path
-        report["anchors"].append(dict(copy=key, taxon=taxon, words=votes[key]))
+        scores.sort(key=lambda row: -row[0])
+        score, entry, path = scores[0]
+        if len(scores) > 1 and score - scores[1][0] < 0.02:
+            # A tie is harmless only if the competing paths place the same
+            # query bases in the same backbone columns.
+            tied = {e["copy"]: p for _, e, p in scores}
+            if _vote(msa, tied, {}) is None:
+                report.setdefault("ambiguous_taxa", []).append(taxon)
+                continue
+        candidates[entry["copy"]] = path
+        report["anchors"].append(entry)
         if len(candidates) == 3:
             break
     if len(candidates) < 2:

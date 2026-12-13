@@ -18,7 +18,7 @@ from loguru import logger
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.fragment_coordinates import _open_index, _project_fragments
 from twig.seqlab.fragment_review import _review_fragments, _trace
-from twig.seqlab.interval_alignment import _reviewed_mask
+from twig.seqlab.interval_alignment import _reviewed_mask, _short_masks
 from twig.seqlab.isoform_naming import _read_parent_map
 from twig.seqlab.protein_identity import _sample_rows
 from twig.seqlab.trace_cache import _cached_search
@@ -438,7 +438,8 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     mapping = {
         s: m["biological_taxon"] for s, m in prepared.get("assemblies", {}).items()
     }
-    reviewed = getattr(args, "fragment_policy", "original") == "reviewed"
+    policy = getattr(args, "fragment_policy", "original")
+    reviewed = policy in {"reviewed", "reviewed-short"}
     cache = getattr(args, "hit_cache", None)
     for name, seq in seqs.items():
         token = name.split()[0]
@@ -484,7 +485,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         review_sha256=digest_file(Path(__file__).with_name("fragment_review.py")),
         sample_references=context,
     )
-    evidence["fragment_policy"] = "reviewed" if reviewed else "original"
+    evidence["fragment_policy"] = policy
     if reviewed:
         evidence["interval_alignment_sha256"] = digest_file(
             Path(__file__).with_name("interval_alignment.py")
@@ -581,10 +582,11 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     len(all_taxa) - 1,
                 )
                 kind = context.get(taxon, {}).get("source_kind", "unspecified")
+                traces = [*peer_traces.get(i, ()), *ref_traces.get(i, ())]
                 report["fragment_review"] = _review_fragments(
                     seq,
                     report,
-                    [*peer_traces.get(i, ()), *ref_traces.get(i, ())],
+                    traces,
                     biological,
                     args.min_homology_coverage,
                     bool(kind == "genome" and context[taxon]["genome"]),
@@ -605,6 +607,16 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                 if reviewed:
                     _reviewed_mask(
                         report, _translate(seq), peers.get(i, {}), biological, proteins
+                    )
+                if policy == "reviewed-short":
+                    _short_masks(
+                        report,
+                        seq,
+                        traces,
+                        biological,
+                        args.min_homology_coverage,
+                        native=kind == "genome"
+                        or (index is not None and taxon in coords["validation_runs"]),
                     )
                 kept = np.ones(len(seq), dtype=bool)
                 for a, b in report["masked"]:
@@ -644,6 +656,19 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     parent=parent,
                 )
                 evidence["sequences"][name] = report
+    if policy == "reviewed-short":
+        checks = [
+            call
+            for entry in evidence["sequences"].values()
+            for call in entry["fragment_review"]
+            if "short_review" in call
+        ]
+        logger.info(
+            "Short interval review trimmed {} of {} candidates. Original coordinates and stop evidence are in {}.homolog-blocks.json.",
+            sum(call["applied"] for call in checks),
+            len(checks),
+            prefix,
+        )
     outfile = Path(f"{prefix}.homolog-blocks.json")
     _atomic_json(outfile, evidence)
     review_table = Path(f"{prefix}.fragment-review.tsv")

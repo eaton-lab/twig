@@ -35,7 +35,7 @@ def _cli_method(value):
 
 def _validate_trim(pre, *, parents=None):
     blocks = pre["trim-method"] == "homolog-blocks"
-    if not blocks and pre.get("fragment-policy") == "reviewed":
+    if not blocks and pre.get("fragment-policy") in {"reviewed", "reviewed-short"}:
         raise TwigError("Reviewed fragment policy requires homolog-blocks")
     if blocks and pre.get("skip-macse-trim"):
         raise TwigError("--skip-macse-trim conflicts with --trim-method homolog-blocks")

@@ -708,7 +708,7 @@ function renderTerminals(pid) {
       card.append(b);
     } else card.append(node("h4", title));
     const reason = span.reason ? readable(span.reason) : "Below peer homology coverage";
-    card.append(node("p", reason + (span.proposal ? " · proposed trim at bases " + (span.proposal[0]+1) + "–" + span.proposal[1] : "")));
+    card.append(node("p", reason + (span.proposal ? (span.applied ? " · trimmed bases " : " · proposed trim at bases ") + (span.proposal[0]+1) + "–" + span.proposal[1] : "")));
     if (pid) {
       const c = span.coding, ref = span.reference, sj = span.splice, own = span.genome;
       const details = node("dl");

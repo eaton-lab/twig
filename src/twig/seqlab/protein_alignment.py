@@ -5,6 +5,7 @@ import json
 import shutil
 from time import perf_counter
 from twig.seqlab.adaptive_enrichment import _plan, _place
+from twig.seqlab.local_frame import _LOCAL_METHODS, _local_plan, _merge_paths
 from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -226,12 +227,17 @@ def _align_experimental(args):
         if fallback and args.engine == "mafft-protein":
             raise TwigError("At least two intact coding sequences are required")
         if not fallback:
+            paths = {}
+            if method in _LOCAL_METHODS and unsure:
+                step = perf_counter()
+                paths = _local_plan(msa, records, plan, method)
+                timings["local_frame"] = perf_counter() - step
             if method != "macse" and unsure:
                 bypassed = sum(
                     p["weak_competition"] and p["route"] in {"add", "addfragments"}
                     for p in plan.values()
                 )
-                if bypassed:
+                if bypassed and method == "adaptive-evidence":
                     logger.warning(
                         "Benchmark only. Protein placement bypasses MACSE for {} "
                         "copies with competing frames and can hide frameshifts. "
@@ -239,12 +245,16 @@ def _align_experimental(args):
                         bypassed,
                     )
                 msa = _place(msa, records, plan, work, timings)
-                unsure = {n: s for n, s in unsure.items() if n not in msa}
+                unsure = {
+                    n: s for n, s in unsure.items() if n not in msa and n not in paths
+                }
             step = perf_counter()
             projected = _project({n: records[n] for n in msa}, msa)
             timings["project"] = perf_counter() - step
             if not unsure:
-                _write_fasta_records([(n, projected[n]) for n in records], aligned)
+                _write_fasta_records(
+                    [(n, projected[n]) for n in records if n in projected], aligned
+                )
             else:
                 # Enrichment uses first tokens internally. Opaque IDs protect descriptions;
                 # restore the full originals and original row order after validation.
@@ -273,17 +283,24 @@ def _align_experimental(args):
                     fallback = "enrichment_changed_backbone"
                 else:
                     enriched = dict(_unique_fasta(placement.outpath))
-                    if set(enriched) != set(ids.values()):
+                    if set(enriched) != {v for n, v in ids.items() if n not in paths}:
                         fallback = "enrichment_did_not_retain_all_copies"
                     else:
                         _write_fasta_records(
-                            [(n, enriched[ids[n]]) for n in records], aligned
+                            [(n, enriched[ids[n]]) for n in records if n not in paths],
+                            aligned,
                         )
                     capture_artifact(
                         placement.outpath.with_suffix(".fa.additions.tsv"),
                         "hybrid_additions",
                     )
                 timings["enrichment"] = perf_counter() - step
+            if paths and not fallback:
+                step = perf_counter()
+                profile = dict(_unique_fasta(aligned))
+                merged = _merge_paths(profile, paths)
+                _write_fasta_records([(n, merged[n]) for n in records], aligned)
+                timings["merge"] = perf_counter() - step
         if fallback:
             step = perf_counter()
             call_macse_align(args.input, aligned, fallback_limit, args.verbose)
@@ -324,7 +341,9 @@ def _align_experimental(args):
                 "mafft+enrichAlignment"
                 if unsure
                 else (
-                    "mafft+additions"
+                    "mafft+independent"
+                    if paths
+                    else "mafft+additions"
                     if "add" in timings or "addfragments" in timings
                     else "mafft-protein"
                 )

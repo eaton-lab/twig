@@ -127,6 +127,9 @@ def _value(stage, key, raw, *, cli=False):
             "macse",
             "adaptive",
             "adaptive-evidence",
+            "local-frame",
+            "guarded",
+            "independent",
         }:
             raise ValueError
         if key == "fragment-policy" and value not in {"original", "reviewed"}:

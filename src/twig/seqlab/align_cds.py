@@ -543,9 +543,14 @@ def run_align_cds(args) -> int:
 
     engine = getattr(args, "engine", "macse")
     method = getattr(args, "enrichment_method", "macse")
-    if method not in {"macse", "adaptive", "adaptive-evidence"} or (
-        method != "macse" and engine != "hybrid"
-    ):
+    if method not in {
+        "macse",
+        "adaptive",
+        "adaptive-evidence",
+        "local-frame",
+        "guarded",
+        "independent",
+    } or (method != "macse" and engine != "hybrid"):
         raise TwigError("Adaptive enrichment requires --engine hybrid")
     heap = getattr(args, "enrichment_heap_gb", 0)
     if heap < 0 or (

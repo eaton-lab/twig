@@ -17,6 +17,7 @@ from twig.seqlab.protein_alignment import (
     _protein_msa,
     _screen,
 )
+from twig.seqlab.species_blocks import _choose_cut, _landmark_masks, _species_context
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
@@ -78,7 +79,7 @@ class _NoGuide(TwigError):
     """Insufficient biological diversity for a preview."""
 
 
-def _guide(proteins, max_seeds, target):
+def _guide(proteins, max_seeds, target, context=None):
     """Build a bounded protein word guide, splitting by edges solely to divide work."""
     import toytree
 
@@ -124,6 +125,7 @@ def _guide(proteins, max_seeds, target):
         for node in guide
         if not node.is_root()
     ]
+    masks = _landmark_masks(context, names, matrix, overlaps) if context else None
     blocks = []
     stack = [frozenset(range(len(chosen)))]
     while stack:
@@ -133,9 +135,7 @@ def _guide(proteins, max_seeds, target):
             blocks.append(sorted(group))
             continue
         cuts = {e & group for e in edges if e & group and group - e}
-        part = min(
-            cuts, key=lambda g: (abs(total - 2 * sum(weights[i] for i in g)), sorted(g))
-        )
+        part = _choose_cut(group, cuts, weights, context, masks)
         stack.extend([group - part, part])
     assignments = {}
     for i, n in enumerate(names):
@@ -161,7 +161,7 @@ def _guide(proteins, max_seeds, target):
     return guide.write(), [names[i] for i in chosen], assignments
 
 
-def _preview(pre, out, *, target, landmarks, align, limits=None):
+def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=None):
     """Run the exploratory procedure and retain an explicit ledger of withheld copies."""
     start = monotonic()
     if target < 2 or landmarks < 3 or landmarks > 256:
@@ -176,8 +176,13 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
         for n, s in records.items()
         if not flags[n] and len(s) >= 21
     }
+    context = (
+        _species_context(species_tree, {n: _taxon(n, rows) for n in records})
+        if species_tree
+        else None
+    )
     try:
-        tree, seeds, assign = _guide(proteins, landmarks, target)
+        tree, seeds, assign = _guide(proteins, landmarks, target, context)
     except _NoGuide as error:
         tree, seeds, assign = None, [], {}
         stats["unresolved"] = str(error)
@@ -236,6 +241,11 @@ def _preview(pre, out, *, target, landmarks, align, limits=None):
         raise TwigError("Pretrim evidence changed during preview")
     if digest_file(pre) != stats["cds_sha256"]:
         raise TwigError("Input changed during preview")
+    if context:
+        report = context["report"]
+        if digest_file(Path(report["path"])) != report["sha256"]:
+            raise TwigError("Species tree changed during preview")
+        stats["species_context"] = report
     stats.update(
         source=str(pre.resolve()),
         exploratory=True,

@@ -470,3 +470,40 @@ Compare `placements` in the engine receipts. Look at `anchor`, `local_reason`,
 The marker count in the final alignment can differ when MACSE places that
 copy in a different context. Compare ungapped source positions before
 treating two markers as evidence of the same disruption.
+
+### Check for missing frameshift evidence
+
+A single anchor may cover the middle of a copy well and miss a change of
+reading frame near one end. If your pretrim used `homolog-blocks`, you can
+ask the hybrid engine to recheck the intervals flagged for alternate-frame
+hits. For example, from a family's pretrim directory, run
+
+```bash
+twig align-cds \
+  -i pre.nt.fa \
+  --pre-evidence pre.nt.fa.homolog-blocks.json \
+  --engine hybrid \
+  --enrichment-method independent-local \
+  --audit-frames \
+  -o audited.nt.fa
+```
+
+Open `audited.nt.fa.engine.json` and look under `frame_audit.copies`.
+Start with `paired_intervals` where `both_marked` is false. Three or more
+other taxa support a shift and a return to the original frame, and the
+alignment lacks at least one corresponding marker. Inspect the peer IDs
+at both ends for possible paralogs. A pair describes one candidate interval.
+It cannot establish whether the cause was a biological change, an assembly
+error or an incomplete transcript.
+
+* `aligned_markers` records partial codons already present in the alignment.
+* `supported_events` records placements supported by at least two other
+  taxa. A match requires the same number of missing bases within three
+  nucleotides of the proposed offset.
+* Offsets count from zero in the ungapped **pretrimmed CDS**. Intervals
+  include the start and exclude the end. Use the retained intervals in
+  the pretrim evidence to relate these positions to the original CDS.
+
+The check is opt-in and leaves the sequences, alignment and filters
+unchanged. It only examines copies with alternate-frame pretrim evidence.
+An empty result does not rule out disruption.

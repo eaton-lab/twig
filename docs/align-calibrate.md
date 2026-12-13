@@ -81,6 +81,21 @@ time. The ranking measures coverage, shared codons and occupancy. Before
 replaying a winner, compare the positions of partial codons in uncertain
 copies. A profile can win on coverage while losing frameshift evidence.
 
+With `--compare-guarded`, open `frame-changes.tsv` for differences in the
+raw alignments before post-filtering. Each marker is a pair of numbers
+giving the zero-based offset in the ungapped pretrimmed CDS and the number
+of missing bases. The report preserves both profiles' coordinates.
+`standard_only` and `guarded_only` identify copies with markers in just one
+alignment. `different` means both carry markers but their lists differ.
+`unassessed` means an alignment was unavailable. Identical lists are
+omitted, and profiles that reuse the same pair of alignments count once.
+
+To check alternate-frame hits against other taxa, add
+`--vary align-cds.audit-frames=true` to the example above. Inspect the
+[frame audit](align.md#check-for-missing-frameshift-evidence) in each
+engine receipt. Both reports are advisory and leave profile ranking rules
+unchanged.
+
 ## Default hybrid grid on 200 families
 
 The [prepared example](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run

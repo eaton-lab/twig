@@ -62,3 +62,49 @@ def test_profiles():
     assert "--audit-frames" in _argv(_resolve(stages, preset="hybrid")["align-cds"])
     with pytest.raises(TwigError):
         _resolve(stages, preset="macse")
+
+
+def test_strong_pair_needs_three_taxa_and_same_copy():
+    from twig.seqlab.frame_audit import _paired_intervals
+
+    trial = _trial(END)
+    events = trial["supported_events"]
+    assert not trial["paired_intervals"]
+    for e in events:
+        e["peers"]["c"] = {"copy": "third", "matching_codons": 17}
+    assert _paired_intervals(events) == [
+        dict(start=301, end=418, taxa=["a", "b", "c"], both_marked=False)
+    ]
+    events[1]["peers"]["c"]["copy"] = "paralog"
+    assert not _paired_intervals(events)
+
+
+def test_changes_with_shared_postfilters(tmp_path):
+    import hashlib
+    import json
+    from twig.seqlab.align_calibrate import _frame_changes
+
+    base = tmp_path / "OG1"
+    for i, text in enumerate(["A!!TGGAT!", "ATGGAT---"]):
+        p = base / str(i) / "aligned.nt.fa"
+        p.parent.mkdir(parents=True)
+        p.write_text(f">a\n{text}\n")
+        p.with_suffix(".fa.engine.json").write_text(
+            json.dumps(
+                dict(
+                    input_sha256="test",
+                    output_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                )
+            )
+        )
+        second = base / str(i + 2) / p.name
+        second.parent.mkdir()
+        second.symlink_to(p)
+    target = tmp_path / "diff.tsv"
+    assert _frame_changes(tmp_path, ["OG1"], list("0123"), target) == dict(
+        standard_only=1
+    )
+    assert "[[0, 2], [4, 1]]" in target.read_text()
+    p.write_text(">a\nATGGAG---\n")
+    with pytest.raises(TwigError, match="Changed calibration"):
+        _frame_changes(tmp_path, ["OG1"], list("01"), tmp_path / "bad.tsv")

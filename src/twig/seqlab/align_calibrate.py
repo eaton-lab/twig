@@ -67,6 +67,7 @@ def _load_settings(args):
                     "--compare-guarded requires hybrid and sets the enrichment-method axis"
                 )
             axes.append("align-cds.enrichment-method=macse,guarded")
+            metadata["compare_guarded"] = True
         return _grid(axes, preset=preset), {**metadata, "vary": axes}
     if not args.pretrim_grid:
         mem_lengths = args.mem_lengths or [
@@ -760,6 +761,88 @@ def run_align_calibrate(args: Namespace) -> None:
         )
 
 
+def _frame_changes(out, groups, profiles, destination):
+    """Keep both placements when paired raw alignments disagree on a frame marker."""
+    from twig.locus.annotation import _unique_fasta
+    from twig.seqlab.frame_audit import _markers
+
+    changes = Counter()
+    with destination.open("x", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(
+            (
+                "orthogroup",
+                "standard",
+                "guarded",
+                "copy",
+                "change",
+                "standard_markers",
+                "guarded_markers",
+            )
+        )
+        # The paired grid expands the enrichment axis last. A different
+        # post-filter can point to exactly the same two raw alignments.
+        seen = set()
+        names = iter(profiles)
+        for standard, guarded in zip(names, names, strict=True):
+            for g in groups:
+                paths = tuple(
+                    (out / g / p / "aligned.nt.fa").resolve()
+                    for p in (standard, guarded)
+                )
+                if paths in seen:
+                    continue
+                seen.add(paths)
+                if not all(path.is_file() for path in paths):
+                    writer.writerow((g, standard, guarded, "", "unassessed", "", ""))
+                    changes["unassessed"] += 1
+                    continue
+                rows = []
+                for path in paths:
+                    meta = json.loads(Path(str(path) + ".engine.json").read_text())
+                    if _sha256(path) != meta["output_sha256"]:
+                        raise TwigError(f"Changed calibration alignment: {path}")
+                    rows.append(
+                        (
+                            meta["input_sha256"],
+                            {
+                                n: list(_markers(seq))
+                                for n, seq in _unique_fasta(path)
+                                if "!" in seq
+                            },
+                        )
+                    )
+                if rows[0][0] != rows[1][0]:
+                    raise TwigError(
+                        f"Cannot compare different pretrimmed inputs for {g}"
+                    )
+                a, b = rows[0][1], rows[1][1]
+                for name in sorted(a.keys() | b.keys()):
+                    old, new = a.get(name, []), b.get(name, [])
+                    if old == new:
+                        continue
+                    change = (
+                        "standard_only"
+                        if not new
+                        else "guarded_only"
+                        if not old
+                        else "different"
+                    )
+                    writer.writerow(
+                        (
+                            g,
+                            standard,
+                            guarded,
+                            name,
+                            change,
+                            json.dumps(old),
+                            json.dumps(new),
+                        )
+                    )
+                    changes[change] += 1
+    return dict(changes)
+
+
 def _run_trials(out, panel, post, receipt):
     """Run the frozen calibration panel and publish comparison and ranking tables."""
     settings = receipt["settings"]
@@ -825,6 +908,14 @@ def _run_trials(out, panel, post, receipt):
         ", ".join(f"{count} {status}" for status, count in sorted(outcomes.items())),
     )
     _write_usage(out, results, settings)
+    if receipt.get("compare_guarded"):
+        path = out / "frame-changes.tsv"
+        receipt["frame_changes"] = _frame_changes(out, panel, settings, path)
+        receipt["frame_changes_sha256"] = _sha256(path)
+        logger.info(
+            "Frame changes by profile pair in frame-changes.tsv: {}",
+            receipt["frame_changes"],
+        )
     recommendation = _summary(
         out,
         results,

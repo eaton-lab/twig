@@ -356,15 +356,24 @@ def _align_experimental(args):
             extra = sum(
                 not e["marked"] for r in copies.values() for e in r["supported_events"]
             )
+            priority = sum(
+                not interval["both_marked"]
+                for r in copies.values()
+                for interval in r["paired_intervals"]
+            )
             audit = dict(
-                coordinates="zero-based ungapped pretrimmed CDS offsets",
+                coordinates="zero-based ungapped pretrimmed CDS offsets, half-open intervals",
                 copies=copies,
                 additional_events=extra,
+                additional_paired_intervals=priority,
             )
             logger.info(
-                "Frame audit checked {} alternate-frame copies. {} supported partial codons absent from alignment. See frame_audit in engine JSON.",
+                "Frame audit checked {} alternate-frame copies. {} candidate partial "
+                "codons absent from alignment. Inspect {} paired intervals first "
+                "under frame_audit in engine JSON.",
                 len(copies),
                 extra,
+                priority,
             )
             timings["frame_audit"] = perf_counter() - step
         if digest_file(args.input) != source_sha or (

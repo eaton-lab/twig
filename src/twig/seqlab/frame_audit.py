@@ -13,7 +13,7 @@ def _windows(row, size):
     windows = set()
     last = 0
     for a, b in row.get("retained_intervals", [[0, size]]):
-        if not last <= a < b or (b - a) % 3 and offset + b - a != size:
+        if not last <= a < b or ((b - a) % 3 and offset + b - a != size):
             raise TwigError("Invalid retained CDS intervals for frame audit")
         last = b
         for lo, hi in row.get("alternate_frame", []):
@@ -119,6 +119,40 @@ def _consensus(events, observed):
     return sorted(result, key=lambda e: e["offset"])
 
 
+def _paired_intervals(events):
+    """Prioritize coherent transitions in and out of the same shifted frame."""
+    intervals = []
+    for left, right in zip(events, events[1:]):
+        # Two nearby partials need not belong to a single shifted segment.
+        # Require a return to frame zero and the same peer copy on both ends.
+        if (
+            left["offset"] % 3
+            or left["missing"] + right["missing"] != 3
+            or right["offset"] % 3 != right["missing"]
+            or right["offset"] - left["offset"] < 36
+        ):
+            continue
+        support = []
+        for taxon, hit in left["peers"].items():
+            other = right["peers"].get(taxon)
+            if (
+                other
+                and other["copy"] == hit["copy"]
+                and min(hit["matching_codons"], other["matching_codons"]) >= 12
+            ):
+                support.append(taxon)
+        if len(support) >= 3:
+            intervals.append(
+                dict(
+                    start=left["offset"] + 3 - left["missing"],
+                    end=right["offset"],
+                    taxa=sorted(support),
+                    both_marked=left["marked"] and right["marked"],
+                )
+            )
+    return intervals
+
+
 def _audit_frames(records, evidence, aligned):
     """Return advisory evidence only. Never move codons or synthesize alignment markers."""
     taxa = {
@@ -156,7 +190,7 @@ def _audit_frames(records, evidence, aligned):
                 if peer not in subjects:
                     protein = _translate(records[peer])
                     subjects[peer] = (protein, _seeds(protein))
-                aa, words = subjects[peer]
+                _, words = subjects[peer]
                 diagonals = Counter(
                     words[w] - i for w, i in seeds[frame].items() if w in words
                 )
@@ -193,5 +227,6 @@ def _audit_frames(records, evidence, aligned):
             else "unresolved",
             aligned_markers=[dict(offset=i, missing=n) for i, n in observed],
             supported_events=supported,
+            paired_intervals=_paired_intervals(supported),
         )
     return audits

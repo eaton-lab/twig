@@ -30,7 +30,12 @@ def _hybrid_settings(args):
         key: getattr(args, key.replace("-", "_"), default)
         for key, default in _HYBRID_DEFAULTS.items()
     }
-    for key in ("fallback-on-enrichment-error", "enrichment-heap-gb", "traceback-mb"):
+    for key in (
+        "fallback-on-enrichment-error",
+        "enrichment-heap-gb",
+        "traceback-mb",
+        "audit-frames",
+    ):
         if value := getattr(args, key.replace("-", "_"), None):
             settings[key] = value
     if getattr(args, "enrichment_method", "macse") != "macse":
@@ -342,6 +347,26 @@ def _align_experimental(args):
             raise TwigError(
                 "Alignment engine changed copy identity or nucleotide content"
             )
+        audit = None
+        if settings.get("audit-frames"):
+            from twig.seqlab.frame_audit import _audit_frames
+
+            step = perf_counter()
+            copies = _audit_frames(records, rows, observed)
+            extra = sum(
+                not e["marked"] for r in copies.values() for e in r["supported_events"]
+            )
+            audit = dict(
+                coordinates="zero-based ungapped pretrimmed CDS offsets",
+                copies=copies,
+                additional_events=extra,
+            )
+            logger.info(
+                "Frame audit checked {} alternate-frame copies. {} supported partial codons absent from alignment. See frame_audit in engine JSON.",
+                len(copies),
+                extra,
+            )
+            timings["frame_audit"] = perf_counter() - step
         if digest_file(args.input) != source_sha or (
             evidence and digest_file(evidence) != evidence_sha
         ):
@@ -382,6 +407,8 @@ def _align_experimental(args):
             if unsure
             else {},
         )
+        if audit is not None:
+            receipt["frame_audit"] = audit
         if method == "independent-local":
             receipt["insertion_blocks"] = insertion_blocks
             logger.info(

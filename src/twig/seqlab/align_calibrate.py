@@ -369,6 +369,10 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "audit-frames":
+            if engine is None or "frame_audit" not in engine:
+                return "unassessed"
+            return "exercised" if engine["frame_audit"]["copies"] else "inactive"
         if key == "traceback-mb":
             if engine is None:
                 return "unassessed"

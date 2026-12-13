@@ -2087,6 +2087,8 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             | guarded also directs short fragments to MACSE. independent
             | aligns each query to one anchor and can inflate alignment width.
             | independent-local aligns similar insertions at shared boundaries.
+            | --audit-frames records peer support for missed frame changes
+            | in the engine JSON without altering the alignment.
             | Inspect placements and frame markers before drawing conclusions.
             -------------------------------------------------------------------
         """),
@@ -2176,6 +2178,11 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         metavar="METHOD",
         default="macse",
         help="Hybrid additions [%(default)s]. See experimental methods above.",
+    )
+    align.add_argument(
+        "--audit-frames",
+        action="store_true",
+        help="Hybrid: recheck alternate frames using homolog-blocks --pre-evidence.",
     )
     align.add_argument(
         "--traceback-mb",

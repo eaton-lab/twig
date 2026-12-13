@@ -544,6 +544,10 @@ def run_align_cds(args) -> int:
 
     engine = getattr(args, "engine", "macse")
     method = getattr(args, "enrichment_method", "macse")
+    if getattr(args, "audit_frames", False) and (
+        engine != "hybrid" or not getattr(args, "pre_evidence", None)
+    ):
+        raise TwigError("--audit-frames requires --engine hybrid and --pre-evidence")
     if method not in ENRICHMENT_METHODS or (method != "macse" and engine != "hybrid"):
         raise TwigError("Adaptive enrichment requires --engine hybrid")
     limit = getattr(args, "traceback_mb", 0)

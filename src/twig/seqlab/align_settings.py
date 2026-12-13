@@ -58,6 +58,7 @@ _OPTIONS = {
             "fallback-on-enrichment-error",
             "enrichment-heap-gb",
             "enrichment-method",
+            "audit-frames",
             "traceback-mb",
         ),
     ),
@@ -163,6 +164,10 @@ def _resolve(stages, *, preset="macse"):
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     # Preserve historical fingerprints when no recovery options are enabled.
     align = result["align-cds"]
+    if not align["audit-frames"]:
+        align.pop("audit-frames")
+    elif align["engine"] != "hybrid" or pre["trim-method"] != "homolog-blocks":
+        raise TwigError("audit-frames requires hybrid and homolog-blocks")
     if not align["traceback-mb"]:
         align.pop("traceback-mb")
     elif align["enrichment-method"] not in LOCAL_METHODS:

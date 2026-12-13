@@ -224,6 +224,14 @@ twig review \
 
 To recover from an interruption, repeat the alignment command with the same inputs, profile and output directory, adding `--resume`. Twig checks the saved inputs, effective settings, alignment code, tool checksums and stage outputs before reusing work. Edits to other commands do not invalidate the run. For a run created before scoped code checks, add `--resume-source /path/to/original/src/twig/` once. Twig verifies that source against the old package-wide checksums and saves a compatibility record while preserving the identity of existing stage checkpoints. To compare a different profile, use a new output directory. Use `--groups` followed by family IDs to restrict a separate run to particular cases.
 
+When running `align-pre`, `align-cds` or `align-post` directly, keep the
+`.complete.json` receipt beside the output. Twig checks the input files,
+settings, implementation, tools and products before skipping a completed
+step. Both the NT and AA files must match for `align-post`. For older
+results without a receipt or when a checksum differs, choose a fresh
+output path. Use `--force` only if you intend to replace those products.
+Managed `twig align` runs continue to use their own checkpoints.
+
 ## Defer unusually expensive families
 
 By default, every eligible family proceeds through the usual alignment stages.
@@ -339,75 +347,19 @@ Several small MAFFT runs can take longer than one joint alignment.
 
 ## Compare addition methods (experimental)
 
-The default hybrid method still sends every uncertain copy to MACSE.
-To test a faster placement method on a completed pretrim, use a fresh output
-path and the evidence file belonging to that exact CDS FASTA.
+The default hybrid engine builds a protein backbone and adds uncertain
+copies with MACSE. When the backbone lacks enough independent taxa or
+shared sites, Twig aligns the family jointly with MACSE. This fallback
+applies to all three methods.
 
-```bash
-twig align-cds \
-  -i pre.nt.fa \
-  --pre-evidence pre.nt.fa.homolog-blocks.json \
-  --engine hybrid \
-  --enrichment-method adaptive \
-  -o trial/adjusted.nt.fa
-```
-
-| Method | Which uncertain copies can use protein placement? |
+| Hybrid enrichment | Placement of uncertain copies |
 |---|---|
-| `macse` (default) | None. All uncertain copies go to MACSE. |
-| `adaptive` | Intact reading frames with homology warnings and no alternative-frame hit. |
-| `adaptive-evidence` | The same copies plus some with weak alternative-frame evidence. |
+| `macse` (default) | Add all uncertain copies with MACSE. |
+| `guarded` | Try protein addition for intact copies with continuous local support. Keep short fragments, coding defects, explicit uncertainty and unresolved cases on MACSE. |
+| `independent-local` | Place each supported copy against a fixed anchor and align similar insertions locally. Use MACSE for queries that lack adequate anchors or exceed the traceback limit. |
 
-Both experiments preserve the original criteria for entering the backbone.
-Internal stops, ambiguous nucleotides, incomplete codons and explicit
-less-reliable designations still route to MACSE. Twig adds eligible proteins
-shorter than 60% of the median backbone CDS length using MAFFT
-`--addfragments`, after adding longer proteins with `--add`. It allows
-insertions, checks every existing backbone column, and projects the result
-onto original codons. MACSE then places remaining uncertain copies. A
-backbone that fails the initial taxon or shared-site check still routes the
-whole family to joint MACSE.
-
-The evidence experiment requires hits in the submitted reading frame from
-at least three other peer taxa. The strongest shifted hit, including any
-reference hit, must score at most one fifth as high as the third strongest
-independent peer in the submitted frame. These are whole-hit scores.
-They can miss a short local frameshift even when a complete ORF is present.
-**Use this option only for benchmarking.** In a controlled test it missed
-frameshift markers in all nine cases with compensating indels and weak
-shifted hits. Both standard hybrid and conservative adaptive placement
-reported markers in all nine. Keeping every sequence does not establish
-correct codon placement.
-No placement clears a review flag or establishes that the ORF is functional.
-
-For a project run, set the corresponding option in a profile JSON passed to
-`twig align --settings`.
-
-```json
-{
-  "schema_version": 1,
-  "stages": {
-    "align-cds": {"engine": "hybrid", "enrichment-method": "adaptive"}
-  }
-}
-```
-
-Compare settings with
-`--vary align-cds.enrichment-method=macse,adaptive`
-in `twig align-calibrate`. Inspect `*.engine.json` after alignment.
-The `seconds` object gives wall times for stages actually run, including
-protein backbone, protein additions, projection and MACSE enrichment or
-joint alignment. The total also includes screening and validation.
-In `placements`, compare each copy's planned `route` with `placed_by`
-after any fallback. `frameshift_markers` counts individual `!` characters,
-not inferred events. Check `flags` alongside those records.
-
-### Test local reading frames and short fragments
-
-Use the same completed pretrim and separate output files for each trial.
-These experiments leave the original backbone criteria and filtering
-defaults unchanged. The standard hybrid route remains the recommended
-comparison for disrupted genes.
+To test guarded placement on a completed pretrim, use a fresh output
+path and the evidence file for that exact CDS FASTA.
 
 ```bash
 twig align-cds \
@@ -418,29 +370,34 @@ twig align-cds \
   -o trial/guarded.nt.fa
 ```
 
-| Experimental method | How Twig places uncertain copies |
-|---|---|
-| `local-frame` | Check adaptive-evidence candidates against one intact anchor. Use protein addition only with continuous support and no partial codons. |
-| `guarded` | Apply the local check and send fragments shorter than 60% of the median backbone CDS directly to MACSE. |
-| `independent` | Place each uncertain CDS against a fixed anchor using a codon-aware alignment, including copies with coding defects. Send unanchored or oversized comparisons to MACSE. |
-| `independent-local` | Use the same fixed placements, then align similar insertions from different copies at the same backbone boundary. |
+To reproduce an older profile requesting `adaptive`, `adaptive-evidence`,
+`local-frame` or `independent`, use the Twig revision recorded for that run.
+Twig rejects these retired settings before launching workers. Select a
+current method explicitly for new runs and compare the results before
+changing a production profile.
+
+### Test local reading frames and short fragments
+
+Guarded placement checks competing frame hits against three independent
+peers. A shifted hit must score at most one fifth of the third strongest
+in-frame peer score to qualify for the local test. A weak shifted hit
+alone cannot clear the copy. Fragments shorter than 60% of the median
+intact backbone CDS length stay on MACSE.
 
 Twig chooses the original backbone sequence sharing the most distinct
 four-residue words with the three forward translations of each query.
 It requires three shared words. It then aligns the full query against
 that anchor with free overhangs on the anchor. A partial codon can change
-the reading frame and a later change can restore it. Protein placement
+the reading frame and a later change can restore it. Guarded protein placement
 requires at least 25 paired positions, 70% identity across the query and
 50% identity in every 18-position query window. The thresholds are
 experimental. A locally similar anchor could still be a paralog.
 
-For `independent`, Twig projects each placement onto the original anchor's
-columns. It gives different insertions separate columns, sharing only
-identical insertion strings at the same boundary. This can produce very
-wide, sparse alignments, especially when the anchors cover only part of
-long queries. Twig warns when the merge more than doubles alignment width.
-Inspect the alignment before tree inference. A warning does not exclude a
-copy or a family.
+For `independent-local`, Twig projects each placement onto the original
+anchor columns. Insertions at a common boundary can add many columns
+when the anchors cover only part of long queries. Twig warns when the
+merge more than doubles alignment width. Inspect that alignment before
+tree inference. A warning does not exclude a copy or a family.
 
 With `independent-local`, Twig considers distinct inserts at the same boundary
 if they contain at least eight complete codons, no ambiguous bases and no

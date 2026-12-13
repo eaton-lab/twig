@@ -203,6 +203,21 @@ can leave the receipt marked `running` with unknown runtime.
 
 The ranking first considers profiles whose trials finished or reached a documented filter rejection. Within those profiles it maximizes the number of eligible families, then mean family utility. A codon is shared when it is callable in at least half the input taxa, rounded up, with a minimum of two. Utility averages two quantities by default. The first is the fraction of the best shared-codon count for that family across eligible profiles. The second is the fraction of taxon-by-codon cells with callable sequence. An ineligible family contributes zero. Multiple copies from one taxon count once per codon.
 
+### Which calculations were reused?
+
+Within a family and pretrim, profiles can share a MAFFT backbone, a local
+frame comparison, a MACSE enrichment or a joint MACSE fallback when the
+ordered inputs and relevant options match. Twig still evaluates the
+placement rules for each different alignment profile. Identical NT
+alignments with identical post-filter settings can share the filtered
+NT and AA products. Each trial retains its own `trial.json`.
+
+Read `operation-reuse.tsv` for individual operations, their source
+profiles, input fingerprints and estimated seconds saved. Whole-stage
+reuse appears under `reused_from` in `trial.json` and is counted separately.
+An empty table with a header means no partial operations were shared.
+The cache lasts only for that family and pretrim in one calibration run.
+
 Check the alignments where the profiles disagree, especially if extra sites fall in gappy ends or a focal taxon disappears. The ranking measures callable coverage. It provides no independent test of homology or correctness of a gene tree. For a speed comparison, use `estimated_serial_seconds` in each row of `ranking`. It sums the elapsed stage times across families and includes the measured source time for each reused stage. `executed_seconds` instead counts only work newly executed for that profile. The serial estimate describes the tested panel on that machine. Worker scheduling, cache state and family size affect the wall time of a production run.
 
 ## Replay or vary settings

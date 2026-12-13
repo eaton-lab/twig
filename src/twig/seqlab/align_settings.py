@@ -166,7 +166,9 @@ def _resolve(stages, *, preset="macse"):
     if not align["traceback-mb"]:
         align.pop("traceback-mb")
     elif align["enrichment-method"] not in LOCAL_METHODS:
-        raise TwigError("traceback-mb requires local-frame, guarded or independent")
+        raise TwigError(
+            "traceback-mb requires local-frame, guarded, independent or independent-local"
+        )
     if align["enrichment-method"] == "macse":
         align.pop("enrichment-method")
     elif align["engine"] != "hybrid":

@@ -7,6 +7,7 @@ import numpy as np
 
 from twig.locus.annotation import _translate
 from twig.utils import TwigError
+from twig.seqlab.enrichment_options import INDEPENDENT_METHODS
 
 # Traceback uses one byte per cell. Oversize and unanchored comparisons
 # stay on MACSE instead of silently using an approximate band.
@@ -184,9 +185,11 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0):
         evidence = _support(path, anchor)
         p["local_frame"] = evidence
         short = len(dna) < 0.6 * 3 * typical
-        if method == "independent" and evidence["paired"] < min(12, len(dna) // 3):
+        if method in INDEPENDENT_METHODS and evidence["paired"] < min(
+            12, len(dna) // 3
+        ):
             p.update(route="macse", local_reason="insufficient_pairs")
-        elif method == "independent":
+        elif method in INDEPENDENT_METHODS:
             p.update(route="independent", local_reason="fixed_anchor")
             paths[name] = (key, path)
         elif p["route"] == "macse":
@@ -206,8 +209,93 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0):
     return paths
 
 
-def _merge_paths(projected, paths):
-    """Overlay independent paths and share only identical insertions at the same boundary."""
+def _clusters(variants):
+    """Group candidates conservatively, without chaining through weak matches."""
+    groups = []
+    for seq in sorted(variants, key=lambda s: (-len(s), s)):
+        # Short, interrupted or ambiguous inserts keep their original block.
+        aa = _translate(seq) if len(seq) >= 24 and set(seq) <= set("ACGT") else ""
+        words = _words(aa) if "*" not in aa else set()
+        if len(words) >= 3:
+            for representative, group in groups:
+                if len(seq) * 2 < len(group[0]):
+                    continue
+                shared = len(words & representative)
+                if shared >= max(3, 0.35 * len(words)):
+                    group.append(seq)
+                    break
+            else:
+                groups.append((words, [seq]))
+        else:
+            yield [seq]
+    for _, group in groups:
+        yield group
+
+
+def _local_blocks(group, work):
+    """Project validated local homology through the original codons."""
+    from twig.seqlab.protein_alignment import _protein_msa, _project
+
+    proteins = {s: _translate(s) for s in group}
+    msa = (
+        proteins
+        if len(set(proteins.values())) == 1
+        else _protein_msa(proteins, work, fast=True)
+    )
+    # Vet overlap against the same central sequence that selected the group.
+    # Revert a weak cluster as a unit to avoid ambiguous all-gap columns.
+    anchor = msa[group[0]]
+    for seq in group[1:]:
+        paired = identical = 0
+        for a, b in zip(anchor, msa[seq], strict=True):
+            if a != "-" and b != "-":
+                paired += 1
+                identical += a == b
+        if paired < 0.8 * len(proteins[seq]) or identical < 0.70 * paired:
+            return None
+    return _project({s: s for s in group}, msa)
+
+
+def _slots(inserts, work, report):
+    """Yield blocks at their original boundaries, in deterministic order."""
+    for pos, variants in sorted(inserts.items()):
+        if work is None or len(variants) == 1:
+            for seq in sorted(variants):
+                yield 3 * pos, len(seq), dict.fromkeys(variants[seq], seq)
+            continue
+        slots = {}
+        for group in _clusters(variants):
+            if len(group) > 1:
+                blocks = _local_blocks(group, work)
+                width = len(blocks[group[0]]) if blocks else None
+                if report is not None:
+                    report.append(
+                        dict(
+                            boundary_nt=3 * pos,
+                            variants=len(group),
+                            copies=sorted(n for s in group for n in variants[s]),
+                            separate_nt=sum(map(len, group)),
+                            aligned_nt=width,
+                            outcome="aligned"
+                            if blocks
+                            else "insufficient_overlap_or_identity",
+                        )
+                    )
+                if blocks:
+                    slots[min(group)] = (
+                        width,
+                        {n: blocks[s] for s in group for n in variants[s]},
+                    )
+                    continue
+            for s in group:
+                slots[s] = (len(s), dict.fromkeys(variants[s], s))
+        # Preserve the old ordering for every unmerged block.
+        for seq in sorted(slots):
+            yield 3 * pos, *slots[seq]
+
+
+def _merge_paths(projected, paths, *, local_work=None, report=None):
+    """Overlay independent paths, optionally realigning insertions at shared boundaries."""
     width = len(next(iter(projected.values()))) // 3
     inserts = defaultdict(lambda: defaultdict(set))
     placed = {}
@@ -236,12 +324,8 @@ def _merge_paths(projected, paths):
         if pending:
             inserts[previous + 1]["".join(pending)].add(name)
         placed[name] = "".join(codons)
-    slots = [
-        (3 * i, s, ids)
-        for i in sorted(inserts)
-        for s, ids in sorted(inserts[i].items())
-    ]
-    if (3 * width + sum(len(s) for _, s, _ in slots)) * (
+    slots = list(_slots(inserts, local_work, report))
+    if (3 * width + sum(size for _, size, _ in slots)) * (
         len(projected) + len(paths)
     ) > 250_000_000:
         raise TwigError(
@@ -251,8 +335,8 @@ def _merge_paths(projected, paths):
     for n, seq in (projected | placed).items():
         cursor = 0
         chunks = []
-        for pos, s, ids in slots:
-            chunks.extend([seq[cursor:pos], s if n in ids else "-" * len(s)])
+        for pos, size, rows in slots:
+            chunks.extend([seq[cursor:pos], rows[n] if n in rows else "-" * size])
             cursor = pos
         out[n] = "".join(chunks) + seq[cursor:]
     return out

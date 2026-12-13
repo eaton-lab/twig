@@ -42,14 +42,31 @@ def _load_settings(args):
         preset = "macse"
     preset = preset or _DEFAULT_PRESET
     metadata = {"preset": preset}
-    if getattr(args, "vary", None):
-        return _grid(args.vary, preset=preset), {**metadata, "vary": args.vary}
-    if preset == "hybrid":
-        axes = [
-            "align-pre.min-homology-coverage=3,2",
-            "align-cds.backbone-min-sites=25,40",
-            "align-post.trimal-algorithm=automated1,gappyout,strict",
-        ]
+    paired = getattr(args, "compare_guarded", False)
+    if paired and preset != "hybrid":
+        raise TwigError("--compare-guarded requires the hybrid preset")
+    if getattr(args, "vary", None) or preset == "hybrid":
+        axes = list(
+            args.vary
+            or [
+                "align-pre.min-homology-coverage=3,2",
+                "align-cds.backbone-min-sites=25,40",
+                "align-post.trimal-algorithm=automated1,gappyout,strict",
+            ]
+        )
+        if paired:
+            if any(
+                axis.startswith("align-cds.enrichment-method=")
+                or (
+                    axis.startswith("align-cds.engine=")
+                    and axis != "align-cds.engine=hybrid"
+                )
+                for axis in axes
+            ):
+                raise TwigError(
+                    "--compare-guarded requires hybrid and sets the enrichment-method axis"
+                )
+            axes.append("align-cds.enrichment-method=macse,guarded")
         return _grid(axes, preset=preset), {**metadata, "vary": axes}
     if not args.pretrim_grid:
         mem_lengths = args.mem_lengths or [
@@ -211,6 +228,11 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
             dict(
                 setting=name,
                 engine=profiles[name].get("align-cds", {}).get("engine", "macse"),
+                enrichment=profiles[name]
+                .get("align-cds", {})
+                .get("enrichment-method", "macse")
+                if profiles[name].get("align-cds", {}).get("engine") == "hybrid"
+                else None,
                 evaluable=name in assessable,
                 eligible=len(eligible),
                 mean_utility=round(utility, 8) if utility is not None else None,
@@ -235,31 +257,38 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
         and (r["eligible"], r["mean_utility"])
         == (first["eligible"], first["mean_utility"])
     ]
+
     # Use the same cross-engine normalization and tie order as the study-wide
     # ranking. Scoring each engine in isolation changes the shared-codon denominator.
-    by_engine = {}
-    for row in ranking:
-        engine = row["engine"]
-        best = by_engine.setdefault(
-            engine, {"preferred_profile": None, "tied_best": []}
-        )
-        if not row["evaluable"] or not row["eligible"]:
-            continue
-        if best["preferred_profile"] is None:
-            best.update(
-                preferred_profile=f"settings/{row['setting']}.json",
-                eligible=row["eligible"],
-                mean_utility=row["mean_utility"],
-                estimated_serial_seconds=row["estimated_serial_seconds"],
+    def best_by(key):
+        winners = {}
+        for row in ranking:
+            engine = row[key]
+            if engine is None:
+                continue
+            best = winners.setdefault(
+                engine, {"preferred_profile": None, "tied_best": []}
             )
-        if (row["eligible"], row["mean_utility"]) == (
-            best["eligible"],
-            best["mean_utility"],
-        ):
-            best["tied_best"].append(row["setting"])
+            if not row["evaluable"] or not row["eligible"]:
+                continue
+            if best["preferred_profile"] is None:
+                best.update(
+                    preferred_profile=f"settings/{row['setting']}.json",
+                    eligible=row["eligible"],
+                    mean_utility=row["mean_utility"],
+                    estimated_serial_seconds=row["estimated_serial_seconds"],
+                )
+            if (row["eligible"], row["mean_utility"]) == (
+                best["eligible"],
+                best["mean_utility"],
+            ):
+                best["tied_best"].append(row["setting"])
+        return winners
+
     return {
         "preferred_profile": f"settings/{ties[0]}.json" if ties else None,
-        "by_engine": by_engine,
+        "by_engine": best_by("engine"),
+        "by_enrichment": best_by("enrichment"),
         "tied_best": ties,
         "shared_codon_weight": weight,
         "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. "
@@ -656,6 +685,7 @@ def run_align_calibrate(args: Namespace) -> None:
             or args.mem_lengths
             or args.pretrim_grid
             or args.vary
+            or getattr(args, "compare_guarded", False)
             or getattr(args, "preset", None)
         ):
             raise TwigError(
@@ -819,6 +849,16 @@ def _run_trials(out, panel, post, receipt):
                 print(
                     f"Best tested for {engine}: {profile} ({best['eligible']}/{len(panel)} families eligible)"
                 )
+        methods = recommendation["by_enrichment"]
+        if len(methods) > 1:
+            for method, best in methods.items():
+                if profile := best["preferred_profile"]:
+                    print(
+                        f"Best hybrid placement for {method}: {profile} ({best['eligible']}/{len(panel)} families eligible)"
+                    )
+            print(
+                "Compare frame markers separately. Coverage scores do not measure their accuracy."
+            )
     else:
         print(
             "No profile retained an eligible family. See comparison.tsv for coverage and stage outcomes."

@@ -38,7 +38,7 @@ def _hybrid_settings(args):
     return settings
 
 
-def _protein_msa(proteins, work):
+def _protein_msa(proteins, work, *, fast=False):
     """Use opaque identifiers so MAFFT cannot truncate or reinterpret a source header."""
     from twig.seqlab.align_cds import _write_fasta_records
 
@@ -49,8 +49,9 @@ def _protein_msa(proteins, work):
     source = _write_fasta_records(
         [(str(i), proteins[n]) for i, n in enumerate(names)], work / "input.aa.fa"
     )
+    strategy = ["--amino", "--retree", "1", "--maxiterate", "0"] if fast else ["--auto"]
     proc = run_command(
-        [binary, "--quiet", "--inputorder", "--thread", "1", "--auto", str(source)],
+        [binary, "--quiet", "--inputorder", "--thread", "1", *strategy, str(source)],
         text=True,
         capture_output=True,
     )
@@ -209,6 +210,7 @@ def _align_experimental(args):
             or (n.split("__")[0] if "__" in n else "")
             for n in clean
         }
+        insertion_blocks = []
         fallback = None
         if len(clean) < 2 or (
             args.engine == "hybrid" and len(set(taxa.values()) - {""}) < min_taxa
@@ -305,7 +307,13 @@ def _align_experimental(args):
             if paths and not fallback:
                 step = perf_counter()
                 profile = dict(_unique_fasta(aligned))
-                merged = _merge_paths(profile, paths)
+                local_work = None
+                if method == "independent-local":
+                    local_work = work / "insertions"
+                    local_work.mkdir()
+                merged = _merge_paths(
+                    profile, paths, local_work=local_work, report=insertion_blocks
+                )
                 _write_fasta_records([(n, merged[n]) for n in records], aligned)
                 timings["merge"] = perf_counter() - step
                 original_width = len(next(iter(profile.values())))
@@ -374,6 +382,17 @@ def _align_experimental(args):
             if unsure
             else {},
         )
+        if method == "independent-local":
+            receipt["insertion_blocks"] = insertion_blocks
+            logger.info(
+                "Local insertion alignment merged {} blocks, saving {} nt columns",
+                sum(bool(b["aligned_nt"]) for b in insertion_blocks),
+                sum(
+                    b["separate_nt"] - b["aligned_nt"]
+                    for b in insertion_blocks
+                    if b["aligned_nt"]
+                ),
+            )
         path = Path(str(args.outpath) + ".engine.json")
         _atomic_json(path, receipt)
         capture_artifact(path, "alignment_engine_decisions")

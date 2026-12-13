@@ -549,7 +549,7 @@ def run_align_cds(args) -> int:
     limit = getattr(args, "traceback_mb", 0)
     if limit < 0 or (limit and method not in LOCAL_METHODS):
         raise TwigError(
-            "Use a nonnegative --traceback-mb with local-frame, guarded or independent"
+            "Use a nonnegative --traceback-mb with local-frame, guarded, independent or independent-local"
         )
     heap = getattr(args, "enrichment_heap_gb", 0)
     if heap < 0 or (

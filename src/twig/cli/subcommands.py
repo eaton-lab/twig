@@ -1784,7 +1784,7 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         "By default, tune homolog-blocks quorum, hybrid backbone sites "
         "and trimAl filtering. See setting-usage.tsv for family counts.",
         "Use --vary to test settings within each engine. Read "
-        "recommendation.json for the overall and per-engine winners, "
+        "recommendation.json for overall, engine and placement winners, "
         "their coverage scores and estimated serial stage times.",
     )
     io = parser.add_argument_group("Input and output")
@@ -1844,6 +1844,11 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         "--preset",
         choices=tuple(_PRESETS),
         help="Tune the hybrid or MACSE preset (default: hybrid).",
+    )
+    trials.add_argument(
+        "--compare-guarded",
+        action="store_true",
+        help="Pair each hybrid profile with guarded placement (twice as many trials).",
     )
     search = trials.add_mutually_exclusive_group()
     search.add_argument(
@@ -2081,6 +2086,7 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             | local-frame screens intact copies for changes of frame.
             | guarded also directs short fragments to MACSE. independent
             | aligns each query to one anchor and can inflate alignment width.
+            | independent-local aligns similar insertions at shared boundaries.
             | Inspect placements and frame markers before drawing conclusions.
             -------------------------------------------------------------------
         """),

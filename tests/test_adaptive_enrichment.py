@@ -128,3 +128,21 @@ def test_profile_and_defaults():
         _resolve({"align-cds": {"engine": "macse", "enrichment-method": "adaptive"}})
     with pytest.raises(TwigError):
         _grid(["align-cds.enrichment-method=auto"])
+
+
+def test_malformed_or_own_frame_evidence_cannot_unlock_protein_route():
+    peers = [[n, "locus", 0, 500] for n in "ABC"] + [["D", "weak", 1, 12]]
+    row = {"taxon": "AH1", "biological_taxon": "A", "peers": peers}
+    args = ({"Q": "ATGGCT"}, {"Q": ["alternative_frame_hit"]}, {"Q": row})
+    assert adaptive._plan(*args, "adaptive-evidence")["Q"]["route"] == "macse"
+    peers.append(["E", "locus", 0, 500])
+    assert adaptive._plan(*args, "adaptive-evidence")["Q"]["route"] == "add"
+    for bad in (
+        None,
+        [["old"]],
+        [[None, "gene", 0, 42]],
+        [["a", "b", 2, float("nan")]],
+    ):
+        row["reference_hits"] = bad
+        for method in ("adaptive", "adaptive-evidence", "macse"):
+            assert adaptive._plan(*args, method)["Q"]["route"] == "macse"

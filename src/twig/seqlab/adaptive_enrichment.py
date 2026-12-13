@@ -2,6 +2,7 @@
 
 import shutil
 from collections import defaultdict
+from itertools import zip_longest
 from statistics import median
 from time import perf_counter
 
@@ -12,14 +13,31 @@ from twig.utils.provenance import run_command
 
 def _frame_scores(row):
     """Compare the strongest shifted hit against three independent in-frame peers."""
+    own = row.get("biological_taxon") or row.get("taxon")
     primary = defaultdict(float)
     shifted = 0.0
-    for taxon, _, frame, score in row.get("peers", []):
+    peers = row.get("peers", [])
+    refs = row.get("reference_hits", [])
+    for hits in (peers, refs):
+        if not isinstance(hits, list):
+            return 0, 0
+        for hit in hits:
+            if (
+                not isinstance(hit, list)
+                or len(hit) != 4
+                or not isinstance(hit[0], str)
+                or type(hit[2]) is not int
+                or hit[2] not in (0, 1, 2)
+                or type(hit[3]) not in (int, float)
+                or not 0 < hit[3] < float("inf")
+            ):
+                return 0, 0
+    for taxon, _, frame, score in peers:
         if frame:
             shifted = max(shifted, score)
-        elif taxon and taxon != row.get("taxon"):
+        elif taxon and taxon != own:
             primary[taxon] = max(primary[taxon], score)
-    for _, _, frame, score in row.get("reference_hits", []):
+    for _, _, frame, score in refs:
         if frame:
             shifted = max(shifted, score)
     third = sorted(primary.values(), reverse=True)[2] if len(primary) >= 3 else 0
@@ -43,8 +61,10 @@ def _plan(records, flags, rows, method):
         if not aa.rstrip("*"):
             defects.append("empty_protein")
         reasons = flags[n]
-        third, shifted = _frame_scores(rows.get(n, {}))
         competing = "alternative_frame_hit" in reasons
+        # Standard hybrid placement must also accept legacy evidence without
+        # numeric per-peer scores. Missing scores never qualify a shortcut.
+        third, shifted = _frame_scores(rows.get(n, {}))
         weak = competing and 0 < shifted <= 0.2 * third
         # A short alternative HSP can reflect a different paralog. Never use
         # this heuristic to overrule explicit coding damage or user designations.
@@ -119,7 +139,6 @@ def _extend(msa, additions, route, work):
     old = tuple(msa.values())
     new = tuple(result[n] for n in msa)
     preserved = (col for col in zip(*new) if any(c != "-" for c in col))
-    from itertools import zip_longest
 
     if any(a != b for a, b in zip_longest(zip(*old), preserved)):
         raise TwigError(f"MAFFT --{route} changed existing backbone columns")

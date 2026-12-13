@@ -2160,7 +2160,7 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         "--enrichment-method",
         choices=["macse", "adaptive", "adaptive-evidence"],
         default="macse",
-        help="Hybrid additions: MACSE, protein placement for intact uncertain copies, or also weak competing frames [%(default)s].",
+        help="Hybrid additions [%(default)s]. Use adaptive-evidence only in tests. It can hide frameshifts.",
     )
     align.add_argument(
         "--engine",

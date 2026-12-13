@@ -9,6 +9,8 @@ from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from loguru import logger
+
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
@@ -216,14 +218,26 @@ def _align_experimental(args):
                 {n: _translate(s).removesuffix("*") for n, s in clean.items()}, work
             )
             timings["backbone"] = perf_counter() - step
-            if args.engine == "hybrid" and not _shared_backbone(
-                msa, taxa, min_taxa, min_sites
-            ):
-                fallback = "insufficient_shared_backbone"
+            if args.engine == "hybrid":
+                step = perf_counter()
+                if not _shared_backbone(msa, taxa, min_taxa, min_sites):
+                    fallback = "insufficient_shared_backbone"
+                timings["backbone_check"] = perf_counter() - step
         if fallback and args.engine == "mafft-protein":
             raise TwigError("At least two intact coding sequences are required")
         if not fallback:
             if method != "macse" and unsure:
+                bypassed = sum(
+                    p["weak_competition"] and p["route"] in {"add", "addfragments"}
+                    for p in plan.values()
+                )
+                if bypassed:
+                    logger.warning(
+                        "Benchmark only. Protein placement bypasses MACSE for {} "
+                        "copies with competing frames and can hide frameshifts. "
+                        "Review the original flags in the engine receipt.",
+                        bypassed,
+                    )
                 msa = _place(msa, records, plan, work, timings)
                 unsure = {n: s for n, s in unsure.items() if n not in msa}
             step = perf_counter()
@@ -253,8 +267,6 @@ def _align_experimental(args):
                 except _EnrichmentFailed as error:
                     if not getattr(args, "fallback_on_enrichment_error", False):
                         raise
-                    from loguru import logger
-
                     logger.warning("{}; retrying original CDSs with joint MACSE", error)
                     fallback = "enrichment_backend_failed"
                 except _BackboneChanged:
@@ -332,3 +344,14 @@ def _align_experimental(args):
         capture_artifact(path, "alignment_engine_decisions")
         aligned.replace(args.outpath)
         record_stage(args.outpath, "alignment")
+        if method != "macse":
+            from collections import Counter
+
+            counts = Counter(p["placed_by"] for p in plan.values())
+            logger.info(
+                "Hybrid placements in {:.2f}s. {}",
+                timings["total"],
+                ", ".join(
+                    f"{route} {count}" for route, count in sorted(counts.items())
+                ),
+            )

@@ -490,9 +490,11 @@ twig align-cds \
 
 Open `audited.nt.fa.engine.json` and look under `frame_audit.copies`.
 Start with `paired_intervals` where `both_marked` is false. Three or more
-other taxa support a shift and a return to the original frame, and the
-alignment lacks at least one corresponding marker. Inspect the peer IDs
-at both ends for possible paralogs. A pair describes one candidate interval.
+other taxa support the shifted translation near both ends, and the
+alignment lacks at least one corresponding marker. At the end of a CDS,
+the second marker can simply complete a partial codon. It does not prove
+that the original frame resumed. Inspect the peer IDs at both ends for
+possible paralogs. A pair describes one candidate interval.
 It cannot establish whether the cause was a biological change, an assembly
 error or an incomplete transcript.
 

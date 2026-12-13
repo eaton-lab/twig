@@ -2157,6 +2157,12 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="Hybrid: joint MACSE fallback refinement limit (-1: MACSE default).",
     )
     align.add_argument(
+        "--enrichment-method",
+        choices=["macse", "adaptive", "adaptive-evidence"],
+        default="macse",
+        help="Hybrid additions: MACSE, protein placement for intact uncertain copies, or also weak competing frames [%(default)s].",
+    )
+    align.add_argument(
         "--engine",
         choices=["macse", "mafft-protein", "hybrid"],
         default="macse",

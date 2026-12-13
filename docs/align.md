@@ -287,6 +287,67 @@ The guide has no species-tree constraint. Keep the full family for HGT
 review because a split could separate a transferred copy from its relatives.
 Preview files are never published as tree inputs.
 
+### Compare addition methods (experimental)
+
+The default hybrid method still sends every uncertain copy to MACSE.
+To test a faster placement method on a completed pretrim, use a fresh output
+path and the evidence file belonging to that exact CDS FASTA.
+
+```bash
+twig align-cds \
+  -i pre.nt.fa \
+  --pre-evidence pre.nt.fa.homolog-blocks.json \
+  --engine hybrid \
+  --enrichment-method adaptive \
+  -o trial/adjusted.nt.fa
+```
+
+| Method | Which uncertain copies can use protein placement? |
+|---|---|
+| `macse` (default) | None. All uncertain copies go to MACSE. |
+| `adaptive` | Intact reading frames with homology warnings and no alternative-frame hit. |
+| `adaptive-evidence` | The same copies plus some with weak alternative-frame evidence. |
+
+Both experiments preserve the original criteria for entering the backbone.
+Internal stops, ambiguous nucleotides, incomplete codons and explicit
+less-reliable designations still route to MACSE. Twig adds eligible proteins
+shorter than 60% of the median backbone CDS length using MAFFT
+`--addfragments`, after adding longer proteins with `--add`. It allows
+insertions, checks every existing backbone column, and projects the result
+onto original codons. MACSE then places remaining uncertain copies. A
+backbone that fails the initial taxon or shared-site check still routes the
+whole family to joint MACSE.
+
+The evidence experiment requires hits in the submitted reading frame from
+at least three other peer taxa. The strongest shifted hit, including any
+reference hit, must score at most one fifth as high as the third strongest
+independent peer in the submitted frame. These are whole-hit scores.
+They can miss a short local frameshift even when a complete ORF is present.
+Treat this method as a sensitivity analysis for disruption studies.
+No placement clears a review flag or establishes that the ORF is functional.
+
+For a project run, set the corresponding option in a profile JSON passed to
+`twig align --settings`.
+
+```json
+{
+  "schema_version": 1,
+  "stages": {
+    "align-cds": {"engine": "hybrid", "enrichment-method": "adaptive"}
+  }
+}
+```
+
+Compare settings with
+`--vary align-cds.enrichment-method=macse,adaptive,adaptive-evidence`
+in `twig align-calibrate`. Inspect `*.engine.json` after alignment.
+The `seconds` object gives wall times for stages actually run, including
+protein backbone, protein additions, projection and MACSE enrichment or
+joint alignment. The total also includes screening and validation.
+In `placements`, compare each copy's planned `route` with `placed_by`
+after any fallback. `frameshift_markers` counts individual `!` characters,
+not inferred events. Check `flags` alongside those records.
+
 ### Use species context for deferred families
 
 After estimating a preliminary species tree from other families, you can

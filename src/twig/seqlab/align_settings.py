@@ -56,6 +56,7 @@ _OPTIONS = {
             "fallback-max-refine-iter",
             "fallback-on-enrichment-error",
             "enrichment-heap-gb",
+            "enrichment-method",
         ),
     ),
     "align-post": (
@@ -122,6 +123,12 @@ def _value(stage, key, raw, *, cli=False):
             raise ValueError
         if key == "engine" and value not in {"macse", "mafft-protein", "hybrid"}:
             raise ValueError
+        if key == "enrichment-method" and value not in {
+            "macse",
+            "adaptive",
+            "adaptive-evidence",
+        }:
+            raise ValueError
         if key == "fragment-policy" and value not in {"original", "reviewed"}:
             raise ValueError
         if key == "trim-method" and value not in {"macse", "homolog-blocks"}:
@@ -157,6 +164,11 @@ def _resolve(stages, *, preset="macse"):
         # Only homolog-blocks uses the preset's reviewed fragment policy.
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     # Preserve historical fingerprints when no recovery options are enabled.
+    align = result["align-cds"]
+    if align["enrichment-method"] == "macse":
+        align.pop("enrichment-method")
+    elif align["engine"] != "hybrid":
+        raise TwigError("Adaptive enrichment requires hybrid alignment")
     if (
         result["align-cds"].get("enrichment-heap-gb")
         and result["align-cds"]["engine"] != "hybrid"

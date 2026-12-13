@@ -340,6 +340,17 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "enrichment-method":
+            if engine is None:
+                return "unassessed"
+            return (
+                "exercised"
+                if any(
+                    k in engine.get("seconds", {})
+                    for k in ("add", "addfragments", "enrichment")
+                )
+                else "inactive"
+            )
         if key == "enrichment-heap-gb":
             if not options.get(key):
                 return "inactive"

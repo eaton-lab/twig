@@ -111,3 +111,20 @@ def test_mafft_projections_and_cache(tmp_path, monkeypatch):
     args.engine = "macse"
     with pytest.raises(TwigError, match="hybrid"):
         run_align_cds(args)
+
+
+def test_profile_and_defaults():
+    from twig.seqlab.align_settings import _resolve, _grid, _argv
+
+    d = _resolve({}, preset="hybrid")
+    assert "enrichment-method" not in d["align-cds"]
+    grid = _grid(["align-cds.enrichment-method=macse,adaptive,adaptive-evidence"])
+    assert grid["profile-01"] == d
+    for n, name in ((2, "adaptive"), (3, "adaptive-evidence")):
+        opts = grid[f"profile-0{n}"]["align-cds"]
+        assert opts["enrichment-method"] == name
+        assert "--enrichment-method" in _argv(opts)
+    with pytest.raises(TwigError):
+        _resolve({"align-cds": {"engine": "macse", "enrichment-method": "adaptive"}})
+    with pytest.raises(TwigError):
+        _grid(["align-cds.enrichment-method=auto"])

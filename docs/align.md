@@ -423,6 +423,7 @@ twig align-cds \
 | `local-frame` | Check adaptive-evidence candidates against one intact anchor. Use protein addition only with continuous support and no partial codons. |
 | `guarded` | Apply the local check and send fragments shorter than 60% of the median backbone CDS directly to MACSE. |
 | `independent` | Place each uncertain CDS against a fixed anchor using a codon-aware alignment, including copies with coding defects. Send unanchored or oversized comparisons to MACSE. |
+| `independent-local` | Use the same fixed placements, then align similar insertions from different copies at the same backbone boundary. |
 
 Twig chooses the original backbone sequence sharing the most distinct
 four-residue words with the three forward translations of each query.
@@ -440,6 +441,23 @@ wide, sparse alignments, especially when the anchors cover only part of
 long queries. Twig warns when the merge more than doubles alignment width.
 Inspect the alignment before tree inference. A warning does not exclude a
 copy or a family.
+
+With `independent-local`, Twig considers distinct inserts at the same boundary
+if they contain at least eight complete codons, no ambiguous bases and no
+stops. It groups similar peptides by shared four-residue words, aligns the
+peptides with MAFFT when needed and projects the original codons back.
+Every member must align across at least 80% of its length with at least
+70% identity at paired sites against the longest member. If any member
+fails, the group keeps separate columns. The original anchor placements
+and partial codons are fixed during this step.
+
+Look for `insertion_blocks` in the output's `.engine.json` file. Each attempted
+group reports the contributing copies, the zero-based nucleotide boundary in
+the backbone before inserting blocks, the outcome and the separate and
+aligned widths. An empty list means no group reached this test. Check the
+resulting codon pairings between copies. A narrower alignment alone does
+not establish homology. Use [paired calibration](align-calibrate.md#compare-standard-and-guarded-placement)
+to evaluate the more conservative guarded method.
 
 Each comparison uses at most 32 MB for the traceback matrix by default.
 Use `--traceback-mb 64` to test a larger matrix. This is a per-pair limit

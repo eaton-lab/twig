@@ -19,6 +19,8 @@ def test_paired_grid():
         )[0]
 
     assert len(parse()) == 24
+    original = _load_settings(parser.parse_args(["-i", "prep", "-o", "out"]))[0]
+    assert list(original.values()) == list(parse().values())[::2]
     profiles = parse("--vary", "align-post.trimal-algorithm=gappyout")
     assert len(profiles) == 2
     assert "enrichment-method" not in profiles["profile-01"]["align-cds"]
@@ -75,6 +77,13 @@ def test_local_merge(tmp_path):
     report = []
     new = _merge_paths(BASE, paths, local_work=tmp_path, report=report)
     assert new["a"] == new["c"]
+    # A single novel codon in b should leave all twelve homologs paired.
+    pairs = [
+        (new["a"][j : j + 3], new["b"][j : j + 3])
+        for j in range(0, len(new["a"]), 3)
+        if new["b"][j : j + 3] != "---"
+    ]
+    assert "".join(a for a, _ in pairs) == "GAT" + S[:15] + "---" + S[15:] + "AGT"
     assert len(report) == 1 and report[0]["aligned_nt"] == len(second)
     assert report[0]["copies"] == ["a", "b", "c"]
     assert len(new["a"]) == len(_merge_paths(BASE, paths)["a"]) - len(S)
@@ -99,3 +108,37 @@ def test_projection_keeps_synonymous_codons(tmp_path):
     new = _merge_paths(BASE, {"a": _insert(S), "b": _insert(b)}, local_work=tmp_path)
     assert len(new["a"]) == len(S) + 9
     assert new["b"] == "GAT" + b + "AGT---"
+
+
+def test_insufficient_identity_leaves_an_auditable_separate_block(
+    tmp_path, monkeypatch
+):
+    # A shared prefix can pass word screening despite an unrelated tail.
+    def ungapped(proteins, work, *, fast):
+        assert fast
+        return proteins
+
+    monkeypatch.setattr("twig.seqlab.protein_alignment._protein_msa", ungapped)
+    paths = {"a": _insert(S), "b": _insert(S[:21] + "GAT" * 5)}
+    report = []
+    new = _merge_paths(BASE, paths, local_work=tmp_path, report=report)
+    assert new == _merge_paths(BASE, paths)
+    assert len(report) == 1
+    assert report[0]["outcome"] == "insufficient_overlap_or_identity"
+    assert report[0]["aligned_nt"] is None
+
+
+def test_terminal_insertions_do_not_shift_a_partial_codon(tmp_path):
+    def terminal(seq):
+        return "anchor", [(0, "GAT"), (1, "C!!")] + [
+            (None, seq[i : i + 3]) for i in range(0, len(seq), 3)
+        ]
+
+    other = S.replace("GCT", "GCC")
+    paths = {"a": terminal(S), "b": terminal(other)}
+    new = _merge_paths(BASE, paths, local_work=tmp_path)
+    assert new == {
+        "anchor": "GATAGT" + "-" * len(S) + "AGT",
+        "a": "GATC!!" + S + "---",
+        "b": "GATC!!" + other + "---",
+    }

@@ -41,6 +41,46 @@ Other homolog-blocks axes include `align-pre.mem-length` (anchor length) and `al
 
 To compare refinement budgets on difficult families, use `--groups` with families that previously needed fallback and add `--vary align-cds.fallback-max-refine-iter=-1,0`. For the separate joint MACSE engine, use `align-cds.max-refine-iter`. [Hybrid routing and diagnostics](align.md#how-hybrid-selects-an-alignment-route)
 
+### Compare standard and guarded placement
+
+Use `--compare-guarded` to test whether uncertain copies can be added faster
+without sacrificing useful sequence. Twig pairs each hybrid profile with a
+second profile that uses [guarded placement](align.md#test-local-reading-frames-and-short-fragments).
+The standard profile sends uncertain copies to MACSE. Guarded placement
+first checks which of those copies have enough continuous support for
+protein alignment. Short fragments and suspected frame changes stay with MACSE.
+
+This example pairs two post-filters on the same 48 families, giving four
+profiles and 192 trials.
+
+```bash
+twig align-calibrate \
+  -i prepared/ \
+  --sample-size 48 \
+  --max-members 250 \
+  --max-cds-bases 6000 \
+  --seed 2026 \
+  --workers 16 \
+  --compare-guarded \
+  --vary align-pre.min-homology-coverage=2 \
+  --vary align-post.trimal-algorithm=gappyout,automated1 \
+  -o calibration-paired/
+```
+
+Without explicit axes the flag doubles the 12-profile grid to 24. It
+requires the hybrid engine and supplies the enrichment axis itself. To test
+other methods, omit the flag and use an explicit axis such as
+`--vary align-cds.enrichment-method=macse,guarded,independent-local`.
+
+Compare the `macse` and `guarded` entries under `by_enrichment` in
+`recommendation.json`. Each gives a profile path relative to the calibration
+directory. Here `macse` refers to adding copies to the hybrid backbone.
+The separate `by_engine` section compares alignment engines.
+Check `comparison.tsv` for changes in retained copies and estimated serial
+time. The ranking measures coverage, shared codons and occupancy. Before
+replaying a winner, compare the positions of partial codons in uncertain
+copies. A profile can win on coverage while losing frameshift evidence.
+
 ## Default hybrid grid on 200 families
 
 The [prepared example](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run

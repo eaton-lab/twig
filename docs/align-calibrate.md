@@ -120,6 +120,14 @@ and `expanded_nt` identify boundaries on the two nucleotide alignments.
 Twig reconstructs every CDS before accepting the result. Frame reports use
 the original offsets, including omitted bases.
 
+For copies sent back to MACSE by `checked`, compare
+`placements[copy].local_frame.proposed_markers` in the engine JSON with
+the observed events in `filtered.frames.tsv`. Each proposal gives a
+zero-based `offset` on the pretrimmed CDS and a `missing` base count.
+Add one to the offset to compare with the table's `pretrim_nt`. An empty
+list means the independent path had no partial codons. A disagreement
+is evidence for review and does not establish a real frameshift.
+
 Check `setting-usage.tsv` to see which profiles actually used the policy.
 Compare `omitted_columns_nt` in the engine JSON with the length and membership
 of `filtered.nt.fa`. A narrower raw alignment can change the columns that

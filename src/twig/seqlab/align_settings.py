@@ -14,7 +14,7 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
-from twig.seqlab.enrichment_options import _method, _validate_trim, _validate_cds
+from twig.seqlab.enrichment_options import _method, _validate_cds, _validate_trim
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 

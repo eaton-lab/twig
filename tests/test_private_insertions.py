@@ -5,7 +5,6 @@ import json
 import random
 
 import pytest
-
 from twig.cli.subcommands import get_parser_align_cds
 from twig.seqlab.align_settings import _argv, _grid, _resolve
 from twig.seqlab.frame_table import _events
@@ -155,8 +154,16 @@ def test_checked_routes_only_conflicts():
     flags["protected"] = ["user_designated_uncertain"]
     flags["missing"] = ["alternative_frame_hit"]
     paths = {n: ("a", [(i, "ATG") for i in range(16)]) for n in names}
+    paths["spurious"][1][1:4] = [(None, "GCA"), (2, "CA!"), (3, "T!!")]
+    plan["spurious"]["local_frame"]["partial_codons"] = 2
     _check_paths(paths, plan, flags)
     assert list(paths) == ["ok"]
+    assert plan["spurious"]["local_frame"]["proposed_markers"] == [
+        {"offset": 6, "missing": 1},
+        {"offset": 8, "missing": 2},
+    ]
+    assert plan["missing"]["local_frame"]["proposed_markers"] == []
+    assert "proposed_markers" not in plan["ok"]["local_frame"]
     assert [plan[n]["local_reason"] for n in names[:-1]] == [
         "protected_copy",
         "frame_conflict",

@@ -12,9 +12,9 @@ from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.adaptive_enrichment import _place, _plan
-from twig.seqlab.enrichment_options import LOCAL_METHODS, _HYBRID_DEFAULTS
 from twig.seqlab.alignment_identity import _taxon
 from twig.seqlab.calibration_reuse import _cached_operation
+from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, LOCAL_METHODS
 from twig.seqlab.local_frame import _check_paths, _local_plan, _merge_paths
 from twig.seqlab.private_insertions import _restore_private
 from twig.utils import TwigError

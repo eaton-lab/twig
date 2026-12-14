@@ -5,10 +5,9 @@ from statistics import median
 
 import numpy as np
 
-from twig.seqlab.calibration_reuse import _cached_operation
 from twig.locus.annotation import _translate
+from twig.seqlab.calibration_reuse import _cached_operation
 from twig.utils import TwigError
-
 
 # Traceback uses one byte per cell. Oversize and unanchored comparisons
 # stay on MACSE instead of silently using an approximate band.
@@ -261,7 +260,7 @@ def _clusters(variants):
 
 def _local_blocks(group, work):
     """Project validated local homology through the original codons."""
-    from twig.seqlab.protein_alignment import _protein_msa, _project
+    from twig.seqlab.protein_alignment import _project, _protein_msa
 
     proteins = {s: _translate(s) for s in group}
     msa = (
@@ -323,6 +322,8 @@ def _slots(inserts, work, report):
 
 def _check_paths(paths, plan, flags):
     """Defer conflicting or weak independent placements to the existing MACSE pass."""
+    from twig.seqlab.frame_audit import _markers
+
     for name, (_, path) in list(paths.items()):
         item = plan[name]
         evidence = item["local_frame"]
@@ -340,6 +341,13 @@ def _check_paths(paths, plan, flags):
             reason = "weak_anchor"
         else:
             continue
+        # Keep proposed disruptions on the input CDS axis before discarding
+        # this path. A later placement may move or erase a partial codon.
+        proposed = "".join(codon for _, codon in path)
+        evidence["proposed_markers"] = [
+            dict(offset=offset, missing=missing)
+            for offset, missing in _markers(proposed)
+        ]
         item.update(route="macse", local_reason=reason)
         del paths[name]
 

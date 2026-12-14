@@ -38,14 +38,14 @@ def _gap_distance(raw):
     return result
 
 
-def _placements(raw, alternative):
-    """Count pairs split by another MSA using within-copy residue ordinals."""
+def _placements(raw, alternative, *, per_copy=False):
+    """Track each codon's alternate column by within-copy residue ordinal."""
     if (
         raw.keys() != alternative.keys()
         or len({len(s) for s in alternative.values()}) != 1
     ):
         raise ValueError("Perturbation changed tips or emitted ragged alignment")
-    columns = [Counter() for _ in range(len(next(iter(raw.values()))) // 3)]
+    columns = [dict() for _ in range(len(next(iter(raw.values()))) // 3)]
     for name, row in raw.items():
         new = alternative[name]
         if _translate(row.replace("---", "")) != new.replace("-", ""):
@@ -53,14 +53,17 @@ def _placements(raw, alternative):
         indices = iter(i for i, x in enumerate(new) if x != "-")
         for j in range(0, len(row), 3):
             if row[j : j + 3] != "---":
-                columns[j // 3][next(indices)] += 1
+                columns[j // 3][name] = next(indices)
+    if per_copy:
+        return {j: _minority(c) for j, c in enumerate(columns, 1)}
+    columns = [Counter(d.values()) for d in columns]
     return {
         j: sum(c.values()) - max(c.values(), default=0)
         for j, c in enumerate(columns, 1)
     }
 
 
-def _perturb(raw, *, fast=False):
+def _perturb(raw, *, fast=False, per_copy=False):
     """Perturb the guide alignment without consulting codon ancestry or fitted rates."""
     proteins = {n: _translate(s.replace("---", "")) for n, s in raw.items()}
     if any("*" in s or not s for s in proteins.values()):
@@ -70,7 +73,7 @@ def _perturb(raw, *, fast=False):
         alt = _protein_msa(
             {n: proteins[n][::-1] for n in reversed(proteins)}, Path(tmp), fast=fast
         )
-    return _placements(raw, {n: s[::-1] for n, s in alt.items()})
+    return _placements(raw, {n: s[::-1] for n, s in alt.items()}, per_copy=per_copy)
 
 
 def _stable_columns(raw, original):
@@ -100,3 +103,29 @@ def _subset(rows, keep):
     ):
         raise ValueError("Invalid alignment dimensions")
     return {n: "".join(s[3 * j - 3 : 3 * j] for j in keep) for n, s in rows.items()}
+
+
+def _minority(columns):
+    """Mask a split column completely if it lacks an absolute majority."""
+    counts = Counter(columns.values())
+    return {n for n, j in columns.items() if 2 * counts[j] <= len(columns)}
+
+
+def _mask_split_copies(raw, primary, original):
+    """Mark minority placements as missing while retaining primary coordinates."""
+    mask = _perturb(raw, fast=True, per_copy=True)
+    if len(original) * 3 != len(next(iter(primary.values()))) or set(raw) != set(
+        primary
+    ):
+        raise ValueError("Incomplete projection")
+    result = {}
+    for n, seq in primary.items():
+        codons = []
+        for j in range(1, len(original) + 1):
+            i = original[j]
+            token = seq[3 * j - 3 : 3 * j]
+            if token != raw[n][3 * i - 3 : 3 * i]:
+                raise ValueError("Primary and source disagree")
+            codons.append("NNN" if n in mask[i] else token)
+        result[n] = "".join(codons)
+    return result

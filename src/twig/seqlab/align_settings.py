@@ -52,6 +52,7 @@ _OPTIONS = {
         (
             "max-refine-iter",
             "engine",
+            "backbone-strategy",
             "backbone-min-taxa",
             "backbone-min-sites",
             "fallback-max-refine-iter",
@@ -126,6 +127,8 @@ def _value(stage, key, raw, *, cli=False):
             raise ValueError
         if key == "engine" and value not in {"macse", "mafft-protein", "hybrid"}:
             raise ValueError
+        if key == "backbone-strategy" and value not in {"auto", "fast"}:
+            raise ValueError
         if key == "enrichment-method":
             _method(value)
         if key == "fragment-policy" and value not in {
@@ -175,6 +178,8 @@ def _resolve(stages, *, preset="macse"):
             align.pop(key)
     if align["enrichment-method"] == "macse":
         align.pop("enrichment-method")
+    if align["backbone-strategy"] == "auto":
+        align.pop("backbone-strategy")
     for stage, key in (
         ("align-post", "edge-index-fallback"),
         ("align-cds", "fallback-on-enrichment-error"),

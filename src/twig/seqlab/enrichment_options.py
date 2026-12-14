@@ -51,6 +51,13 @@ def _validate_cds(cds, *, evidence, manual=False):
     """Apply the same cross-option rules before scheduling and on direct invocation."""
     engine = cds.get("engine", "macse")
     hybrid = engine == "hybrid"
+    strategy = cds.get("backbone-strategy", "auto")
+    if strategy not in ("auto", "fast") or (
+        strategy == "fast" and (engine not in {"hybrid", "mafft-protein"} or manual)
+    ):
+        raise TwigError(
+            "Use --backbone-strategy fast with hybrid or mafft-protein and no supplied backbone"
+        )
     method = _method(cds.get("enrichment-method", "macse"))
     if method != "macse" and not hybrid:
         raise TwigError("Enrichment requires --engine hybrid")

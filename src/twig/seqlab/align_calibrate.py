@@ -372,6 +372,14 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "backbone-strategy":
+            if mode == "macse":
+                return "inactive"
+            if engine is None:
+                return "unassessed"
+            return (
+                "exercised" if "backbone" in engine.get("seconds", {}) else "inactive"
+            )
         if key == "audit-frames":
             if engine is None or "frame_audit" not in engine:
                 return "unassessed"

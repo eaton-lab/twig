@@ -423,6 +423,8 @@ def run_align(args: Namespace) -> None:
     if calibration or native:
         from twig.seqlab.alignment_groups import _load_guides
 
+        if settings["align-cds"].get("backbone-strategy", "auto") != "auto":
+            raise TwigError("A guided profile merge requires --backbone-strategy auto")
         if settings["align-cds"].get("engine") != "hybrid":
             raise TwigError("Alignment guides require the hybrid engine")
         guide_pin, guides = _load_guides(

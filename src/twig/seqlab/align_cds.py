@@ -573,6 +573,8 @@ def run_align_cds(args, *, guide=None) -> int:
     # produced with different profile constraints at the same path.
     stage_args = args
     if guide is not None:
+        if getattr(args, "backbone_strategy", "auto") != "auto":
+            raise TwigError("A guided profile merge requires --backbone-strategy auto")
         if engine == "macse":
             raise TwigError("Calibrated profiles require a protein backbone")
         stage_args = copy(args)

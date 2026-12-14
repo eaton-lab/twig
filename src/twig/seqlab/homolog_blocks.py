@@ -164,51 +164,64 @@ def _search(query, db, output, external, cache=None, db_pin=None, *, fixed_seeds
     capture_artifact(output, "external_hsps" if external else "family_hsps")
 
 
-def _read_hits(path, targets, ref_taxon, minimum, ends):
-    hits = defaultdict(lambda: defaultdict(dict))
-    traces = defaultdict(list)
-    with path.open() as stream:
-        for (
-            qid,
-            sid,
-            score,
-            qstart,
-            sstart,
-            cigar,
-            qend,
-            send,
-            slen,
-            btop,
-        ) in csv.reader(stream, delimiter="\t"):
-            query_id, frame = map(int, qid.split("_"))
-            blocks = _blocks(int(qstart), int(sstart), cigar, minimum)
-            if not blocks:
-                continue
-            subjects = [(ref_taxon, sid)] if ref_taxon else targets[int(sid)]
-            trace = _trace(
-                frame,
-                int(qstart),
-                int(qend),
-                int(sstart),
-                int(send),
-                int(slen),
-                btop,
-                blocks,
-            )
-            for taxon, name in subjects:
-                key = (int(frame), name)
-                matches = hits[query_id][taxon].setdefault(key, [])
-                matches.append((float(score), blocks))
-                traces[query_id].append(
-                    (
-                        taxon,
-                        name,
-                        bool(ref_taxon),
-                        ends.get((taxon, name), (False, False)),
-                        trace,
-                    )
+def _hit_reader(stream, targets, ref_taxon, minimum, ends, size):
+    """Index contiguous query runs, expanding only the current query's HSPs."""
+    # A large family can emit millions of HSPs. Keep offsets into the
+    # original file so even non-contiguous hits and repeated CDS queries
+    # preserve their full support, frame alternatives and minority vetoes.
+    offsets = defaultdict(list)
+    start = position = 0
+    previous = None
+    for line in stream:
+        try:
+            query = int(line[: line.index(b"_")])
+        except ValueError as exc:
+            raise TwigError("Invalid DIAMOND query identifier") from exc
+        if not 0 <= query < size:
+            raise TwigError(f"Unknown DIAMOND query index {query}")
+        if query != previous:
+            if previous is not None:
+                offsets[previous].append((start, position))
+            start = position
+            previous = query
+        position += len(line)
+    if previous is not None:
+        offsets[previous].append((start, position))
+
+    def lookup(i):
+        hits = defaultdict(dict)
+        traces = []
+        for start, end in offsets.get(i, ()):
+            stream.seek(start)
+            for line in stream.read(end - start).decode().splitlines():
+                qid, sid, score, qstart, sstart, cigar, qend, send, slen, btop = (
+                    line.split("\t")
                 )
-    return hits, traces
+                frame = int(qid.split("_")[1])
+                qstart, sstart = int(qstart), int(sstart)
+                blocks = _blocks(qstart, sstart, cigar, minimum)
+                if not blocks:
+                    continue
+                subjects = [(ref_taxon, sid)] if ref_taxon else targets[int(sid)]
+                trace = _trace(
+                    frame, qstart, int(qend), sstart, int(send), int(slen), btop, blocks
+                )
+                for taxon, name in subjects:
+                    hits[taxon].setdefault((frame, name), []).append(
+                        (float(score), blocks)
+                    )
+                    traces.append(
+                        (
+                            taxon,
+                            name,
+                            bool(ref_taxon),
+                            ends.get((taxon, name), (False, False)),
+                            trace,
+                        )
+                    )
+        return hits, traces
+
+    return lookup
 
 
 def _ranges(mask):
@@ -509,7 +522,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     aa = _translate(seq[frame:]).replace("*", "X")
                     if aa.strip("X"):
                         f.write(f">{i}_{frame}\n{aa}\n")
-        peers, refs, peer_traces, ref_traces = {}, {}, {}, {}
+        peer_hits = ref_hits = None
         if targets and query.stat().st_size:
             db, source, hitfile = (
                 work / "family.dmnd",
@@ -539,8 +552,13 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                 digest_file(source) if cache else None,
                 fixed_seeds=reviewed,
             )
-            peers, peer_traces = _read_hits(
-                hitfile, list(targets.values()), None, args.mem_length, ends
+            peer_hits = _hit_reader(
+                handles.enter_context(hitfile.open("rb")),
+                list(targets.values()),
+                None,
+                args.mem_length,
+                ends,
+                len(keys),
             )
         if external and query.stat().st_size:
             pin = external["files"]["pep"]
@@ -553,8 +571,13 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             _search(
                 query, db, hitfile, True, cache, pin["sha256"], fixed_seeds=reviewed
             )
-            refs, ref_traces = _read_hits(
-                hitfile, None, external["taxon"], args.mem_length, {}
+            ref_hits = _hit_reader(
+                handles.enter_context(hitfile.open("rb")),
+                None,
+                external["taxon"],
+                args.mem_length,
+                {},
+                len(keys),
             )
             evidence["external_reference"] = {"taxon": external["taxon"], **pin}
         evidence["query_ids"] = {
@@ -573,16 +596,18 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                 seq = sequence.upper().replace("U", "T")
                 i, taxon = indices[seq], taxa[name]
                 biological = mapping.get(taxon, taxon)
+                peers, peer_traces = peer_hits(i) if peer_hits else ({}, ())
+                refs, ref_traces = ref_hits(i) if ref_hits else ({}, ())
                 report = _classify(
                     seq,
-                    peers.get(i, {}),
-                    refs.get(i, {}),
+                    peers,
+                    refs,
                     biological,
                     args,
                     len(all_taxa) - 1,
                 )
                 kind = context.get(taxon, {}).get("source_kind", "unspecified")
-                traces = [*peer_traces.get(i, ()), *ref_traces.get(i, ())]
+                traces = [*peer_traces, *ref_traces]
                 report["fragment_review"] = _review_fragments(
                     seq,
                     report,
@@ -605,9 +630,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     report["masked"] = []
                     report["flags"].append("check_own_genome_and_splice_junctions")
                 if reviewed:
-                    _reviewed_mask(
-                        report, _translate(seq), peers.get(i, {}), biological, proteins
-                    )
+                    _reviewed_mask(report, _translate(seq), peers, biological, proteins)
                 if policy == "reviewed-short":
                     _short_masks(
                         report,

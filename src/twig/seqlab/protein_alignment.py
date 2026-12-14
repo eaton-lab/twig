@@ -34,6 +34,8 @@ def _hybrid_settings(args):
     ):
         if value := getattr(args, key.replace("-", "_"), None):
             settings[key] = value
+    if getattr(args, "backbone_strategy", "auto") != "auto":
+        settings["backbone-strategy"] = args.backbone_strategy
     if getattr(args, "enrichment_method", "macse") != "macse":
         settings["enrichment-method"] = args.enrichment_method
     return settings
@@ -231,8 +233,15 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
 
                 msa = _guided_msa(proteins, work, guide, guide_report)
             else:
+                # Each strategy has its own calibration cache entry, even
+                # when the protein sequences and ordering are identical.
+                fast = settings.get("backbone-strategy") == "fast"
                 msa = _cached_operation(
-                    "backbone", proteins, lambda: _protein_msa(proteins, work)
+                    "backbone",
+                    (fast, proteins),
+                    lambda: _protein_msa(proteins, work, fast=True)
+                    if fast
+                    else _protein_msa(proteins, work),
                 )
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":

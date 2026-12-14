@@ -8,7 +8,7 @@ from twig.utils import TwigError
 _STOP = {"TGA", "TAA", "TAG"}
 # DIAMOND 2.2.9 can emit -_ within a subject deletion run. It
 # consumes one subject residue, never a query residue or an identity.
-_BTOP = re.compile(r"[0-9]+|[A-Z*\-]{2}|-_")
+_BTOP = re.compile(r"[0-9]+|(?:[A-Z*]{2})+|-[A-Z*_]|[A-Z*]-")
 
 
 @dataclass(frozen=True)
@@ -39,34 +39,29 @@ def _trace(frame, qstart, qend, sstart, send, slen, btop, blocks):
         raise TwigError("Invalid DIAMOND traceback coordinates")
     q, s = qstart - 1, sstart - 1
     paired = identical = 0
-    consumed = 0
-    for op in _BTOP.finditer(btop):
-        if op.start() != consumed:
-            raise TwigError("Invalid DIAMOND BTOP traceback")
-        consumed = op.end()
-        token = op[0]
-        if token.isdigit():
+    # Group consecutive substitutions. A single bit mask for a stretch of
+    # mismatches still counts every aligned pair, with no identities added.
+    tokens = _BTOP.findall(btop)
+    if "".join(tokens) != btop:
+        raise TwigError("Invalid DIAMOND BTOP traceback")
+    for token in tokens:
+        if token[0].isdigit():
             count = int(token)
-            bits = ((1 << count) - 1) << q
-            identical |= bits
-            paired |= bits
-            q += count
-            s += count
+            if count > qend - q:
+                raise TwigError("DIAMOND BTOP traceback exceeds its query")
+            identical |= ((1 << count) - 1) << q
+        elif token[0] == "-":
+            s += 1
+            continue
+        elif token[-1] == "-":
+            q += 1
+            continue
         else:
-            a, b = token
-            if a == b == "-":
-                raise TwigError("Invalid gap in DIAMOND BTOP traceback")
-            if a != "-" and b != "-":
-                paired |= 1 << q
-            q += a != "-"
-            s += b != "-"
-    if (
-        consumed != len(btop)
-        or not btop
-        or q != qend
-        or s != send
-        or not 0 <= sstart - 1 < send <= slen
-    ):
+            count = len(token) // 2
+        paired |= ((1 << count) - 1) << q
+        q += count
+        s += count
+    if not btop or q != qend or s != send or not 0 <= sstart - 1 < send <= slen:
         raise TwigError("DIAMOND BTOP traceback does not match its coordinates")
     skipped = tuple(
         (3 * before[1], 3 * after[0])

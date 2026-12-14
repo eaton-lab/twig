@@ -2356,6 +2356,12 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="Hybrid additions [%(default)s]. See experimental methods above.",
     )
     align.add_argument(
+        "--backbone-strategy",
+        choices=("auto", "fast"),
+        default="auto",
+        help="MAFFT protein backbone [auto]. Fast uses one guide tree and no refinement.",
+    )
+    align.add_argument(
         "--audit-frames",
         action="store_true",
         help="Hybrid: recheck alternate frames using homolog-blocks --pre-evidence.",

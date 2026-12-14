@@ -51,6 +51,10 @@ def _fit(folder, row, tree, labels, method, hyphy, fallback):
         "--tree",
         str(folder / "tree.nwk"),
         *params,
+        # A zero GTR estimate must not erase a simulated branch or its
+        # test/reference label before the codon models are fitted.
+        "--kill-zero-lengths",
+        "No",
         "--rates",
         "2",
         "--grid-size",

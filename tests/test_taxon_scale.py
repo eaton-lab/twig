@@ -125,3 +125,76 @@ def test_resume_fit_keeps_simulated_and_estimated_k(tmp_path, monkeypatch):
         ("busted", "0.5", ""),
         ("relax", "0.5", "0.42"),
     ]
+
+
+@pytest.mark.parametrize("method", ["busted", "relax"])
+def test_preserve_zero_length_branch_and_check_result(tmp_path, monkeypatch, method):
+    """Require the original branch even when the GTR estimate is zero."""
+    from benchmarks.transfer import scale_fits as fits
+    from types import SimpleNamespace
+
+    labels = {
+        "FG": "Test",
+        "BG": "Reference",
+        "RN8X15": "Reference",
+        "R08": "Reference",
+        "R12": "Reference",
+    }
+    row = dict(fit="phylogeny", sha="a", tree_sha="b", codons="5", tips="4")
+    calls = []
+
+    def fake_engine(cmd, cwd, stdout, **kwargs):
+        calls.append(cmd)
+        assert cmd[cmd.index("--kill-zero-lengths") + 1] == "No"
+        if method == "relax" and len(calls) == 1:
+            stdout.write("RecoverAncestralSequences")
+            return SimpleNamespace(returncode=1)
+        reference = "background" if method == "busted" else "reference"
+        tested = {"FG": "test", "BG": reference, "R08": reference, "R12": reference}
+        if not omit:
+            tested["RN8X15"] = reference
+        model = "Unconstrained model" if method == "busted" else "RELAX alternative"
+        obj = {
+            "runtime": "2.5.93",
+            "input": {
+                "number of sequences": 4,
+                "number of sites": 5,
+                "trees": {"0": "(FG,BG,(R08,R12)RN8X15)"},
+            },
+            "tested": {"0": tested},
+            "test results": {
+                "p-value": 0.87,
+                "LRT": 0.01,
+                "relaxation or intensification parameter": 1,
+            },
+            "fits": {
+                model: {
+                    "Rate Distributions": {"Test": {"0": {"omega": 1, "proportion": 1}}}
+                }
+            },
+            "branch attributes": {
+                "0": {
+                    n: {"Nucleotide GTR": 0 if n == "RN8X15" else 0.25} for n in tested
+                }
+            },
+        }
+        (cwd / "result.json").write_text(json.dumps(obj))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(fits.subprocess, "run", fake_engine)
+    args = (
+        tmp_path,
+        row,
+        "(FG,BG,(R08,R12)RN8X15);",
+        labels,
+        method,
+        tmp_path / "bin/hyphy",
+        tmp_path / "fallback.bf",
+    )
+    omit = True
+    with pytest.raises(ValueError, match="Mismatched branch"):
+        fits._fit(*args)
+    assert not list(tmp_path.rglob("receipt.json"))
+    omit = False
+    assert fits._fit(*args)["reference_length"] == 0.75
+    assert len(calls) == (2 if method == "busted" else 3)

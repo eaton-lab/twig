@@ -98,9 +98,11 @@ def _match(left, right):
     return best
 
 
-def _index(prepared, members, selected, out, *, report=print, available=None):
+def _index(
+    prepared, members, selected, out, *, report=print, available=None, receipt=None
+):
     """Construct the full neighborhood index before restricting the focal panel."""
-    receipt = json.loads((prepared / "prepare.json").read_text())
+    receipt = receipt or json.loads((prepared / "prepare.json").read_text())
     maps = json.loads((prepared / "isoform-parents/receipt.json").read_text())[
         "samples"
     ]

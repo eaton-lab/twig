@@ -22,7 +22,8 @@ def _load_guides(directory, prepared, panel, policy, expected=None):
         meta = json.loads(source.read_text())
         submitted = json.loads((prepared / "prepare.json").read_text())
         if (
-            meta["format"] != "twig-families-calibrate-v1"
+            meta["format"]
+            not in {"twig-families-calibrate-v1", "twig-families-refine-v1"}
             or meta["members"] != submitted["orthogroups"]["orthogroups_sha256"]
             or meta["inputs"]["baseline"] != submitted["family_inference_sha256"]
         ):

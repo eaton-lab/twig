@@ -12,7 +12,8 @@ from scipy import sparse
 from twig.cli.main import main
 from twig.seqlab import calibration_evidence as evidence
 from twig.seqlab import calibration_score as score
-from twig.seqlab.families_calibrate import _partition
+from twig.seqlab.families_refine import _partition
+from twig.seqlab.native_neighborhoods import _pairs
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -25,11 +26,11 @@ def _read(path):
 def test_bracketed_paralogs_and_equal_best():
     left = {"a": -1, "b": 1}
     right = {"c": -1, "d": 1}
-    assert evidence._pairs(["A", "B", "A", "B"], [left, left, right, right]) == (
+    assert _pairs(["A", "B", "A", "B"], [left, left, right, right]) == (
         {(0, 1), (2, 3)},
         {(0, 3), (1, 2)},
     )
-    assert evidence._pairs(["A", "B", "B"], [left, left, left]) == (set(), set())
+    assert _pairs(["A", "B", "B"], [left, left, left]) == (set(), set())
     values, ids = evidence._best(sparse.csr_matrix([[0, 0], [9, 9], [7, 9], [0, 0]]))
     assert ids.tolist() == [-1, -1, 1, -1]
     assert values.tolist() == [0, 9, 9, 0]
@@ -63,7 +64,7 @@ def test_cross_clade_controls_require_distinct_loci(tmp_path, monkeypatch):
     def run(locus):
         return evidence._challenge(
             tmp_path, {}, range(4), [[1, 2], [3], [4]], locus, taxa, groups
-        )
+        )["group1"]
 
     assert run({0: 0, 1: 1}) == [(100.0, 0, 3, 1, 2, 80.0, 100.0)]
     assert not run({0: 0, 1: 0})
@@ -169,7 +170,7 @@ def test_cached_failure_is_never_recommended(tmp_path):
     not (shutil.which("diamond") and shutil.which("mcl")),
     reason="requires DIAMOND and MCL",
 )
-def test_families_calibrate_cli(tmp_path, monkeypatch, capsys):
+def test_families_refine_cli(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     rng = random.Random(870)
     seq = "".join(
@@ -181,7 +182,7 @@ def test_families_calibrate_cli(tmp_path, monkeypatch, capsys):
     assert main("diamond-pw --samples samples.tsv -o search --threads 1") == 0
     assert main("families -i search -o families") == 0
     before = {p: digest_file(p) for p in (tmp_path / "families").iterdir()}
-    options = "families-calibrate -i search -f families --inflation 1.4 "
+    options = "families-refine -i search -f families --inflation 1.4 "
     capsys.readouterr()
     assert main(options + "-o calibration") == 0
     assert capsys.readouterr().out.strip() == str(

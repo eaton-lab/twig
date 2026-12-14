@@ -164,7 +164,7 @@ def _partition(args, graph, out, n, value, cached, base):
     )
 
 
-def _calibrate(args, out, tmp):
+def _refine(args, out, tmp):
     from twig.seqlab.calibration_evidence import _clades, _evidence
     from twig.seqlab.calibration_score import _score
 
@@ -253,17 +253,29 @@ def _calibrate(args, out, tmp):
         (rejected if "rejected" in row else valid).append(row)
     if len(valid) < 2:
         raise TwigError(f"No valid alternative to baseline. Rejected {rejected}")
-    pins, pairs, cases = _evidence(
+    pins, pairs, cases, contrasts = _evidence(
         args, out, members, pin, source, ids, lengths, samples, groups, base, clades
     )
-    picks = _score(args, out, original, valid, base, groups, ids, samples, pairs, cases)
+    picks = _score(
+        args,
+        out,
+        original,
+        valid,
+        base,
+        groups,
+        ids,
+        samples,
+        pairs,
+        cases,
+        contrasts=contrasts,
+    )
     _checked(receipt, pin)
     _checked(members, rec["memberships_sha256"])
     _checked(search_pin, rec["search_sha256"])
     _json(
         out / "results.json",
         dict(
-            format="twig-families-calibrate-v1",
+            format="twig-families-refine-v1",
             graph=rec["graph_sha256"],
             members=rec["memberships_sha256"],
             version=rec["mcl"],
@@ -284,7 +296,7 @@ def _calibrate(args, out, tmp):
     )
 
 
-def run_families_calibrate(args):
+def run_families_refine(args):
     """Compare complete MCL partitions and publish an advisory report.
 
     Parameters
@@ -304,6 +316,20 @@ def run_families_calibrate(args):
     """
     set_log_level("INFO")
     path = args.output.absolute()
+    if args.families is None:
+        if args.prepared or not (args.search / "prepare.json").is_file():
+            raise TwigError(
+                "Use -i prepared/ or -i search/ -f families/ [-p prepared/]"
+            )
+        args.prepared = args.search
+        meta = json.loads((args.prepared / "prepare.json").read_text())
+        paths = meta.get("family_inputs", {})
+        if not paths.get("search") or not paths.get("families"):
+            raise TwigError(
+                "Missing source paths. Use -i search/ -f families/ -p prepared/"
+            )
+        args.search = Path(paths["search"])
+        args.families = Path(paths["families"])
     lock = args.search / ".lock"
     try:
         if path.exists() or path.is_symlink():
@@ -316,9 +342,9 @@ def run_families_calibrate(args):
                 tmp = Path(directory)
                 out = tmp / "report"
                 out.mkdir()
-                _calibrate(args, out, tmp)
+                _refine(args, out, tmp)
                 out.rename(path)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
-        raise TwigError(f"Family calibration failed: {exc}") from exc
+        raise TwigError(f"Family refinement failed: {exc}") from exc
     logger.info("Advisory reports in {}. Original families unchanged.", path)
     print(path / "recommendations.tsv")

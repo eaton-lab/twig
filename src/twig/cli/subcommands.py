@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import gettempdir
 from textwrap import dedent
 
-from twig.seqlab.enrichment_options import _cli_method, _HYBRID_DEFAULTS
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
+from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, _cli_method
 
 TMPDIR = gettempdir()
 
@@ -739,7 +739,7 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
     return parser
 
 
-def get_parser_families_calibrate(
+def get_parser_families_refine(
     parser: ArgumentParser | None = None,
 ) -> ArgumentParser:
     """Configure global MCL inflation calibration.
@@ -761,26 +761,30 @@ def get_parser_families_calibrate(
     """
     parser = command_parser(
         parser,
-        "families-calibrate",
-        "Compare MCL inflation for cross-clade hits and large families.",
-        usage="twig families-calibrate -i DIR -f DIR -o DIR [options]",
+        "families-refine",
+        "Compare family partitions and suggest alignment groups.",
+        usage="twig families-refine -i DIR -o DIR [options]",
         epilog=dedent(r"""
             Examples
             --------
-              twig families-calibrate \
+              twig families-refine \
                 -i search/ \
                 -f families/ \
                 -o calibration/ \
                 --min-taxa 6
 
-              twig families-calibrate \
-                -i search/ \
-                -f families/ \
-                -o genomic-calibration/ \
-                --prepared prepared/ \
-                --hgt-group A,B=C,D \
+              twig families-refine \
+                -i prepared/ \
+                -o refined/ \
+                --study-design study.tsv \
                 --inflation 1.1 1.4 1.8 2.5 \
                 --threads 4
+
+            Study design
+              Give one named contrast per row and comma-separated taxon IDs.
+              Terminal mode includes the other focal taxa among relatives.
+              Ancestral mode omits them from both hit pools. Focal taxa may
+              recur in different contrasts. All copies stay in the family.
 
             Cross-clade comparison groups
               A and B are focal taxa. Each uses the other and C,D as
@@ -788,13 +792,13 @@ def get_parser_families_calibrate(
               Alternatively pass four protein IDs per row in --hgt-cases.
 
             Workflow and output files
-              https://eaton-lab.org/twig/families-calibrate/
+              https://eaton-lab.org/twig/families-refine/
         """),
     )
     parser.description = _command_outline(
-        "calibrate global MCL inflation",
+        "refine alignment groups within MCL families",
         "Compare alternative partitions of one verified search graph. The original families remain the baseline and are always included.",
-        "Inspect large-family splits within their original boundaries. Add prepared genome annotations for neighborhood checks and track groups of four proteins across clades. Co-clustering cannot establish HGT.",
+        "Inspect large-family splits within their original boundaries. Use prepared neighborhoods to compare paralogs and test nested recipient groups. Co-clustering cannot establish HGT.",
         "Recommendations are advisory. This command never replaces memberships, runs DIAMOND or changes filtering settings.",
     )
     io = parser.add_argument_group("Input and output")
@@ -804,15 +808,14 @@ def get_parser_families_calibrate(
         type=Path,
         required=True,
         metavar="DIR",
-        help="Completed twig diamond-pw search.",
+        help="Search directory, or a prepared directory with linked inputs.",
     )
     io.add_argument(
         "-f",
         "--families",
         type=Path,
-        required=True,
         metavar="DIR",
-        help="Baseline twig families output for this search.",
+        help="Original families directory. Required with a search input.",
     )
     io.add_argument(
         "-o",
@@ -830,6 +833,12 @@ def get_parser_families_calibrate(
         help="Matching twig prepare output with native GFFs.",
     )
     h = io.add_mutually_exclusive_group()
+    h.add_argument(
+        "--study-design",
+        type=Path,
+        metavar="TSV",
+        help="Nested comparisons with contrast, mode, focal and relatives columns.",
+    )
     h.add_argument(
         "--hgt-group",
         action="append",
@@ -1788,7 +1797,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--family-calibration",
         type=Path,
         metavar="DIR",
-        help="Use families-calibrate guides for the hybrid protein backbone. Keep one alignment per parent.",
+        help="Use families-refine guides for the hybrid protein backbone. Keep one alignment per parent.",
     )
     profile = scientific.add_mutually_exclusive_group()
     profile.add_argument(
@@ -3822,6 +3831,8 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
 
             Family membership
               Twig memberships.tsv already includes unassigned proteins.
+              With native genomic annotations, Twig builds neighborhoods/
+              for reuse by families-refine, independent of the study design.
               For separate OrthoFinder tables, pass both --groups and --unassigned.
 
             Input guide and worked example

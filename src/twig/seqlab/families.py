@@ -280,6 +280,7 @@ def _cluster(args, search, started_at, started):
                 mcl=version,
                 threads=args.threads,
                 graph_sha256=_sha256(graph),
+                search_path=str(search),
                 search_sha256=before,
                 inventory_sha256=source["inventory_sha256"],
                 proteins={s["taxon"]: s["digest"] for s in source["samples"]},

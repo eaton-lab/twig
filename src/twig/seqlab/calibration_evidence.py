@@ -4,51 +4,17 @@ import csv
 import gzip
 import json
 from collections import defaultdict
-from itertools import combinations
+from array import array
 
 import numpy as np
 from loguru import logger
 
 from twig.seqlab.diamond_pw import _hit_index
-from twig.seqlab.family_context import _index, _markers, _match
+from twig.seqlab.native_neighborhoods import _verified_native
 from twig.seqlab.family_graph import _read_block
+from twig.seqlab.study_design import _study, _Contrast
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
-
-
-def _pairs(taxa, anchors):
-    """Find reciprocal unique brackets and crossed pairs of two such tracks."""
-    # Compare only genes sharing a possible marker, never across identical taxa.
-    by_marker = defaultdict(list)
-    scores = defaultdict(dict)
-    for i, flanks in enumerate(anchors):
-        possible = {j for marker in flanks for j in by_marker[marker]}
-        for j in possible:
-            if taxa[i] != taxa[j] and (s := _match(flanks, anchors[j])):
-                scores[i, taxa[j]][j] = scores[j, taxa[i]][i] = s
-        for marker in flanks:
-            by_marker[marker].append(i)
-    best = {}
-    for key, targets in scores.items():
-        high = max(targets.values())
-        if list(targets.values()).count(high) == 1:
-            best[key] = max(targets, key=targets.get)
-    tracks = defaultdict(list)
-    for (i, sample), j in best.items():
-        if taxa[i] < sample and best.get((j, taxa[i])) == i:
-            tracks[taxa[i], sample].append((i, j))
-    positives = set()
-    negatives = set()
-    for pair, matches in tracks.items():
-        for i, j in matches:
-            positives.add(tuple(sorted((i, j))))
-        for (i, j), (k, h) in combinations(matches, 2):
-            # An alternative supported by any bilateral bracket is ambiguous.
-            if h not in scores[i, pair[1]] and j not in scores[k, pair[1]]:
-                negatives.update([tuple(sorted((i, h))), tuple(sorted((k, j)))])
-    if positives & negatives:
-        raise TwigError("Conflicting evaluation pairs")
-    return positives, negatives
 
 
 def _best(matrix):
@@ -80,64 +46,91 @@ def _challenge(search, source, ids, lengths, locus, taxa, clades):
         score, k = _best(mat)
         return score, np.where(k < 0, -1, k + offset[j])
 
-    cases = []
+    cases = defaultdict(list)
+    all_taxa = set(taxa)
     for i, name in enumerate(taxa):
-        if name not in clades:
+        pools = {
+            key: c._pools(name, all_taxa)
+            for key, c in clades.items()
+            if name in c.focal
+        }
+        if not pools:
             continue
-        related = clades[name]
+        # Read each directed comparison once, even for overlapping contrasts.
         n = len(lengths[i])
-        top = np.zeros((2, n))
-        match = np.full((2, n), -1, dtype=np.int64)
+        tracks = {
+            key: (np.zeros((2, n)), np.full((2, n), -1, dtype=np.int64))
+            for key in pools
+        }
         reverse = np.full(len(ids), -1, dtype=np.int64)
         rev_score = np.zeros(len(ids))
         for j, other in enumerate(taxa):
-            if i == j:
+            if i == j or not any(
+                other in near or other in outside for near, outside in pools.values()
+            ):
                 continue
-            side = int(other not in related)
             s, k = best(i, j)
-            match[side, s == top[side]] = -1
-            mask = s > top[side]
-            match[side, mask] = k[mask]
-            top[side, mask] = s[mask]
             sl = slice(offset[j], offset[j + 1])
             rev_score[sl], reverse[sl] = best(j, i)
-        # The distant hit reciprocates to the focal protein. Its weaker
-        # ingroup hit returns preferentially to another locus of that parasite.
-        candidates = {}
-        for k in np.flatnonzero(
-            (match >= 0).all(axis=0)
-            & (top[1] >= 1.1 * top[0])
-            & (top[0] >= 0.5 * top[1])
-        ):
-            q = k + offset[i]
-            r, d = match[:, k]
-            a = reverse[r]
-            if a < 0 or reverse[d] != q or rev_score[r] < 1.05 * top[0, k]:
-                continue
-            if q not in locus or a not in locus or locus[q] == locus[a]:
-                continue
-            if match[0, a - offset[i]] != r:
-                continue
-            # Within a native gene use its strongest distant match just once.
-            row = (
-                float(top[1, k]),
-                int(q),
-                int(d),
-                int(a),
-                int(r),
-                float(top[0, k]),
-                float(rev_score[r]),
+            for key, (near, outside) in pools.items():
+                if other not in near and other not in outside:
+                    continue
+                top, match = tracks[key]
+                side = int(other in outside)
+                match[side, s == top[side]] = -1
+                mask = s > top[side]
+                match[side, mask] = k[mask]
+                top[side, mask] = s[mask]
+        for key, (top, match) in tracks.items():
+            candidates = _candidates(top, match, offset[i], reverse, rev_score, locus)
+            logger.info(
+                "{} / {} provided {} cross-clade controls", key, name, len(candidates)
             )
-            candidates[locus[q]] = max(row, candidates.get(locus[q], row))
-        logger.info("{} provided {} cross-clade controls", name, len(candidates))
-        cases.extend(candidates.values())
+            cases[key].extend(candidates.values())
     return cases
+
+
+def _candidates(top, match, start, reverse, rev_score, locus):
+    # The distant hit reciprocates to the focal protein. Its weaker
+    # ingroup hit returns preferentially to another locus of that parasite.
+    candidates = {}
+    for k in np.flatnonzero(
+        (match >= 0).all(axis=0) & (top[1] >= 1.1 * top[0]) & (top[0] >= 0.5 * top[1])
+    ):
+        q = k + start
+        r, d = match[:, k]
+        a = reverse[r]
+        if a < 0 or reverse[d] != q or rev_score[r] < 1.05 * top[0, k]:
+            continue
+        if q not in locus or a not in locus or locus[q] == locus[a]:
+            continue
+        if match[0, a - start] != r:
+            continue
+        # Within a native gene use its strongest distant match just once.
+        row = (
+            float(top[1, k]),
+            int(q),
+            int(d),
+            int(a),
+            int(r),
+            float(top[0, k]),
+            float(rev_score[r]),
+        )
+        candidates[locus[q]] = max(row, candidates.get(locus[q], row))
+    return candidates
 
 
 def _clades(args, taxa, pooled):
     """Require an explicit species comparison rather than guessing from names."""
+    if getattr(args, "study_design", None):
+        if not args.prepared or pooled:
+            raise TwigError(
+                "--study-design requires prepared data with one assembly per taxon."
+            )
+        return _study(args.study_design, taxa)
     clades = {}
-    for spec in args.hgt_group or []:
+    seen = set()
+    for i, spec in enumerate(args.hgt_group or [], 1):
         if not args.prepared or pooled:
             raise TwigError(
                 "Automatic --hgt-group requires --prepared with one assembly per taxon. For pooled haplotypes use --hgt-cases."
@@ -154,10 +147,14 @@ def _clades(args, taxa, pooled):
             raise TwigError(
                 f"Invalid --hgt-group {spec}. Use unique sample IDs, leaving at least one distant taxon."
             )
-        for t in targets:
-            if t in clades:
-                raise TwigError(f"Repeated focal taxon {t}")
-            clades[t] = near
+        if seen.intersection(targets):
+            raise TwigError(
+                "Repeated focal taxon. Use --study-design for overlapping contrasts."
+            )
+        seen.update(targets)
+        clades[f"group{i}"] = _Contrast(
+            "terminal", frozenset(targets), frozenset(others.split(","))
+        )
     return clades
 
 
@@ -203,30 +200,18 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
         "orthogroups_sha256"
     ] != digest_file(members):
         raise TwigError("Prepared annotations do not match the baseline families")
-    available = {
-        s
-        for s, v in meta["samples"].items()
-        if v.get("gff") and s in meta.get("effective_parent_maps", {})
-    }
-    if not available:
-        raise TwigError("No native GFF-linked maps in --prepared")
+    from shutil import copyfile
 
-    def report(sample, counts, **kwargs):
-        logger.info(
-            "{} linked {:,} assigned proteins to native loci",
-            sample,
-            counts.get("linked", 0),
-        )
-
-    _index(prepared, members, set(), out, available=available, report=report)
+    folder = _verified_native(prepared, members, meta, out)
+    copyfile(folder / "index.json", out / "index.json")
     eligible = _sizes(base, np.unique(samples, return_inverse=True)[1]) >= args.min_taxa
     lens = np.concatenate(lengths)
     locus = {}
-    rows = defaultdict(list)
+    representatives = {}
     # Isoforms share one vote at a native locus. Use all assigned genes as
     # potential flanks, including ones that failed the taxon threshold.
-    with gzip.open(out / "loci.tsv.gz", "rt") as f:
-        for serial, row in enumerate(csv.DictReader(f, delimiter="\t")):
+    with gzip.open(folder / "loci.tsv.gz", "rt") as f:
+        for serial, row in enumerate(csv.DictReader(f, delimiter="\t"), 1):
             reps = defaultdict(list)
             for name in row["proteins"].split(","):
                 i = index[name]
@@ -237,23 +222,29 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
                 ):
                     raise TwigError(f"Ambiguous native parent for {name}")
                 locus[i] = serial
-                if eligible[base[i]]:
-                    reps[groups[i]].append(i)
+                reps[groups[i]].append(i)
             for g, choices in reps.items():
-                rows[g].append((max(choices, key=lambda i: lens[i]), row["neighbors"]))
-    pairs = {"together": [], "apart": []}
+                representatives[serial, g] = max(choices, key=lambda i: lens[i])
+    pairs = {}
     with gzip.open(out / "labels.tsv.gz", "xt") as f:
-        for g, group in rows.items():
-            anchors = []
-            for i, blob in group:
-                flanks = {int(k): v for k, v in json.loads(blob).items()}
-                anchors.append({**_markers(flanks, g), **_markers(flanks, g, True)})
-            links = _pairs([samples[i] for i, _ in group], anchors)
-            for kind, edges in zip(pairs, links, strict=True):
-                for a, b in sorted(edges):
-                    x, y = group[a][0], group[b][0]
-                    print(g, kind, x, y, sep="\t", file=f)
-                    pairs[kind].append((x, y))
+        for kind, fn in (
+            ("together", "conserved-pairs.tsv.gz"),
+            ("apart", "candidate-paralogs.tsv.gz"),
+        ):
+            # Compact integer buffers avoid millions of Python tuple allocations.
+            buf = array("q")
+            with gzip.open(folder / fn, "rt") as stream:
+                next(stream)
+                for line in stream:
+                    g, first, second = line.rstrip().split("\t")
+                    x, y = (
+                        representatives[int(first), g],
+                        representatives[int(second), g],
+                    )
+                    if eligible[base[x]]:
+                        print(g, kind, x, y, sep="\t", file=f)
+                        buf.extend((x, y))
+            pairs[kind] = np.frombuffer(buf, dtype=np.int64).reshape(-1, 2)
     logger.info(
         "Neighborhood evidence covers {:,} loci with {:,} conserved and {:,} crossed pairs",
         len(set(locus.values())),
@@ -266,7 +257,18 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
 def _evidence(
     args, out, members, pin, source, ids, lengths, samples, groups, base, clades
 ):
-    pins = {"baseline": pin, "clades": {k: sorted(v) for k, v in clades.items()}}
+    pins = dict(
+        baseline=pin,
+        clades={
+            key: dict(mode=c.mode, focal=sorted(c.focal), relatives=sorted(c.relatives))
+            for key, c in clades.items()
+        },
+    )
+    if getattr(args, "study_design", None):
+        pins["study_design"] = digest_file(args.study_design)
+        if _study(args.study_design, set(samples)) != clades:
+            raise TwigError("Study design changed during refinement")
+    contrasts = {}
     index = {p: i for i, (_, p) in enumerate(ids)}
     pairs = {}
     cases = []
@@ -278,18 +280,26 @@ def _evidence(
         if clades:
             taxa = [samples[i] for i in np.cumsum([0, *map(len, lengths[:-1])])]
             events = _challenge(args.search, source, ids, lengths, locus, taxa, clades)
-            cases = [row[1:5] for row in events]
+            # Count each quartet once globally. Keep individual contrast memberships.
+            unique = {}
             with (out / "challenges.tsv").open("w") as f:
                 print(
                     "distant_score",
                     *_COLS,
                     "near_score",
                     "native_score",
+                    "contrast",
+                    "mode",
                     sep="\t",
                     file=f,
                 )
-                for row in events:
-                    print(*row, sep="\t", file=f)
+                for key, c in clades.items():
+                    indices = []
+                    for row in events[key]:
+                        indices.append(unique.setdefault(row[1:5], len(unique)))
+                        print(*row, key, c.mode, sep="\t", file=f)
+                    contrasts[key] = (c.mode, indices)
+            cases = list(unique)
     if args.hgt_cases:
         pins["hgt_cases"] = digest_file(args.hgt_cases)
         cases = _read_cases(args.hgt_cases, index, samples)
@@ -297,4 +307,4 @@ def _evidence(
         logger.warning(
             "No cross-clade comparisons available. Cross-clade comparison retention is unassessed."
         )
-    return pins, pairs, cases
+    return pins, pairs, cases, contrasts

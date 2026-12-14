@@ -596,6 +596,13 @@ def _prepare(args):
                 raise TwigError(
                     f"{args.groups}: family evidence changed during preparation"
                 )
+            from twig.seqlab.native_neighborhoods import _prepare_native
+
+            receipt["family_inputs"] = {
+                "families": str(group_source.parent),
+                "search": json.loads(family_path.read_text()).get("search_path"),
+            }
+            _prepare_native(root, group_source, receipt)
         if args.groups is not None and args.min_taxa_map:
             # Coverage needs only these two small tables after a handoff to a cluster.
             policy_dir = root / "coverage"

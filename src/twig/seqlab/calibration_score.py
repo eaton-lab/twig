@@ -87,7 +87,20 @@ def _table(path, rows, fields=None):
         w.writerows(rows)
 
 
-def _score(args, out, original, grid, base, families, ids, samples, pairs, controls):
+def _score(
+    args,
+    out,
+    original,
+    grid,
+    base,
+    families,
+    ids,
+    samples,
+    pairs,
+    controls,
+    *,
+    contrasts=None,
+):
     minimum = args.min_taxa
     names = [p for _, p in ids]
     taxa = np.unique(samples, return_inverse=True)[1]
@@ -278,6 +291,8 @@ def _score(args, out, original, grid, base, families, ids, samples, pairs, contr
             "alignment_check",
         ],
     )
+    if contrasts:
+        _study_reports(out, cases, contrasts, grid)
     _table(out / "family-history.tsv", raw)
     _table(out / "recommendations.tsv", recommendations)
     logger.info(
@@ -431,3 +446,33 @@ def _split_report(
         len(best),
         len(large),
     )
+
+
+def _study_reports(out, cases, contrasts, grid):
+    """Report all contrasts, including those that yielded no comparison sets."""
+    rows = []
+    counts = []
+    cols = ["query", "distant", "native", "relative"]
+    settings = [str(r["inflation"]) for r in grid]
+    for key, (mode, indices) in contrasts.items():
+        subset = [cases[i] for i in indices]
+        rows.extend(dict(contrast=key, mode=mode, **r) for r in subset)
+        for value in settings:
+            n = len(subset)
+            kept = sum(r[value] for r in subset)
+            counts.append(
+                dict(
+                    contrast=key,
+                    mode=mode,
+                    inflation=value,
+                    comparisons=n,
+                    eligible=kept,
+                    rate=kept / n if n else "unassessed",
+                )
+            )
+    _table(
+        out / "study-cases.tsv",
+        rows,
+        ["contrast", "mode", *cols, *settings, "fold", "family", "alignment_check"],
+    )
+    _table(out / "study-retention.tsv", counts)

@@ -13,8 +13,8 @@ from twig.cli.subcommands import (
     get_parser_align_post,
     get_parser_align_pre,
 )
-from twig.seqlab.calibration_reuse import _reuse_scope
 from twig.seqlab.align_settings import _argv
+from twig.seqlab.calibration_reuse import _reuse_scope
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
@@ -117,6 +117,7 @@ def _align_steps(
     settings=None,
     cache=None,
     core_policy=None,
+    adaptive_policy=None,
     limits=None,
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
@@ -259,7 +260,16 @@ def _align_steps(
         with _reuse_scope(
             cache if name == "align-cds" else None, expected.parent.name, status
         ):
-            status.update(_run_stage(operation, parser, options, expected, prefix))
+            if name == "align-post" and adaptive_policy is not None:
+                from twig.seqlab.adaptive_post import _adaptive_post
+
+                status.update(
+                    _adaptive_post(
+                        operation, parser, options, prefix, cds, adaptive_policy
+                    )
+                )
+            else:
+                status.update(_run_stage(operation, parser, options, expected, prefix))
         if (
             cache is not None
             and name == "align-post"

@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import gettempdir
 from textwrap import dedent
 
-from twig.seqlab.enrichment_options import _cli_method, _HYBRID_DEFAULTS
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
+from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, _cli_method
 
 TMPDIR = gettempdir()
 
@@ -1785,6 +1785,43 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Select one zero-based batch from the prepared eligible work list.",
     )
     scientific.add_argument(
+        "--adaptive-post",
+        action="store_true",
+        help="Compare configured trimAl with skipping it per family. Rank by coverage, shared codons and occupancy.",
+    )
+    checks = scientific.add_mutually_exclusive_group()
+    checks.add_argument(
+        "--check-recovered-blocks",
+        action="store_true",
+        help="With --adaptive-post, trim weak recovered blocks using local amino-acid agreement.",
+    )
+    checks.add_argument(
+        "--check-alignment-blocks",
+        action="store_true",
+        help="With --adaptive-post, scan the winner for weak blocks and protect close-taxon signal.",
+    )
+    checks.add_argument(
+        "--homology-preview",
+        choices=(
+            "insertions",
+            "blocks",
+            "copies",
+            "combined",
+            "paralog-insertions",
+            "connected-insertions",
+            "codon-confidence",
+            "local-realign",
+            "selection-mask",
+            "paralog-blocks",
+        ),
+        help="With --adaptive-post, preview edits while retaining the primary alignment. Paralog modes check competing copies on both flanks.",
+    )
+    checks.add_argument(
+        "--review-alignment-blocks",
+        action="store_true",
+        help="With --adaptive-post, flag divergent intervals and preview refined cuts without applying them.",
+    )
+    scientific.add_argument(
         "--family-calibration",
         type=Path,
         metavar="DIR",
@@ -2847,6 +2884,11 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         "--model",
         metavar="MODEL",
         help="Fixed IQ-TREE model or MFP for ModelFinder (defaults: GTR+G4 for cds, LG+G4 for pep).",
+    )
+    infer.add_argument(
+        "--block-sensitivity",
+        action="store_true",
+        help="Compare the selected tree with eligible --review-alignment-blocks or --homology-preview alternatives.",
     )
     infer.add_argument(
         "--codon-partitions",

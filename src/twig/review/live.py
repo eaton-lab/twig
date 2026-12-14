@@ -178,7 +178,36 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
         if len(ids) < 4:
             reason = "fewer than four tips"
     core = None
+    advisory = None
     for relpath, digest in doc["files"].items():
+        if source and Path(relpath).name == "filtered.adaptive.json":
+            report = _json(_pin(_inside(root, relpath), pins, digest))
+            check = report.get("local_homology", {})
+            if check.get("advisory"):
+                if (
+                    check["initial"] != report["selected"]
+                    or report["candidates"][report["selected"]]["nt_sha256"] != sha
+                ):
+                    raise TwigError(f"{g}: advisory refers to another alignment")
+                intervals = [
+                    b for b in check["blocks"] if b["status"] in {"weak", "unassessed"}
+                ]
+                if intervals or check.get("preview"):
+                    preview = check.get("preview")
+                    advisory = dict(
+                        blocks=intervals,
+                        mode=check.get("scope", "alignment"),
+                        insertions=check.get("insertions", []) if preview else [],
+                        masks={
+                            p: row["intervals"]
+                            for p, row in check.get("masks", {}).items()
+                        }
+                        if preview
+                        else {},
+                        preview_sha256=report["candidates"][preview]["nt_sha256"]
+                        if preview
+                        else None,
+                    )
         if Path(relpath).name == "pre.nt.fa.shared-core.json":
             core = _json(_pin(_inside(root, relpath), pins, digest))
     family = dict(
@@ -193,6 +222,7 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
         copies=rows,
         seqs=seqs,
         shared_core=core,
+        block_advisory=advisory,
         terminal_intervals=_terminal_evidence(
             root, doc, rows, pins, detail=terminal_detail, junctions=junctions
         ),
@@ -240,6 +270,9 @@ def _family_summary(root, g, policy):
         informative=informative,
         exceptions=flags,
         shared_core=item["shared_core"],
+        block_count=len((item.get("block_advisory") or {}).get("blocks", [])),
+        has_preview=bool((item.get("block_advisory") or {}).get("preview_sha256")),
+        preview_mode=(item.get("block_advisory") or {}).get("mode"),
         terminal_ids=set(item["terminal_intervals"] or ()),
     )
 
@@ -691,11 +724,15 @@ class _LiveReview:
             groups.append(
                 dict(
                     id=g,
-                    flagged=bool(flagged) or weak_core,
+                    flagged=bool(flagged) or weak_core or bool(s.get("block_count")),
+                    block_count=s.get("block_count", 0),
+                    has_preview=s.get("has_preview", False),
+                    preview_mode=s.get("preview_mode"),
                     shared_core=core,
                     flagged_ids=sorted(flagged),
                     issues=sorted(
                         ({"weak_shared_core"} if weak_core else set())
+                        | ({"divergent_block"} if s.get("block_count") else set())
                         | (
                             {"disputed_terminal_interval"}
                             if s.get("terminal_ids")
@@ -842,6 +879,25 @@ class _LiveReview:
                     self.species,
                     {},
                 )
+                sensitivity = _inside(
+                    folder, Path(row["tree"]).parent / "block-sensitivity.json"
+                )
+                advisory = item.get("block_advisory")
+                if advisory and advisory["preview_sha256"] and sensitivity.is_file():
+                    comparison = _json(_pin(sensitivity, pins))
+                    if (
+                        comparison.get("primary_sha256") == expected
+                        and comparison.get("primary_tree_sha256") == row["tree_sha256"]
+                        and comparison.get("alternative_sha256")
+                        == advisory["preview_sha256"]
+                        and comparison.get("status") in {"changed", "unchanged"}
+                    ):
+                        _pin(
+                            _inside(folder, comparison["alternative_tree"]),
+                            pins,
+                            comparison["alternative_tree_sha256"],
+                        )
+                        advisory["comparison"] = comparison
                 self.tree_screens[g, row["tree_sha256"]] = item["tree"]["screen"].get(
                     "flags", []
                 )

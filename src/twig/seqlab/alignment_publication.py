@@ -2,8 +2,8 @@
 
 import hashlib
 import os
-from pathlib import Path
 import shutil
+from pathlib import Path
 from uuid import uuid4
 
 from twig.utils import TwigError
@@ -19,8 +19,14 @@ def _switch(path, target, scratch):
     os.replace(link, path)
 
 
-def _publish(root, scratch, alignments):
+def _publish(root, scratch, alignments, *, adaptive_post=False):
     """Publish all tables together after binding each selected file to its attempt."""
+    tables = _TABLES
+    if adaptive_post:
+        from twig.seqlab.post_report import _post_report
+
+        _post_report(root, scratch)
+        tables += ("post-filter.tsv",)
     store = root / ".align-summaries"
     store.mkdir(exist_ok=True)
     current = store / "current"
@@ -29,7 +35,7 @@ def _publish(root, scratch, alignments):
     links = immutable / "alignments"
     links.mkdir()
     fingerprint = hashlib.sha256()
-    for rel in _TABLES:
+    for rel in tables:
         file = scratch / Path(rel).name
         dest = immutable / rel
         dest.parent.mkdir(exist_ok=True)
@@ -52,7 +58,7 @@ def _publish(root, scratch, alignments):
         intact = all(
             (generation / rel).is_file()
             and digest_file(generation / rel) == digest_file(immutable / rel)
-            for rel in _TABLES
+            for rel in tables
         )
         intact = intact and all(
             (generation / "alignments" / g).is_symlink()
@@ -66,7 +72,7 @@ def _publish(root, scratch, alignments):
     if not current.exists():
         # A legacy project may have regular tables. Keep their old contents
         # visible while each public name acquires its permanent snapshot link.
-        previous = [rel for rel in _TABLES if (root / rel).is_file()]
+        previous = [rel for rel in tables if (root / rel).is_file()]
         if previous:
             old = store / ("legacy-" + uuid4().hex)
             old.mkdir()
@@ -74,7 +80,7 @@ def _publish(root, scratch, alignments):
                 (old / rel).parent.mkdir(exist_ok=True)
                 shutil.copyfile(root / rel, old / rel)
             _switch(current, old.name, scratch)
-    for rel in _TABLES:
+    for rel in tables:
         path = root / rel
         target = os.path.relpath(current / rel, path.parent)
         if not path.is_symlink() or os.readlink(path) != target:

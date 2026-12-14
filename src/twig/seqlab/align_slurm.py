@@ -31,6 +31,7 @@ def _publish_alignments(root, signature):
     disposition = (
         "default_passed_coverage"
         if signature["settings"] == _read_settings(None)
+        and not signature.get("adaptive_post")
         else "profile_passed_coverage"
     )
     with TemporaryDirectory(prefix=".summaries-", dir=root) as tmp:
@@ -73,13 +74,15 @@ def _publish_alignments(root, signature):
                         )
                     sources[group] = rel
                     selected = (
-                        f".align-summaries/current/alignments/{group}/filtered.nt.fa"
+                        f".align-summaries/current/alignments/{group}/{Path(rel).name}"
                     )
                     tw.writerow((group, selected, sha, disposition))
                 fw.writerow((group, status, coverage, count, retained, selected, sha))
                 cw.writerows(sorted(doc["copies"], key=lambda row: row[1]))
         (root / "gene-trees").mkdir(exist_ok=True)
-        _publish(root, scratch, sources)
+        _publish(
+            root, scratch, sources, adaptive_post=signature.get("adaptive_post", False)
+        )
 
 
 def _checked_panel(signature, groups):
@@ -209,6 +212,13 @@ def _align_batch(args):
                         worker_fds=(read_fd, lock_fd),
                         hit_cache=hit_cache,
                         core_warning=sig.get("shared_core_warning", False),
+                        adaptive_post=sig.get("adaptive_post", False),
+                        check_recovered_blocks=sig.get("check_recovered_blocks", False),
+                        check_alignment_blocks=sig.get("check_alignment_blocks", False),
+                        homology_preview=sig.get("homology_preview"),
+                        review_alignment_blocks=sig.get(
+                            "review_alignment_blocks", False
+                        ),
                     )[0]
 
             with invocation.record(

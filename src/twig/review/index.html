@@ -26,7 +26,7 @@
     <p id="liveCounts" aria-live="polite"></p>
     <p>Select a row to inspect a family. In the Gene tree column, select <strong>Completed</strong> to open its tree.</p>
     <div class="tools">
-      <label>Show <select id="liveFilter"><option value="all">All families</option><option value="baseline">Ready for inference</option><option value="hold">Held</option><option value="awaiting">Awaiting alignment</option><option value="running">Alignment running</option><option value="weak_core">Weak shared core</option><option value="terminal">Disputed coding ends</option><option value="tree">With trees</option></select></label>
+      <label>Show <select id="liveFilter"><option value="all">All families</option><option value="baseline">Ready for inference</option><option value="hold">Held</option><option value="awaiting">Awaiting alignment</option><option value="running">Alignment running</option><option value="divergent">Divergent blocks</option><option value="preview">Homology previews</option><option value="weak_core">Weak shared core</option><option value="terminal">Disputed coding ends</option><option value="tree">With trees</option></select></label>
       <label>Find family <input id="liveSearch" type="search"></label>
       <button id="publishTrees">Publish tree inputs</button>
     </div>
@@ -79,6 +79,7 @@
     </div>
     <section id="codons"><h2>Codon alignment</h2>
       <div id="isoformComparison" aria-label="Isoform comparison" tabindex="-1" hidden></div>
+      <div id="blockAdvisory" aria-label="Divergent intervals"></div>
       <div id="alignmentAdvisory" aria-label="Alignment evidence"></div>
       <details id="framePanel" hidden><summary>Reading frame evidence</summary><div id="frameRows"></div></details>
       <p id="alnHelp"></p><div id="baseLegend" aria-label="Nucleotide colors"></div>

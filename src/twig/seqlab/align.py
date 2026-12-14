@@ -26,11 +26,11 @@ from twig.seqlab.align_settings import (
     _read_settings,
 )
 from twig.seqlab.alignment_checkpoint import _Checkpoints
+from twig.seqlab.alignment_identity import _sample_taxon
 from twig.seqlab.alignment_publication import _publish
 from twig.seqlab.enrichment_options import _validate_trim
 from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
-from twig.seqlab.alignment_identity import _sample_taxon
 from twig.utils import TwigError, set_log_level
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import _atomic_json
@@ -43,6 +43,23 @@ def _outputs(root, group):
         root / "twig-align" / group / "aligned.nt.fa",
         root / "twig-post" / group / "filtered",
     )
+
+
+def _name_products(post, preview):
+    """Expose purpose-specific FASTAs without duplicating the stage artifacts."""
+    sources = {"phylogeny": post}
+    if preview == "selection-mask":
+        adaptive = json.loads(post.with_suffix(".adaptive.json").read_bytes())
+        audit = adaptive["local_homology"]
+        if audit["status"] == "unchanged":
+            sources["selection"] = post
+        elif audit.get("preview") == "local":
+            sources["selection"] = post.with_suffix(".candidates") / "local/filtered"
+    for name, source in sources.items():
+        for ext in (".nt.fa", ".aa.fa"):
+            path = source.with_suffix(ext)
+            if path.is_file():
+                (post.parent / (name + ext)).symlink_to(path.relative_to(post.parent))
 
 
 def _stop_on_disconnect(reader):
@@ -72,6 +89,7 @@ def _worker(path):
         spec["post_options"],
         settings=spec.get("settings"),
         core_policy=spec.get("core_policy"),
+        adaptive_policy=spec.get("adaptive_policy"),
         limits=spec.get("limits"),
         hit_cache=hit_cache,
         guide=spec.get("guide"),
@@ -91,6 +109,11 @@ def _family(
     timeout,
     settings=None,
     core_warning=False,
+    adaptive_post=False,
+    check_recovered_blocks=False,
+    check_alignment_blocks=False,
+    review_alignment_blocks=False,
+    homology_preview=None,
     run_digest=None,
     retry_source=None,
     limits=None,
@@ -149,6 +172,15 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            adaptive_policy=dict(
+                policy,
+                check_recovered_blocks=check_recovered_blocks,
+                check_alignment_blocks=check_alignment_blocks,
+                review_alignment_blocks=review_alignment_blocks,
+                homology_preview=homology_preview,
+            )
+            if adaptive_post
+            else None,
             limits=limits,
             **(
                 {"hit_cache": str(hit_cache) if hit_cache is not None else None}
@@ -183,6 +215,7 @@ def _family(
     retained = set()
     coverage = "unassessed"
     if status == "completed":
+        _name_products(post, homology_preview)
         retained = {h.split()[0] for h, _ in _unique_fasta(final)}
         if not retained <= set(originals):
             raise TwigError(f"{group}: post-alignment IDs absent from input")
@@ -213,7 +246,11 @@ def _family(
         elif status == "rejected":
             copy_state = "family_rejected"
         copies.append((group, name, name.split("__", 1)[0], pre_state, copy_state))
-    target = str(final.relative_to(root)) if coverage == "eligible" else ""
+    target = (
+        str((post.parent / "phylogeny.nt.fa").relative_to(root))
+        if coverage == "eligible"
+        else ""
+    )
     family = (
         group,
         status,
@@ -255,6 +292,32 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
+    if getattr(args, "homology_preview", None) and not getattr(
+        args, "adaptive_post", False
+    ):
+        raise TwigError("--homology-preview requires --adaptive-post")
+    if getattr(args, "review_alignment_blocks", False) and not getattr(
+        args, "adaptive_post", False
+    ):
+        raise TwigError("--review-alignment-blocks requires --adaptive-post")
+    if getattr(args, "check_alignment_blocks", False) and not getattr(
+        args, "adaptive_post", False
+    ):
+        raise TwigError("--check-alignment-blocks requires --adaptive-post")
+    if getattr(args, "check_recovered_blocks", False) and not getattr(
+        args, "adaptive_post", False
+    ):
+        raise TwigError("--check-recovered-blocks requires --adaptive-post")
+    if getattr(args, "adaptive_post", False) and (
+        not args.prepared
+        or args.status
+        or args.retry_plan
+        or args.finalize
+        or args.retry_from
+    ):
+        raise TwigError(
+            "Use --adaptive-post when starting or resuming a prepared project. Workers and retries inherit it."
+        )
     calibration = getattr(args, "family_calibration", None)
     if calibration and (
         not args.prepared
@@ -409,6 +472,12 @@ def run_align(args: Namespace) -> None:
             raise TwigError("--enrichment-heap-gb requires hybrid alignment")
         settings["align-cds"]["enrichment-heap-gb"] = heap
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
+    if getattr(args, "adaptive_post", False):
+        if settings["align-post"].get("skip-trimal"):
+            raise TwigError("--adaptive-post requires a profile with trimAl enabled")
+        logger.info(
+            "Adaptive post-filtering enabled. Comparing configured trimAl and skip-trimal per family."
+        )
     logger.info("Verifying prepared family inputs")
     verification_started = monotonic()
     panel, policy, post_options, selection_sha256 = _load_panel(
@@ -519,6 +588,27 @@ def run_align(args: Namespace) -> None:
             signature["retry_from"] = dict(ancestry, strategy=strategy)
         if reference_pep is not None:
             signature["external_reference_pep"] = reference_pep
+        if getattr(args, "adaptive_post", False):
+            signature["adaptive_post"] = True
+            if getattr(args, "homology_preview", None):
+                signature["homology_preview"] = args.homology_preview
+                logger.info(
+                    "Preparing experimental {} previews. Keeping primary NT and AA alignments unchanged.",
+                    args.homology_preview,
+                )
+            if getattr(args, "check_recovered_blocks", False):
+                signature["check_recovered_blocks"] = True
+                logger.info("Checking recovered blocks for local amino-acid agreement")
+            if getattr(args, "review_alignment_blocks", False):
+                signature["review_alignment_blocks"] = True
+                logger.info(
+                    "Flagging divergent blocks and preparing sensitivity previews. Selected alignments stay unchanged."
+                )
+            if getattr(args, "check_alignment_blocks", False):
+                signature["check_alignment_blocks"] = True
+                logger.info(
+                    "Checking the full selected alignment for weak blocks and close-taxon signal"
+                )
         if core_warning:
             signature["shared_core_warning"] = True
         run_file = root / "run.json"
@@ -610,6 +700,11 @@ def _run_panel(
                 guide=(guides or {}).get(item[0]),
                 worker_fds=(reader.fileno(), lock_fd),
                 core_warning=getattr(args, "shared_core_warning", False),
+                adaptive_post=getattr(args, "adaptive_post", False),
+                check_recovered_blocks=getattr(args, "check_recovered_blocks", False),
+                check_alignment_blocks=getattr(args, "check_alignment_blocks", False),
+                review_alignment_blocks=getattr(args, "review_alignment_blocks", False),
+                homology_preview=getattr(args, "homology_preview", None),
                 limits={
                     k: getattr(args, "defer_over_" + k)
                     for k in ("copies", "additions", "nt")
@@ -622,6 +717,7 @@ def _run_panel(
     coverage_decision = (
         "default_passed_coverage"
         if settings == _read_settings(None)
+        and not getattr(args, "adaptive_post", False)
         else "profile_passed_coverage"
     )
     # Close the writer before the executor waits on interruption. Workers inherit
@@ -664,7 +760,7 @@ def _run_panel(
             selected = ""
             if family[-2]:
                 alignments[group] = family[-2]
-                selected = f".align-summaries/current/alignments/{group}/filtered.nt.fa"
+                selected = f".align-summaries/current/alignments/{group}/{Path(family[-2]).name}"
                 tw.writerow((group, selected, family[-1], coverage_decision))
             fw.writerow((*family[:-2], selected, family[-1]))
             cw.writerows(sorted(rows, key=lambda row: row[1]))
@@ -675,7 +771,9 @@ def _run_panel(
                 failures.append(family[0])
             if count == 1 or count == total or count % report_every == 0:
                 logger.info("Family decisions recorded: {:,}/{:,}", count, total)
-    _publish(root, scratch, alignments)
+    _publish(
+        root, scratch, alignments, adaptive_post=getattr(args, "adaptive_post", False)
+    )
     logger.info(
         "{:,}/{:,} families eligible for tree inference. {:,} failed or timed out. See families.tsv.",
         len(alignments),

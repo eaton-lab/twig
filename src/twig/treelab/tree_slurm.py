@@ -77,6 +77,10 @@ def _initialize_trees(
         prior = prior.resolve()
         plan, prior_pin = _load_slurm(prior, "tree-infer")
         old = plan["configuration"]["run"]
+        if old.get("block_sensitivity") or meta.get("block_sensitivity"):
+            raise TwigError(
+                "Use a fresh Slurm plan for block sensitivity. An unchanged primary tree can have a different preview."
+            )
         keys = (
             "sequence_type",
             "model",
@@ -147,6 +151,13 @@ def _initialize_trees(
             if digest_file(dest) != fam["sha256"]:
                 raise TwigError(f"{group}: alignment checksum mismatch")
             fam["selected_alignment"] = str(dest.relative_to(out))
+            preview = fam.get("block_test", {})
+            if preview.get("status") == "pending":
+                alt = frozen / f"{group}.preview.nt.fa"
+                shutil.copyfile(origins[group] / preview["selected_alignment"], alt)
+                if digest_file(alt) != preview["sha256"]:
+                    raise TwigError(f"{group}: preview changed during initialization")
+                preview["selected_alignment"] = str(alt.relative_to(out))
             if group in reused:
                 # Make the new project independent of the earlier output tree.
                 shutil.copytree(prior / "families" / group, out / "families" / group)
@@ -259,6 +270,10 @@ def _publish_trees(root, families, copies, header):
                     )
         for name in ("trees.tsv", "copies.tsv"):
             (temp / name).replace(root / name)
+    if any("block_test" in fam for fam in families.values()):
+        from twig.treelab.block_sensitivity import _publish_blocks
+
+        _publish_blocks(root, families)
     run = root / "run.json"
     receipt = json.loads(run.read_bytes())
     end = _now()

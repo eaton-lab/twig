@@ -57,6 +57,11 @@ def _retry_inputs(args):
             if row[0] != g or row[1] not in {"failed", "timeout", "deferred"}:
                 raise TwigError(f"{g}: only unfinished families may be retried")
     args.prepared = Path(sig["prepared"])
+    args.adaptive_post = sig.get("adaptive_post", False)
+    args.check_recovered_blocks = sig.get("check_recovered_blocks", False)
+    args.check_alignment_blocks = sig.get("check_alignment_blocks", False)
+    args.homology_preview = sig.get("homology_preview")
+    args.review_alignment_blocks = sig.get("review_alignment_blocks", False)
     args.shared_core_warning = sig.get("shared_core_warning", False)
     if args.families_per_task is None:
         args.families_per_task = 1

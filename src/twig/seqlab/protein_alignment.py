@@ -39,7 +39,7 @@ def _hybrid_settings(args):
     return settings
 
 
-def _protein_msa(proteins, work, *, fast=False):
+def _protein_msa(proteins, work, *, fast=False, merge=None):
     """Use opaque identifiers so MAFFT cannot truncate or reinterpret a source header."""
     from twig.seqlab.align_cds import _write_fasta_records
 
@@ -51,6 +51,8 @@ def _protein_msa(proteins, work, *, fast=False):
         [(str(i), proteins[n]) for i, n in enumerate(names)], work / "input.aa.fa"
     )
     strategy = ["--amino", "--retree", "1", "--maxiterate", "0"] if fast else ["--auto"]
+    if merge is not None:
+        strategy = ["--amino", "--merge", str(merge)]
     proc = run_command(
         [binary, "--quiet", "--inputorder", "--thread", "1", *strategy, str(source)],
         text=True,
@@ -67,7 +69,11 @@ def _protein_msa(proteins, work, *, fast=False):
     ):
         raise TwigError("MAFFT changed IDs or emitted unequal row widths")
     result = {n: msa[str(i)].upper() for i, n in enumerate(names)}
-    if any(result[n].replace("-", "") != proteins[n] for n in names):
+    if any(
+        result[n].replace("-", "")
+        != (proteins[n].replace("-", "") if merge else proteins[n])
+        for n in names
+    ):
         raise TwigError("MAFFT changed submitted residues")
     return result
 
@@ -158,7 +164,7 @@ def _shared_backbone(msa, taxa, min_taxa, min_sites):
     )
 
 
-def _align_experimental(args, *, multi_anchor=False):
+def _align_experimental(args, *, multi_anchor=False, guide=None):
     from twig.seqlab.align_cds import (
         _align_to_backbone,
         _BackboneChanged,
@@ -202,6 +208,9 @@ def _align_experimental(args, *, multi_anchor=False):
         raise TwigError(
             f"{len(unsure)} uncertain CDSs require hybrid or macse: {next(iter(unsure))}"
         )
+    if guide and not records.keys() <= guide["child"].keys():
+        raise TwigError("Pretrim copies missing from the family calibration")
+    guide_report = {"status": "no_backbone"}
     with TemporaryDirectory(dir=args.outpath.parent, prefix=".twig-engine-") as temp:
         work = Path(temp)
         aligned = work / "result.fa"
@@ -217,9 +226,14 @@ def _align_experimental(args, *, multi_anchor=False):
         else:
             step = perf_counter()
             proteins = {n: _translate(s).removesuffix("*") for n, s in clean.items()}
-            msa = _cached_operation(
-                "backbone", proteins, lambda: _protein_msa(proteins, work)
-            )
+            if guide:
+                from twig.seqlab.alignment_groups import _guided_msa
+
+                msa = _guided_msa(proteins, work, guide, guide_report)
+            else:
+                msa = _cached_operation(
+                    "backbone", proteins, lambda: _protein_msa(proteins, work)
+                )
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":
                 step = perf_counter()
@@ -419,6 +433,13 @@ def _align_experimental(args, *, multi_anchor=False):
             if unsure
             else {},
         )
+        if guide:
+            receipt["family_calibration"] = dict(
+                **guide_report,
+                inflation=guide["inflation"],
+                hgt_at_risk=guide["hgt_at_risk"],
+                used=not fallback and guide_report["status"] == "merged",
+            )
         if multi_anchor:
             receipt["experimental_anchor_count"] = 3
         if audit is not None:

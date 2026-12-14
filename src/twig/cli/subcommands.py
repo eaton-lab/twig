@@ -1712,6 +1712,11 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
 
               twig align \
                 -i prepared/ \
+                -o guided/ \
+                --family-calibration calibrated/
+
+              twig align \
+                -i prepared/ \
                 -o legacy/ \
                 --preset macse
 
@@ -1778,6 +1783,12 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=int,
         metavar="ID",
         help="Select one zero-based batch from the prepared eligible work list.",
+    )
+    scientific.add_argument(
+        "--family-calibration",
+        type=Path,
+        metavar="DIR",
+        help="Use families-calibrate guides for the hybrid protein backbone. Keep one alignment per parent.",
     )
     profile = scientific.add_mutually_exclusive_group()
     profile.add_argument(

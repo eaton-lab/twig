@@ -74,6 +74,7 @@ def _worker(path):
         core_policy=spec.get("core_policy"),
         limits=spec.get("limits"),
         hit_cache=hit_cache,
+        guide=spec.get("guide"),
         checkpoints=_Checkpoints(
             Path(spec["project"]), spec["group"], spec["identity"]
         ),
@@ -95,6 +96,7 @@ def _family(
     limits=None,
     worker_fds=(),
     hit_cache=_PROJECT_HIT_CACHE,
+    guide=None,
 ):
     group, (cds, parents) = item
     record = root / "twig-post" / group / "family.json"
@@ -139,6 +141,7 @@ def _family(
         spec,
         dict(
             project=str(root),
+            **({"guide": guide} if guide else {}),
             identity={"run": run_digest, **stamp},
             group=group,
             cds=str(cds),
@@ -252,6 +255,17 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
+    calibration = getattr(args, "family_calibration", None)
+    if calibration and (
+        not args.prepared
+        or args.status
+        or args.retry_plan
+        or args.retry_from
+        or args.finalize
+    ):
+        raise TwigError(
+            "Supply --family-calibration only with a prepared input for a new alignment or resume"
+        )
     limits = {
         k: getattr(args, "defer_over_" + k)
         for k in ("copies", "nt", "additions")
@@ -400,6 +414,19 @@ def run_align(args: Namespace) -> None:
     panel, policy, post_options, selection_sha256 = _load_panel(
         _select_align_groups(args), all_eligible=True
     )
+    guides = {}
+    guide_pin = None
+    inherited = (retry or {}).get("family_calibration")
+    if inherited and strategy != "joint":
+        calibration = Path(inherited["directory"])
+    if calibration:
+        from twig.seqlab.alignment_groups import _load_guides
+
+        if settings["align-cds"].get("engine") != "hybrid":
+            raise TwigError("--family-calibration requires the hybrid engine")
+        guide_pin, guides = _load_guides(
+            calibration, args.prepared, panel, policy, inherited
+        )
     _validate_trim(
         settings["align-pre"],
         parents=all(parents for _, parents in panel.values())
@@ -484,6 +511,8 @@ def run_align(args: Namespace) -> None:
             alignment_code=_alignment_code(source),
             settings=settings,
         )
+        if guide_pin:
+            signature["family_calibration"] = guide_pin
         if limits:
             signature["deferral_limits"] = limits
         if retry:
@@ -542,6 +571,7 @@ def run_align(args: Namespace) -> None:
                     Path(temporary),
                     settings,
                     lock.fileno(),
+                    **({"guides": guides} if guides else {}),
                 )
             logger.info(
                 "Alignment decisions published to {} in {:.2f}s",
@@ -555,7 +585,9 @@ def run_align(args: Namespace) -> None:
     print(f"Wrote {len(panel)} family decisions to {root}")
 
 
-def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_fd):
+def _run_panel(
+    panel, root, policy, post_options, args, scratch, settings, lock_fd, *, guides=None
+):
     """Publish complete summary tables after each family has a durable receipt."""
 
     signature = json.loads((root / "run.json").read_text())["signature"]
@@ -575,6 +607,7 @@ def _run_panel(panel, root, policy, post_options, args, scratch, settings, lock_
                 timeout=args.timeout,
                 settings=settings,
                 run_digest=run_digest,
+                guide=(guides or {}).get(item[0]),
                 worker_fds=(reader.fileno(), lock_fd),
                 core_warning=getattr(args, "shared_core_warning", False),
                 limits={

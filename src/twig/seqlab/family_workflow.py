@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import os
+from functools import partial
 from importlib import import_module
 from pathlib import Path
 
@@ -119,6 +120,7 @@ def _align_steps(
     limits=None,
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
+    guide=None,
 ):
     """Execute the alignment stages for production, calibration, or locus revision."""
     settings = settings or {}
@@ -251,6 +253,8 @@ def _align_steps(
         operation = getattr(
             import_module(f".{module_name}", __package__), f"run_{module_name}"
         )
+        if name == "align-cds" and guide:
+            operation = partial(operation, guide=guide)
         status = stages[name] = {}
         with _reuse_scope(
             cache if name == "align-cds" else None, expected.parent.name, status

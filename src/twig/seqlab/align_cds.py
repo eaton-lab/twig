@@ -517,7 +517,7 @@ def _align_to_backbone(
 
 
 @provenance_workflow
-def run_align_cds(args) -> int:
+def run_align_cds(args, *, guide=None) -> int:
     """Run a joint codon alignment or add sequences to a verified backbone.
 
     Args
@@ -525,6 +525,8 @@ def run_align_cds(args) -> int:
     args : argparse.Namespace
         Alignment inputs, optional backbone and reliability selectors, and
         the output FASTA. Backbone runs also write an additions table.
+    guide : dict, optional
+        Verified parent-specific alignment guide from the managed workflow.
 
     Returns
     -------
@@ -577,7 +579,7 @@ def run_align_cds(args) -> int:
             raise TwigError("Manual backbone placement requires --engine macse")
         from twig.seqlab.protein_alignment import _align_experimental
 
-        _align_experimental(args)
+        _align_experimental(args, guide=guide)
         complete()
         return 0
     if getattr(args, "pre_evidence", None):

@@ -175,6 +175,17 @@ def _align_batch(args):
     with _run_batch(root, plan, pin, args.batch) as lock_fd:
         if lock_fd is not None:
             panel, policy, post = _checked_panel(sig, plan["batches"][batch])
+            guides = {}
+            if pin_guide := sig.get("family_calibration"):
+                from twig.seqlab.alignment_groups import _load_guides
+
+                _, guides = _load_guides(
+                    pin_guide["directory"],
+                    Path(sig["prepared"]),
+                    panel,
+                    policy,
+                    pin_guide,
+                )
             run_digest = hashlib.sha256(
                 json.dumps(sig, sort_keys=True).encode()
             ).hexdigest()
@@ -193,6 +204,7 @@ def _align_batch(args):
                         settings=sig["settings"],
                         run_digest=run_digest,
                         retry_source=sig.get("retry_from"),
+                        guide=guides.get(item[0]),
                         limits=sig.get("deferral_limits"),
                         worker_fds=(read_fd, lock_fd),
                         hit_cache=hit_cache,

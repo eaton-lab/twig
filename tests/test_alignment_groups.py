@@ -2,12 +2,13 @@
 
 import json
 import shutil
+
 import pytest
-from twig.seqlab.alignment_groups import _guided_msa, _load_guides
-from twig.seqlab import protein_alignment
-from twig.seqlab.align_cds import run_align_cds
 from twig.cli.subcommands import get_parser_align_cds
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab import protein_alignment
+from twig.seqlab.align_cds import run_align_cds
+from twig.seqlab.alignment_groups import _guided_msa, _load_guides
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -52,6 +53,8 @@ def test_guided_stage_provenance_and_projection(tmp_path):
         )["context"]["guide"]
         == guide
     )
+    with pytest.raises(TwigError, match="different engine, settings or inputs"):
+        run_align_cds(args)
 
 
 def test_fallback_and_broken_profile(tmp_path, monkeypatch):
@@ -105,9 +108,14 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
     assert guides["OG1"]["eligible"] == ["A__x", "C__x"]
     with pytest.raises(TwigError, match="inconsistent"):
         _load_guides(*args, {"taxon_map": {"B": "A"}})
+    meta["inputs"]["prepared"] = digest_file(tmp_path / "prepare.json")
     receipt.write_text(json.dumps(meta, indent=2))
     with pytest.raises(TwigError, match="changed"):
         _load_guides(*args, {}, pin)
+    (tmp_path / "prepare.json").write_text(json.dumps(prepare, indent=2))
+    with pytest.raises(TwigError, match="annotation bundle"):
+        _load_guides(*args, {})
+    (tmp_path / "prepare.json").write_text(json.dumps(prepare))
     fasta.write_text(">A__x\nATG\n")
     with pytest.raises(TwigError, match="differ"):
         _load_guides(*args, {})

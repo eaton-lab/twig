@@ -84,6 +84,33 @@ Give each batch its own output directory. After any batch has completed a locus,
 Live review can likewise share a session across disjoint alignment outputs
 with the same coverage rules.
 
+## Use calibrated subgroups as alignment guides
+
+For a large family, compare the standard hybrid run with a second run using [twig families-calibrate](families-calibrate.md). Both runs use the same prepared CDS and the original family boundaries. For example, from the 15-taxon plant pilot,
+
+```bash
+twig align \
+  -i prepared/ \
+  -o standard/ \
+  --groups OG539 OG762
+
+twig align \
+  -i prepared/ \
+  -o guided/ \
+  --groups OG539 OG762 \
+  --family-calibration calibrated/
+```
+
+The two calibration options serve different purposes. `--settings` reads a profile from `align-calibrate` to set alignment parameters. `--family-calibration` reads clustering suggestions from `families-calibrate`. You can use both when the profile uses the hybrid engine. Supply the calibration directory containing `results.json`, `alignment-groups.tsv` and `alignment-members.tsv`. Twig verifies their checksums, the baseline family inventory, the prepared annotation receipt when used for calibration, and the members of each selected split.
+
+1. Twig trims sequences and selects isoforms across the original family. The same filtering and coverage rules apply to both runs.
+2. For a `candidate` or `size_only` split, Twig separately aligns the intact proteins of each eligible subgroup with at least two intact copies. MAFFT merges these profiles and includes the remaining intact proteins as individual sequences. Twig verifies that the merge preserves every residue and each subgroup alignment. With fewer than two usable profiles it uses the standard backbone.
+3. Twig projects the merged alignment onto CDS and adds uncertain copies with the configured hybrid method. The usual joint MACSE fallback is still available. A completed family produces one filtered alignment for tree inference. No gene tree is inferred here.
+
+Inspect `family_calibration` in `twig-align/<family>/aligned.nt.fa.engine.json`. Check `used` before attributing a change to the guide. A successful merge can still trigger a joint realignment. The receipt records the profile sizes, unconstrained count, inflation and any comparisons that would have been separated by independent subgroup trees. Families without a suggested split use the standard workflow and have no guide entry.
+
+The option is experimental. A subgroup can lock in an incorrect local alignment. Compare retained IDs, shared coverage and codon placement before adopting a guide. A smaller largest subgroup alone does not guarantee a faster run because trimming and uncertain-copy placement still operate on the full family.
+
 ## Initialize a shared Slurm project
 
 Run initialization on a Slurm login node with the study and Twig environment on

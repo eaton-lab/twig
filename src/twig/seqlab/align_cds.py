@@ -8,6 +8,7 @@ import csv
 import re
 import subprocess
 import sys
+from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Sequence
@@ -568,7 +569,15 @@ def run_align_cds(args, *, guide=None) -> int:
             sources.add(evidence.resolve())
         if sources & {args.outpath.resolve(), receipt.resolve()}:
             raise TwigError("Choose outputs separate from the CDS and pretrim evidence")
-    complete = _start_stage(args, "cds")
+    # A standalone stage called from Python must never reuse a result
+    # produced with different profile constraints at the same path.
+    stage_args = args
+    if guide is not None:
+        if engine == "macse":
+            raise TwigError("Calibrated profiles require a protein backbone")
+        stage_args = copy(args)
+        stage_args.family_guide = guide
+    complete = _start_stage(stage_args, "cds")
     if complete is None:
         return 0
     backbone = getattr(args, "backbone", None)

@@ -3,6 +3,7 @@
 import csv
 import json
 from collections import defaultdict
+from itertools import zip_longest
 from pathlib import Path
 
 from loguru import logger
@@ -26,6 +27,12 @@ def _load_guides(directory, prepared, panel, policy, expected=None):
             or meta["inputs"]["baseline"] != submitted["family_inference_sha256"]
         ):
             raise TwigError("Calibration does not match the prepared family inventory")
+        # A calibration using native neighborhoods also depends on the
+        # annotation bundle. Size-only calibrations have no preparation pin.
+        if "prepared" in meta["inputs"] and meta["inputs"]["prepared"] != digest_file(
+            prepared / "prepare.json"
+        ):
+            raise TwigError("Calibration uses a different prepared annotation bundle")
         pin = dict(directory=str(root), sha256=digest_file(source))
         if expected is not None and pin != expected:
             raise TwigError("Family calibration changed since alignment initialization")
@@ -63,6 +70,7 @@ def _load_guides(directory, prepared, panel, policy, expected=None):
             for g, r in selected.items()
             if r["status"] != "keep_parent"
         }
+        eligibility = {}
         for row in rows("alignment-members.tsv"):
             group = row["family"]
             if group not in panel:
@@ -75,6 +83,8 @@ def _load_guides(directory, prepared, panel, policy, expected=None):
                 or row["taxon"] != name.partition("__")[0]
                 or row["inflation"] != selected[group]["inflation"]
                 or row["eligible"] not in {"0", "1"}
+                or eligibility.setdefault((group, row["child"]), row["eligible"])
+                != row["eligible"]
             ):
                 raise TwigError(f"{group}: invalid or repeated calibrated copy {name}")
             guides[group]["child"][name] = row["child"]
@@ -97,6 +107,9 @@ def _load_guides(directory, prepared, panel, policy, expected=None):
             if (
                 len(eligible) < 2
                 or len(eligible) != int(advice["children"])
+                or any(
+                    (c in eligible) != (eligibility[group, c] == "1") for c in children
+                )
                 or any(c not in members for c, members in children.items())
                 or sum(len(children[c]) for c in eligible) != int(advice["eligible"])
                 or max(map(len, children.values())) != int(advice["largest"])
@@ -146,12 +159,13 @@ def _guided_msa(proteins, work, guide, report):
     merged = _protein_msa(combined, work, merge=merge)
     for profile in profiles:
         # Removing only all-gap columns must recover the original profile.
-        visible = [
+        visible = (
             col
             for col in zip(*(merged[n] for n in profile), strict=True)
             if any(x != "-" for x in col)
-        ]
-        if visible != list(zip(*profile.values(), strict=True)):
+        )
+        original = zip(*profile.values(), strict=True)
+        if any(a != b for a, b in zip_longest(visible, original)):
             raise TwigError(
                 "MAFFT changed the internal alignment of a calibrated profile"
             )

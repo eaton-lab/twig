@@ -840,7 +840,7 @@ def get_parser_families_calibrate(
         "--hgt-cases",
         type=Path,
         metavar="TSV",
-        help="Known quartets with query, distant, native and relative columns.",
+        help="Comparison sets with query, distant, native and relative columns.",
     )
     grid = parser.add_argument_group("Calibration")
     grid.add_argument(

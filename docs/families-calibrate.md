@@ -47,7 +47,7 @@ Twig uses the strongest unique DIAMOND hits to identify four proteins to track t
 
 - A focal protein and its reciprocal distant hit. The distant score must exceed the best relative score by at least 10%.
 - The best relative hit, scoring at least half as much as the distant hit.
-- A different native locus in the focal taxon that matches the relative hit reciprocally. The relative's match to that locus must score at least 5% above its match to the focal protein.
+- A different native locus in the focal taxon that matches the relative hit reciprocally. The score from the relative to that second locus must exceed the score from the focal protein to the relative by at least 5%.
 
 Both focal loci need native positions. Twig counts one control per focal locus. A control passes when all four proteins remain together and the group meets `--min-taxa` (default 2). The rule counts biological taxa, pooling haplotypes. It applies a single minimum independently of any group-specific coverage rules used in prepare.
 

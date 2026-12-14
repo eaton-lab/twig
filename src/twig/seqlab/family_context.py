@@ -98,7 +98,7 @@ def _match(left, right):
     return best
 
 
-def _index(prepared, members, selected, out):
+def _index(prepared, members, selected, out, *, report=print, available=None):
     """Construct the full neighborhood index before restricting the focal panel."""
     receipt = json.loads((prepared / "prepare.json").read_text())
     maps = json.loads((prepared / "isoform-parents/receipt.json").read_text())[
@@ -115,6 +115,8 @@ def _index(prepared, members, selected, out):
         writer = csv.writer(dest, delimiter="\t", lineterminator="\n")
         writer.writerow("taxon contig gene start end family proteins neighbors".split())
         for sample, table in sorted(by_taxon.items()):
+            if available is not None and sample not in available:
+                continue
             meta = maps[sample]
             gff = _checked(
                 Path(receipt["samples"][sample]["gff"]["path"]), meta["gff_sha256"]
@@ -159,7 +161,7 @@ def _index(prepared, members, selected, out):
                     if g in selected:
                         loci[pid] = ((sample, *key), inner, outer)
             summary.append(dict(sample=sample, **count))
-            print(sample, dict(count), flush=True)
+            report(sample, dict(count), flush=True)
     (out / "index.json").write_text(json.dumps(summary, indent=2))
     return loci
 

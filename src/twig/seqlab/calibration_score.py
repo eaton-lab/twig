@@ -1,0 +1,392 @@
+"""Evaluate global partitions by frozen baseline family size and evidence class."""
+
+import csv
+
+import hashlib
+
+from collections import defaultdict
+
+
+import numpy as np
+
+from loguru import logger
+from twig.seqlab.family_context import _checked
+from twig.utils import TwigError
+
+
+def _bin(n, minimum):
+    if n <= 20:
+        return f"{minimum}-20"
+    if n <= 100:
+        return "21-100"
+    if n <= 500:
+        return "101-500"
+    return "501+"
+
+
+def _fold(g):
+    return (
+        "test" if hashlib.sha256(("global:" + g).encode()).digest()[0] % 2 else "train"
+    )
+
+
+def _sizes(labels, taxa):
+    """Count biological taxa per cluster regardless of the number of copies."""
+    # Intersected groups can lack taxa, leaving gaps in the numeric codes.
+    stride = int(taxa.max()) + 1
+    keys = np.unique(labels.astype(np.int64) * stride + taxa)
+    return np.bincount(keys // stride, minlength=len(labels))
+
+
+def _signal(block, taxon_counts, idx, minimum):
+    """Keep the focal copy with its distant match, native alternative and related hit."""
+    q, d, n, r = block[idx].T
+    linked = q == d
+    native = linked & (q == n)
+    complete = native & (q == r)
+    return dict(
+        pair=linked,
+        trio=native,
+        complete=complete,
+        eligible=complete & (taxon_counts[q] >= minimum),
+    )
+
+
+def _best(rows, metric, original):
+    training = [r for r in rows if r["fold"] == "train" and r[metric] != ""]
+    if not training:
+        return ""
+    # Exact ties prefer the operational baseline, then the smaller inflation.
+    return max(
+        training,
+        key=lambda r: (r[metric], -abs(r["inflation"] - original), -r["inflation"]),
+    )["inflation"]
+
+
+def _anchor_stats(by_family, indices):
+    """Give each informative family equal influence within each class."""
+    positives = by_family[0][indices]
+    negatives = by_family[1][indices]
+    n = int(np.isfinite(positives).sum())
+    m = int(np.isfinite(negatives).sum())
+    a = float(np.nanmean(positives)) if n else ""
+    b = float(np.nanmean(negatives)) if m else ""
+    return dict(
+        families=len(indices),
+        positive_n=n,
+        negative_n=m,
+        retained=a,
+        separated=b,
+        balanced=(a + b) / 2 if n and m else "",
+    )
+
+
+def _table(path, rows, fields=None):
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(
+            f, fieldnames=fields or list(rows[0]), delimiter="\t", lineterminator="\n"
+        )
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _score(args, out, original, grid, base, families, ids, samples, pairs, controls):
+    minimum = args.min_taxa
+    names = [p for _, p in ids]
+    taxa = np.unique(samples, return_inverse=True)[1]
+    sizes = np.bincount(base, minlength=len(names))
+    eligible = _sizes(base, taxa) >= minimum
+    chosen = np.flatnonzero(eligible)
+    if not len(chosen):
+        raise TwigError("No baseline families meet --min-taxa")
+    by_size = defaultdict(list)
+    for i in chosen:
+        for tag in ("all", _bin(sizes[i], minimum)):
+            for split in ("full", _fold(families[i])):
+                by_size[tag, split].append(i)
+    data = {
+        k: np.array(pairs.get(k, []), dtype=np.int32).reshape(-1, 2).T
+        for k in ("together", "apart")
+    }
+    idx = np.array(controls, dtype=np.int32).reshape(-1, 4)
+    cases = [
+        dict(zip(("query", "distant", "native", "relative"), row, strict=True))
+        for row in controls
+    ]
+    folds = np.array([_fold(families[i]) for i in idx[:, 0]])
+    baseline = _signal(base, _sizes(base, taxa), idx, minimum)["eligible"]
+    strata = defaultdict(list)
+    for j, i in enumerate(idx[:, 0]):
+        for tag in (
+            "all",
+            _bin(sizes[base[i]], minimum) if eligible[base[i]] else "ineligible",
+            "taxon:" + samples[i],
+        ):
+            for split in ("full", folds[j]):
+                strata[tag, split].append(j)
+    global_stats = []
+    scores = []
+    signals = []
+    raw = []
+    splits = []
+    for r in grid:
+        value = r["inflation"]
+        labels = np.load(
+            _checked(out / f"{value}.npy", r["sha256"]), allow_pickle=False
+        )
+        ntaxa = _sizes(labels, taxa)
+        ok = ntaxa[labels] >= minimum
+        orig = eligible[base]
+        merged = np.zeros(len(names), dtype=bool)
+        split = np.zeros(len(names), dtype=bool)
+        # Distinguish a gained neighbor from a baseline family losing members.
+        merged[labels[base != base[labels]]] = True
+        split[base[labels != labels[base]]] = True
+        global_stats.append(
+            dict(
+                **r,
+                eligible=int((ntaxa >= minimum).sum()),
+                eligible_proteins=int(ok.sum()),
+                lost=int((orig & ~ok).sum()),
+                gained=int((ok & ~orig).sum()),
+                split=int(split[chosen].sum()),
+                mixed=int(merged[ntaxa >= minimum].sum()),
+            )
+        )
+        ratios = []
+        for kind in ("together", "apart"):
+            a, b = data[kind]
+            correct = (labels[a] == labels[b]) == (kind == "together")
+            count = np.bincount(base[a], minlength=len(names))
+            ok_count = np.bincount(base[a], weights=correct, minlength=len(names))
+            ratios.append(
+                np.divide(
+                    ok_count, count, out=np.full(len(names), np.nan), where=count > 0
+                )
+            )
+        retained = np.bincount(base[ok], minlength=len(names))
+        mixed = np.bincount(base[merged[labels]], minlength=len(names))
+        for (tag, fold), which in strata.items():
+            measures = _signal(labels, ntaxa, idx[which], minimum)
+            kept = measures["eligible"]
+            was = baseline[which]
+            signals.append(
+                dict(
+                    inflation=value,
+                    panel=tag,
+                    fold=fold,
+                    n=len(which),
+                    **{k: int(v.sum()) for k, v in measures.items()},
+                    gain=int((kept & ~was).sum()),
+                    loss=int((~kept & was).sum()),
+                    rate=float(kept.mean()),
+                )
+            )
+        for (tag, fold), which in by_size.items():
+            counts = _anchor_stats(ratios, which)
+            scores.append(
+                dict(
+                    inflation=value,
+                    panel=tag,
+                    fold=fold,
+                    **counts,
+                    split=int(split[which].sum()),
+                    copies=int(sizes[which].sum()),
+                    below_minimum=int((sizes[which] - retained[which]).sum()),
+                    in_mixed=int(mixed[which].sum()),
+                )
+            )
+        if value > original:
+            splits.extend(
+                _children(
+                    base, labels, taxa, sizes, chosen, families, value, ratios[0], args
+                )
+            )
+        for i in chosen:
+            raw.append(
+                dict(
+                    family=families[i],
+                    size=int(sizes[i]),
+                    inflation=value,
+                    fold=_fold(families[i]),
+                    retained=ratios[0][i],
+                    separated=ratios[1][i],
+                    eligible=int(retained[i]),
+                    mixed=int(mixed[i]),
+                    split=int(split[i]),
+                )
+            )
+        for j, v in enumerate(_signal(labels, ntaxa, idx, minimum)["eligible"]):
+            cases[j][str(value)] = int(v)
+    for j, c in enumerate(cases):
+        c["fold"] = folds[j]
+        c["family"] = families[idx[j, 0]]
+        for k in ("query", "distant", "native", "relative"):
+            c[k] = names[int(c[k])]
+    picks = {}
+    recommendations = []
+    for tag in dict.fromkeys(tag for tag, _ in by_size):
+        picks[tag] = {}
+        for key, rows, metric in [
+            ("signal", signals, "rate"),
+            ("balanced", scores, "balanced"),
+        ]:
+            subset = [r for r in rows if r["panel"] == tag]
+            value = _best(subset, metric, original)
+            picks[tag][key] = value
+            test = next(
+                (r for r in subset if r["fold"] == "test" and r["inflation"] == value),
+                {},
+            )
+            train = next(
+                (r for r in subset if r["fold"] == "train" and r["inflation"] == value),
+                {},
+            )
+            recommendations.append(
+                dict(
+                    panel=tag,
+                    objective="hgt_retention"
+                    if key == "signal"
+                    else "neighborhood_balance",
+                    inflation=value or "unassessed",
+                    training_score=train.get(metric, ""),
+                    test_score=test.get(metric, ""),
+                    test_cases=test.get("n", test.get("families", "")),
+                    test_eligible=test.get("eligible", ""),
+                    test_positive=test.get("positive_n", ""),
+                    test_negative=test.get("negative_n", ""),
+                )
+            )
+    _table(out / "global.tsv", global_stats)
+    _table(out / "neighborhoods.tsv", scores)
+    _table(
+        out / "signal.tsv",
+        signals,
+        "inflation panel fold n pair trio complete eligible gain loss rate".split(),
+    )
+    _table(
+        out / "case-history.tsv",
+        cases,
+        [
+            "query",
+            "distant",
+            "native",
+            "relative",
+            *map(lambda r: str(r["inflation"]), grid),
+            "fold",
+            "family",
+        ],
+    )
+    _table(out / "family-history.tsv", raw)
+    _table(out / "recommendations.tsv", recommendations)
+    _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa)
+    logger.info(
+        "Training picks across all sizes. HGT retention: {}. Neighborhood balance: {}.",
+        picks["all"]["signal"] or "unassessed",
+        picks["all"]["balanced"] or "unassessed",
+    )
+    return picks
+
+
+def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
+    """Intersect new clusters with each parent before counting usable child taxa."""
+    # Do not let members pulled in from other parents prop up a small child.
+    subset = np.flatnonzero(sizes[base] >= args.large)
+    if not len(subset):
+        return
+    keys = base[subset].astype(np.int64) * len(base) + labels[subset]
+    unique, parts, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    parts = parts.ravel()
+    parents = unique // len(base)
+    good = _sizes(parts, taxa[subset])[: len(counts)] >= args.min_taxa
+    largest = np.zeros(len(base), dtype=int)
+    np.maximum.at(largest, parents, counts)
+    count = np.bincount(parents[good], minlength=len(base))
+    kept = np.bincount(parents[good], weights=counts[good], minlength=len(base))
+    for i in chosen[sizes[chosen] >= args.large]:
+        fraction = kept[i] / sizes[i]
+        evidence = links[i]
+        if count[i] < 2:
+            reason = "fewer_than_two_eligible_children"
+        elif fraction < args.min_retained:
+            reason = "low_copy_retention"
+        elif np.isfinite(evidence) and evidence < args.min_retained:
+            reason = "low_link_retention"
+        else:
+            reason = "candidate" if np.isfinite(evidence) else "size_only"
+        yield dict(
+            family=families[i],
+            proteins=int(sizes[i]),
+            inflation=value,
+            largest=int(largest[i]),
+            children=int(count[i]),
+            eligible=int(kept[i]),
+            coverage=float(fraction),
+            link_retention=float(evidence) if np.isfinite(evidence) else "",
+            status=reason,
+        )
+
+
+def _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa):
+    """Record suggested working groups without creating replacement memberships."""
+    best = {}
+    for row in splits:
+        if row["status"] in ("candidate", "size_only"):
+            name = row["family"]
+            # Prefer the smallest worst-case alignment, breaking ties by
+            # coverage and then by the gentlest increase in inflation.
+            rank = (row["largest"], -row["eligible"], row["inflation"])
+            if name not in best or rank < best[name][0]:
+                best[name] = (rank, row)
+    large = chosen[sizes[chosen] >= args.large]
+    selection = []
+    for i in large:
+        group = families[i]
+        if group in best:
+            selection.append(best[group][1])
+        else:
+            selection.append(
+                dict(family=group, proteins=int(sizes[i]), status="keep_parent")
+            )
+    fields = "family proteins inflation largest children eligible coverage link_retention status".split()
+    _table(out / "split-options.tsv", splits, fields)
+    _table(out / "alignment-groups.tsv", selection, fields)
+    # Every suggested parent retains all its members, even in tiny pieces.
+    # A stable representative ID names the child only inside this parent.
+    with (out / "alignment-members.tsv").open("w") as f:
+        print(
+            "family",
+            "inflation",
+            "child",
+            "taxon",
+            "protein_id",
+            "eligible",
+            sep="\t",
+            file=f,
+        )
+        for v in sorted({row["inflation"] for _, row in best.values()}):
+            labels = np.load(out / f"{v}.npy", allow_pickle=False)
+            selected = np.zeros(len(base), dtype=bool)
+            for i in large:
+                if families[i] in best and best[families[i]][1]["inflation"] == v:
+                    selected[i] = True
+            children = defaultdict(list)
+            for i in np.flatnonzero(selected[base]):
+                children[base[i], labels[i]].append(i)
+            for (parent, _), members in children.items():
+                ok = len({taxa[i] for i in members}) >= args.min_taxa
+                for i in members:
+                    print(
+                        families[parent],
+                        v,
+                        ids[members[0]][1],
+                        *ids[i],
+                        int(ok),
+                        sep="\t",
+                        file=f,
+                    )
+    logger.info(
+        "Suggested splits for {} of {} large families. Keep originals for HGT inference.",
+        len(best),
+        len(large),
+    )

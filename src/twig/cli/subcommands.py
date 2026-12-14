@@ -739,6 +739,158 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
     return parser
 
 
+def get_parser_families_calibrate(
+    parser: ArgumentParser | None = None,
+) -> ArgumentParser:
+    """Configure global MCL inflation calibration.
+
+    Parameters
+    ----------
+    parser : ArgumentParser, optional
+        Parent subparser collection.
+
+    Returns
+    -------
+    ArgumentParser
+        Configured command.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If registration conflicts with another command.
+    """
+    parser = command_parser(
+        parser,
+        "families-calibrate",
+        "Compare MCL inflation for HGT retention and large-family alignment.",
+        usage="twig families-calibrate -i DIR -f DIR -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+              twig families-calibrate \
+                -i search/ \
+                -f families/ \
+                -o calibration/ \
+                --min-taxa 6
+
+              twig families-calibrate \
+                -i search/ \
+                -f families/ \
+                -o genomic-calibration/ \
+                --prepared prepared/ \
+                --hgt-group A,B=C,D \
+                --inflation 1.1 1.4 1.8 2.5 \
+                --threads 4
+
+            HGT groups
+              A and B are focal taxa. Each uses the other and C,D as
+              relatives. Remaining taxa supply the distant comparisons.
+              Alternatively pass four protein IDs per row in --hgt-cases.
+
+            Workflow and output files
+              https://eaton-lab.org/twig/families-calibrate/
+        """),
+    )
+    parser.description = _command_outline(
+        "calibrate global MCL inflation",
+        "Compare alternative partitions of one verified search graph. The original families remain the baseline and are always included.",
+        "Inspect large-family splits within their original boundaries. Add prepared genome annotations for neighborhood checks and specify HGT comparisons to measure retention of candidate relationships.",
+        "Recommendations are advisory. This command never replaces memberships, runs DIAMOND or changes filtering settings.",
+    )
+    io = parser.add_argument_group("Input and output")
+    io.add_argument(
+        "-i",
+        "--search",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Completed twig diamond-pw search.",
+    )
+    io.add_argument(
+        "-f",
+        "--families",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="Baseline twig families output for this search.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New directory for comparisons and recommendations.",
+    )
+    io.add_argument(
+        "-p",
+        "--prepared",
+        type=Path,
+        metavar="DIR",
+        help="Matching twig prepare output with native GFFs.",
+    )
+    h = io.add_mutually_exclusive_group()
+    h.add_argument(
+        "--hgt-group",
+        action="append",
+        metavar="FOCAL=RELATIVES",
+        help="Comma-separated sample IDs per side. Repeat for each clade. Requires -p.",
+    )
+    h.add_argument(
+        "--hgt-cases",
+        type=Path,
+        metavar="TSV",
+        help="Known quartets with query, distant, native and relative columns.",
+    )
+    grid = parser.add_argument_group("Calibration")
+    grid.add_argument(
+        "--inflation",
+        type=float,
+        nargs="+",
+        default=[1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5],
+        metavar="I",
+        help="MCL grid (default: %(default)s).",
+    )
+    grid.add_argument(
+        "--min-taxa",
+        type=int,
+        default=2,
+        help="Biological taxa per eligible group (default: %(default)s).",
+    )
+    grid.add_argument(
+        "--large",
+        type=int,
+        default=101,
+        help="Minimum parent size for split advice (default: %(default)s proteins).",
+    )
+    grid.add_argument(
+        "--min-retained",
+        type=float,
+        default=0.8,
+        help="Required copy and available conserved-link retention for splits (default: %(default)s).",
+    )
+    exe = parser.add_argument_group("Execution")
+    exe.add_argument(
+        "--reuse",
+        type=Path,
+        metavar="DIR",
+        help="Reuse matching partitions from a prior calibration.",
+    )
+    exe.add_argument(
+        "--threads",
+        type=int,
+        default=1,
+        help="Threads for graph construction and each sequential MCL run.",
+    )
+    exe.add_argument(
+        "--mcl",
+        default="mcl",
+        metavar="EXE",
+        help="MCL executable (default: %(default)s).",
+    )
+    return parser
+
+
 def get_parser_consensus_fasta(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return a parser for consensus-fasta tool."""
     KWARGS = dict(

@@ -117,6 +117,35 @@ PEP order. You can add matching CDS or annotation paths to the existing
 sample rows after the protein search. `--workers` controls preparation and
 export processes.
 
+### Native gene neighborhoods
+
+With verified Twig memberships, `prepare` indexes gene order for samples that
+have a genomic GFF, a resolved parent map and either a genome FASTA or
+`source_kind=genome`. A transcript-coordinate GFF cannot supply genomic
+neighbors. Samples without usable inputs still participate in CDS export.
+An external reference is optional. Each annotated genome supplies its own
+gene order.
+
+Start with `prepared/neighborhoods/annotation-coverage.tsv`. Compare
+`linked` with `assigned` to check coordinate coverage. `bracketable` counts
+proteins with informative neighbors on both sides. A missing flank may
+reflect a contig end. It provides no evidence for separating copies.
+
+Twig looks up to ten genes in each direction. It uses the full assigned
+inventory so families below the alignment threshold can still provide
+anchors. The original memberships, isoforms and CDS exports are unchanged.
+
+* `loci.tsv.gz` records the local family order at each parent.
+* `conserved-pairs.tsv.gz` and `candidate-paralogs.tsv.gz` give pairs of
+  one-based data row numbers in the locus table, excluding the header.
+  These are comparisons for evaluating alternative partitions.
+* `index.json` summarizes linkage by sample. `prepare.json` records the
+  source paths and checksums for reuse.
+
+Define recipient hypotheses later in [twig families-refine](families-refine.md).
+Changing the comparisons does not require rebuilding the index. You can
+also continue directly to [alignment calibration](align-calibrate.md).
+
 New per-family CDS and parent tables use a consistent order by taxon and
 canonical protein ID. Reordering sample rows, FASTA records or membership
 rows therefore gives the aligner the same sequence order. If you repeat a

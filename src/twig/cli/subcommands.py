@@ -843,7 +843,7 @@ def get_parser_families_refine(
         "--hgt-group",
         action="append",
         metavar="FOCAL=RELATIVES",
-        help="Comma-separated sample IDs per side. Repeat for each clade. Requires -p.",
+        help="Repeat for disjoint focal sets. Requires prepared genomic maps.",
     )
     h.add_argument(
         "--hgt-cases",

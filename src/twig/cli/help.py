@@ -74,8 +74,8 @@ class TwigHelpFormatter(RawDescriptionHelpFormatter):
 WORKFLOW_COMMANDS = (
     "diamond-pw",
     "families",
-    "families-refine",
     "prepare",
+    "families-refine",
     "align-calibrate",
     "align",
     "review",

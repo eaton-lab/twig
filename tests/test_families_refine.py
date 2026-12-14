@@ -200,6 +200,57 @@ def test_families_refine_cli(tmp_path, monkeypatch, capsys):
         report / "neighborhoods.tsv"
     ).read_bytes()
     assert main(options + "-o replay") == 1
+    # Extend the original manifest without repeating the protein searches.
+    codon = dict(
+        zip(
+            "ACDEFGHIKLMNPQRSTVWY",
+            "GCT TGT GAT GAA TTT GGT CAT ATT AAA CTT ATG AAT CCT CAA CGT TCT ACT GTT TGG TAT".split(),
+        )
+    )
+    dna = []
+    gff = ["##gff-version 3"]
+    cds = []
+    pos = 1
+    for idx, protein in enumerate(seq.splitlines()[1::2]):
+        nt = "".join(codon[c] for c in protein)
+        cds.append(f">p{idx}\n{nt}\n")
+        dna.append(nt)
+        end = pos + len(nt) - 1
+        for kind, phase, attrs in [
+            ("gene", ".", f"ID=g{idx}"),
+            ("mRNA", ".", f"ID=p{idx};Parent=g{idx}"),
+            ("CDS", "0", f"Parent=p{idx}"),
+        ]:
+            gff.append(f"chr1\ttest\t{kind}\t{pos}\t{end}\t.\t+\t{phase}\t{attrs}")
+        pos = end + 1
+    (tmp_path / "genome.fa").write_text(">chr1\n" + "".join(dna) + "\n")
+    (tmp_path / "cds.fa").write_text("".join(cds))
+    (tmp_path / "a.gff").write_text("\n".join(gff) + "\n")
+    (tmp_path / "samples.tsv").write_text(
+        "taxon\tpep\tcds\tgff\tgenome\n"
+        + "".join(f"{t}\ta.fa\tcds.fa\ta.gff\tgenome.fa\n" for t in "ABC")
+    )
+    (tmp_path / "study.tsv").write_text(
+        "contrast\tmode\tfocal\trelatives\ntip\tterminal\tA\tB\n"
+    )
+    assert (
+        main(
+            "prepare -i samples.tsv -g families/memberships.tsv --min-taxa 3 -o prepared"
+        )
+        == 0
+    )
+    native = tmp_path / "prepared/neighborhoods"
+    coverage = _read(native / "annotation-coverage.tsv")
+    assert len(coverage) == 3 and all(r["linked"] == "8" for r in coverage)
+    short = "families-refine -i prepared --study-design study.tsv --min-taxa 3 --inflation 1.4 --reuse calibration "
+    assert main(short + "-o nested") == 0
+    rows = _read(tmp_path / "nested/study-retention.tsv")
+    assert len(rows) == 2 and all(
+        r["comparisons"] == "0" and r["rate"] == "unassessed" for r in rows
+    )
+    (native / "loci.tsv.gz").write_bytes(b"damaged")
+    assert main(short + "-o stale") == 1
+    assert not (tmp_path / "stale").exists()
     (report / "1.4.npy").write_bytes(b"damaged")
     assert main(options + "-o broken --reuse calibration") == 1
     assert not (tmp_path / "broken").exists()
@@ -241,3 +292,88 @@ def test_scores_include_hgt_gain_and_keep_parents(tmp_path):
         for row in _read(tmp_path / "alignment-groups.tsv")
     )
     assert not _read(tmp_path / "alignment-members.tsv")
+
+
+def test_co_descendants_can_hide_a_shared_copy(tmp_path, monkeypatch):
+    from twig.seqlab.study_design import _study
+
+    path = tmp_path / "design.tsv"
+    path.write_text(
+        "contrast\tmode\tfocal\trelatives\n"
+        "tip\tterminal\tA,B\tC\n"
+        "stem\tancestral\tA,B\tC\n"
+    )
+    taxa = list("ABCD")
+    contrasts = _study(path, set(taxa))
+    assert contrasts["stem"]._pools("A", set(taxa)) == ({"C"}, {"D"})
+    # The shared copy in B outscores the outside match in D. A second
+    # A locus is the reciprocal match to the near comparison in C.
+    hits = {
+        (0, 1): [[130, 1], [1, 130]],
+        (1, 0): [[130, 1], [1, 130]],
+        (0, 2): [[80], [100]],
+        (2, 0): [[80, 100]],
+        (0, 3): [[100], [5]],
+        (3, 0): [[100, 5]],
+        (1, 2): [[100], [80]],
+        (2, 1): [[100, 80]],
+        (1, 3): [[50], [40]],
+        (3, 1): [[50, 40]],
+    }
+    reads = []
+
+    def read(path, k, *args):
+        reads.append(k)
+        return sparse.csr_matrix(hits[k])
+
+    monkeypatch.setattr(
+        evidence,
+        "_hit_index",
+        lambda source: {k: dict(path="x", sha256=k) for k in hits},
+    )
+    monkeypatch.setattr(evidence, "_read_block", read)
+    cases = evidence._challenge(
+        tmp_path,
+        {},
+        range(6),
+        [[1, 1], [1, 1], [1], [1]],
+        {i: i for i in range(6)},
+        taxa,
+        contrasts,
+    )
+    assert cases["tip"] == []
+    assert cases["stem"] == [(100.0, 0, 5, 1, 4, 80.0, 100.0)]
+    assert reads.count((0, 2)) == reads.count((2, 0)) == 1
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "",
+        "foo\tterminal\tA\tA",
+        "foo\tterminal\tA\tX",
+        "foo\tstem\tA\tB",
+        "foo\tterminal\tA\t",
+        "foo\tterminal\tA,B\tC",
+        "foo\tancestral\tA\tB",
+        "foo\tterminal\tA\tB\nfoo\tterminal\tB\tC",
+    ],
+)
+def test_invalid_study_design(tmp_path, row):
+    from twig.seqlab.study_design import _study
+
+    path = tmp_path / "design.tsv"
+    path.write_text("contrast\tmode\tfocal\trelatives\n" + row + "\n")
+    with pytest.raises(TwigError):
+        _study(path, set("ABC"))
+
+
+def test_no_transcript_neighborhoods():
+    from twig.seqlab.native_neighborhoods import _available
+
+    meta = dict(
+        samples={t: dict(gff="annotation.gff", genome="assembly.fa") for t in "ABC"},
+        effective_parent_maps={"A": "map", "B": "map"},
+        source_kind={"B": "transcriptome"},
+    )
+    assert _available(meta) == {"A"}

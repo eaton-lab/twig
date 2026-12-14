@@ -27,8 +27,8 @@ nav:
     - Commands:
       - diamond-pw.md
       - families.md
-      - families-calibrate.md
       - prepare.md
+      - families-refine.md
       - align-calibrate.md
       - align.md
       - align-review.md

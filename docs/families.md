@@ -21,7 +21,7 @@ sample-pair score blocks processed at once. Lower it when the largest pairs
 use too much memory.
 
 To compare inflation values on this same graph, run
-[twig families-calibrate](families-calibrate.md). It keeps this directory intact
+[twig families-refine](families-refine.md). It keeps this directory intact
 and suggests smaller alignment groups separately from the full HGT families.
 
 ## Choose scoring and inflation

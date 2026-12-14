@@ -1,18 +1,71 @@
-# twig families-calibrate
+# twig families-refine
 
-Use this optional step after [twig families](families.md) to answer two questions.
+Use this optional step after [twig families](families.md) and
+[twig prepare](prepare.md#native-gene-neighborhoods) to answer two questions.
 
 1. Which inflation value keeps similarity-selected comparisons together in families with enough taxa to infer a tree?
 2. For each large family, can we align smaller groups while retaining most proteins and conserved genomic relationships?
 
 Keep the original families for HGT inference. A transfer and a native homolog may fall into different subgroups. The command writes a separate report directory. It never edits family memberships or starts alignments.
 
+## Compare nested recipient hypotheses
+
+Keep one tab-separated `study.tsv` beside your sample sheet. For example,
+suppose A and B form a clade, C and D are close relatives, and the panel
+contains at least one more taxon.
+
+```text
+contrast	mode	focal	relatives
+tips	terminal	A,B	C,D
+stem	ancestral	A,B	C,D
+```
+
+For each focal copy in A, the first row uses B, C and D as near comparisons.
+The second row sets B aside because it might share an ancestral acquisition
+with A. C and D still supply the near comparisons. In both rows, taxa outside
+A–D supply the outside hits. Twig repeats the calculation for B. Omitting a
+co-descendant from a comparison has no effect on its membership in the tree.
+
+Use exact sample labels and a different name for each contrast. Use at least
+two focal descendants for an ancestral contrast. You can repeat taxa across
+contrasts, including comparisons nested inside a larger focal set. Keep the
+two lists within each row disjoint and leave at least one outside taxon.
+Automatic comparisons require a single assembly per taxon.
+
+```bash
+twig families-refine \
+  -i prepared/ \
+  --study-design study.tsv \
+  --min-taxa 6 \
+  --threads 4 \
+  -o refined/
+```
+
+This form follows the paths saved by `families` and `prepare`. If you moved
+those directories or used an older release, replace `-i prepared/` with
+`-i search/ -f families/ -p prepared/`. If the earlier preparation lacks a
+neighborhood index, Twig builds one inside the new report. A failed
+checksum on an existing index stops the run.
+
+Read `study-retention.tsv` by contrast and inflation. The numerator
+counts four-protein comparisons retained in one eligible family. A rate of
+`unassessed` means no comparisons qualified. Look up the proteins and their
+alignment split status in `study-cases.tsv`. The same comparison can appear
+in several rows. `case-history.tsv` counts each distinct quartet once across
+the study. Different quartets can still describe the same focal copy.
+These screens test **what clustering preserves**. Neither mode establishes
+that a transfer happened or dates an acquisition.
+
+To revise the design, choose a new output directory and add
+`--reuse refined/` to reuse the matching partitions. Keep the original
+membership table for reconciliation.
+
 ## Compare the global graph
 
 Use the completed [DIAMOND search](diamond-pw.md) and the baseline family directory from the same run. The baseline inflation is included automatically. For a first pass without annotations, run
 
 ```bash
-twig families-calibrate \
+twig families-refine \
   -i search/ \
   -f families/ \
   -o size-trial/ \
@@ -30,7 +83,7 @@ Without supporting evidence the cross-clade and neighborhood recommendations are
 Add the matching [twig prepare](prepare.md) directory for native GFFs and parent maps. Reuse saved partitions to avoid repeating MCL. Supply exact taxon labels from your sample manifest. This example uses the comparison groups in a 15-taxon plant pilot.
 
 ```bash
-twig families-calibrate \
+twig families-refine \
   -i search/ \
   -f families/ \
   -p prepared/ \
@@ -75,6 +128,9 @@ Among qualifying splits, Twig minimizes the size of the largest child, then favo
 Keep `results.json`, the per-inflation logs and the partition arrays together. Use `--reuse` with that directory and a fresh output path. Only matching graph, membership, inventory size and MCL version are accepted. Cached assignments are checked against their hashes. New inflation values require the original search files and MCL. Numerical failures reported by MCL can invalidate a partition even with exit status zero. Inspect `rejected` in `results.json`. Exclude failed settings from subsequent grids.
 
 ## Worked example from the 15-taxon panel
+
+The numbers below use the two terminal `--hgt-group` comparisons shown
+above. Adding an ancestral contrast changes which comparisons are counted.
 
 **What is known here?** We used the observed proteins. We inserted no transfers and assigned no tree discordance a true HGT label. The same DIAMOND search contributes both the graph and the choice of comparisons. Holding out families tests the clustering recommendation on different families, but it provides no independent measure of HGT sensitivity or specificity. A single giant cluster could score perfectly on retention alone. The field names `hgt_retention`, `hgt_tested` and `hgt_at_risk` refer to opportunities for comparison.
 

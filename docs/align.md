@@ -86,7 +86,7 @@ with the same coverage rules.
 
 ## Use calibrated subgroups as alignment guides
 
-For a large family, compare the standard hybrid run with a second run using [twig families-calibrate](families-calibrate.md). Both runs use the same prepared CDS and the original family boundaries. For example, from the 15-taxon plant pilot,
+For a large family, compare the standard hybrid run with a second run using [twig families-refine](families-refine.md). Both runs use the same prepared CDS and the original family boundaries. For example, from the 15-taxon plant pilot,
 
 ```bash
 twig align \
@@ -101,7 +101,7 @@ twig align \
   --family-calibration calibrated/
 ```
 
-The two calibration options serve different purposes. `--settings` reads a profile from `align-calibrate` to set alignment parameters. `--family-calibration` reads clustering suggestions from `families-calibrate`. You can use both when the profile uses the hybrid engine. Supply the calibration directory containing `results.json`, `alignment-groups.tsv` and `alignment-members.tsv`. Twig verifies their checksums, the baseline family inventory, the prepared annotation receipt when used for calibration, and the members of each selected split.
+The two calibration options serve different purposes. `--settings` reads a profile from `align-calibrate` to set alignment parameters. `--family-calibration` reads clustering suggestions from `families-refine`. You can use both when the profile uses the hybrid engine. Supply the calibration directory containing `results.json`, `alignment-groups.tsv` and `alignment-members.tsv`. Twig verifies their checksums, the baseline family inventory, the prepared annotation receipt when used for calibration, and the members of each selected split.
 
 1. Twig trims sequences and selects isoforms across the original family. The same filtering and coverage rules apply to both runs.
 2. For a `candidate` or `size_only` split, Twig separately aligns the intact proteins of each eligible subgroup with at least two intact copies. MAFFT merges these profiles and includes the remaining intact proteins as individual sequences. Twig verifies that the merge preserves every residue and each subgroup alignment. With fewer than two usable profiles it uses the standard backbone.

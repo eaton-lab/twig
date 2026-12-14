@@ -1,15 +1,12 @@
 """Evaluate global partitions by frozen baseline family size and evidence class."""
 
 import csv
-
 import hashlib
-
 from collections import defaultdict
 
-
 import numpy as np
-
 from loguru import logger
+
 from twig.seqlab.family_context import _checked
 from twig.utils import TwigError
 
@@ -264,6 +261,9 @@ def _score(args, out, original, grid, base, families, ids, samples, pairs, contr
         signals,
         "inflation panel fold n pair trio complete eligible gain loss rate".split(),
     )
+    _split_report(
+        out, splits, chosen, sizes, families, args, base, ids, taxa, cases, original
+    )
     _table(
         out / "case-history.tsv",
         cases,
@@ -272,14 +272,14 @@ def _score(args, out, original, grid, base, families, ids, samples, pairs, contr
             "distant",
             "native",
             "relative",
-            *map(lambda r: str(r["inflation"]), grid),
+            *(str(r["inflation"]) for r in grid),
             "fold",
             "family",
+            "alignment_check",
         ],
     )
     _table(out / "family-history.tsv", raw)
     _table(out / "recommendations.tsv", recommendations)
-    _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa)
     logger.info(
         "Training picks across all sizes. HGT retention: {}. Neighborhood balance: {}.",
         picks["all"]["signal"] or "unassessed",
@@ -327,7 +327,9 @@ def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
         )
 
 
-def _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa):
+def _split_report(
+    out, splits, chosen, sizes, families, args, base, ids, taxa, cases, original
+):
     """Record suggested working groups without creating replacement memberships."""
     best = {}
     for row in splits:
@@ -350,7 +352,16 @@ def _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa):
             )
     fields = "family proteins inflation largest children eligible coverage link_retention status".split()
     _table(out / "split-options.tsv", splits, fields)
-    _table(out / "alignment-groups.tsv", selection, fields)
+    # Overlay the controls only after selecting a split. Otherwise held-out
+    # HGT labels would influence the suggested alignment groups.
+    tracked = {}
+    for case in cases:
+        case["alignment_check"] = "baseline_ineligible"
+        if case[str(original)]:
+            case["alignment_check"] = "parent_unchanged"
+            if case["family"] in best:
+                for key in ("query", "distant", "native", "relative"):
+                    tracked[case[key]] = None
     # Every suggested parent retains all its members, even in tiny pieces.
     # A stable representative ID names the child only inside this parent.
     with (out / "alignment-members.tsv").open("w") as f:
@@ -376,6 +387,8 @@ def _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa):
             for (parent, _), members in children.items():
                 ok = len({taxa[i] for i in members}) >= args.min_taxa
                 for i in members:
+                    if ids[i][1] in tracked:
+                        tracked[ids[i][1]] = (members[0], ok)
                     print(
                         families[parent],
                         v,
@@ -385,6 +398,34 @@ def _split_report(out, splits, chosen, sizes, families, args, base, ids, taxa):
                         sep="\t",
                         file=f,
                     )
+    for case in cases:
+        if not case[str(original)] or case["family"] not in best:
+            continue
+        row = best[case["family"]][1]
+        pieces = {tracked[case[k]] for k in ("query", "distant", "native", "relative")}
+        if None in pieces:
+            raise TwigError(
+                "A baseline HGT control is missing from the proposed groups"
+            )
+        if len(pieces) > 1:
+            status = "split_across_children"
+        elif not next(iter(pieces))[1]:
+            status = "below_coverage"
+        else:
+            status = "intact"
+        case["alignment_check"] = status
+        row["hgt_tested"] = row.get("hgt_tested", 0) + 1
+        row["hgt_at_risk"] = row.get("hgt_at_risk", 0) + int(status != "intact")
+    _table(
+        out / "alignment-groups.tsv", selection, fields + ["hgt_tested", "hgt_at_risk"]
+    )
+    tested = sum(r.get("hgt_tested", 0) for r in selection)
+    if tested:
+        logger.info(
+            "Child alignments alone would lose {} of {} baseline HGT controls in proposed splits. Inspect case-history.tsv.",
+            sum(r.get("hgt_at_risk", 0) for r in selection),
+            tested,
+        )
     logger.info(
         "Suggested splits for {} of {} large families. Keep originals for HGT inference.",
         len(best),

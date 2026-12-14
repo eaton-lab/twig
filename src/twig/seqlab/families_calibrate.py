@@ -55,9 +55,14 @@ def _cache(path, receipt, n):
         raise TwigError(
             "Partition cache does not match graph, memberships, MCL or inventory"
         )
-    grid = {r["inflation"]: r for r in data["grid"]}
-    if len(grid) != len(data["grid"]):
+    # A prior rejected setting has a diagnostic log but no usable partition.
+    # Recheck the log instead of silently launching the same failed job.
+    entries = data["grid"] + data.get("rejected", [])
+    grid = {r["inflation"]: r for r in entries}
+    if len(grid) != len(entries):
         raise TwigError("Duplicate cache setting")
+    for row in data.get("rejected", []):
+        row["log_sha256"] = data["hashes"][f"{row['inflation']}.log"]
     return grid
 
 
@@ -120,6 +125,8 @@ def _partition(args, graph, out, n, value, cached, base):
             "Ignoring inflation {} due to MCL numerical failure: {}", value, problem
         )
         return {"inflation": value, "rejected": problem}
+    if cached and "rejected" in cached:
+        raise TwigError("Cached rejection does not match the MCL log")
     path = out / f"{value}.npy"
     if cached:
         previous = _checked(args.reuse / path.name, cached["sha256"])
@@ -158,7 +165,7 @@ def _partition(args, graph, out, n, value, cached, base):
 
 
 def _calibrate(args, out, tmp):
-    from twig.seqlab.calibration_evidence import _evidence, _clades
+    from twig.seqlab.calibration_evidence import _clades, _evidence
     from twig.seqlab.calibration_score import _score
 
     start = monotonic()

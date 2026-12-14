@@ -5,10 +5,12 @@ import gzip
 import json
 from collections import defaultdict
 from itertools import combinations
+
 import numpy as np
 from loguru import logger
+
 from twig.seqlab.diamond_pw import _hit_index
-from twig.seqlab.family_context import _index, _match, _markers
+from twig.seqlab.family_context import _index, _markers, _match
 from twig.seqlab.family_graph import _read_block
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file

@@ -38,6 +38,7 @@ def test_every_command_documents_its_options():
     [
         ("diamond-pw", "DIAMOND search"),
         ("families", "Family clustering"),
+        ("families-calibrate", "Calibration"),
         ("prepare", "Family membership"),
         ("align", "Alignment profile"),
         ("align-calibrate", "Alignment profiles"),
@@ -93,6 +94,7 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
     if command in {
         "diamond-pw",
         "families",
+        "families-calibrate",
         "prepare",
         "align",
         "align-calibrate",

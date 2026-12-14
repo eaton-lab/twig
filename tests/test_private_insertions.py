@@ -1,5 +1,6 @@
 """Verify opt-in compaction, evidence coordinates and conservative placement."""
 
+import hashlib
 import json
 import random
 
@@ -35,6 +36,16 @@ def test_policy_validation_and_default():
     for invalid in ["unknown", "shared", "checked"]:
         with pytest.raises(TwigError, match="insertion-policy"):
             _grid(["align-cds.insertion-policy=" + invalid])
+
+
+def test_reject_changed_private_codon_even_without_marker():
+    ledger = [dict(compact_nt=3, expanded_nt=3, start_nt=3, end_nt=6, sequence="ACT")]
+    digest = hashlib.sha256(b"GCTACTTTC").hexdigest()
+    args = ("GCTTTC", None, [(0, 9)], {})
+    assert _events(*args, ledger, expected_sha256=digest) == []
+    for changed in [[], [dict(ledger[0], sequence="ACG")]]:
+        with pytest.raises(TwigError, match="pretrimmed CDS"):
+            _events(*args, changed, expected_sha256=digest)
 
 
 def test_compact_roundtrip_with_frames_and_original_intervals():

@@ -1,6 +1,7 @@
 """Trace frame evidence without modifying alignment rows or inferring missing bases."""
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -47,10 +48,16 @@ def _projection(raw, final):
     return {left[j]: (j, token) for j, token in final if left[j] == right[j]}
 
 
-def _events(raw, filtered, intervals, audit, private=()):
+def _events(raw, filtered, intervals, audit, private=(), *, expected_sha256=None):
     """Report positions in source CDS, pretrim sequence and both alignment axes."""
     rows = _codons(raw)
     restored = _restore_private(raw, private)
+    if expected_sha256 is not None:
+        # The FASTA checksum cannot detect a missing entry or a substitution
+        # in the separate insertion record. Check even copies without markers.
+        sequence = restored.replace("!", "").replace("-", "").upper()
+        if hashlib.sha256(sequence.encode()).hexdigest() != expected_sha256:
+            raise TwigError("Private insertion record disagrees with pretrimmed CDS")
     size = len(restored) - restored.count("!") - restored.count("-")
     observed = set(_markers(restored))
     supported = {
@@ -125,6 +132,9 @@ def _write_frames(pre, aligned, post, *, engine=None):
     trim = json.loads(ev.read_text())["sequences"]
     audit = engine["frame_audit"]["copies"]
     private = engine.get("private_insertions", {}).get("copies", {})
+    compact = engine.get("hybrid_settings", {}).get("insertion-policy", "all") != "all"
+    if compact and "copies" not in engine.get("private_insertions", {}):
+        raise TwigError("Missing private insertion record for frame evidence")
     final = post.with_suffix(".nt.fa")
     has_filter = final.is_file()
     filtered = dict(_unique_fasta(final)) if has_filter else {}
@@ -141,6 +151,7 @@ def _write_frames(pre, aligned, post, *, engine=None):
                 trim[name]["retained_intervals"],
                 details,
                 private.get(name, ()),
+                expected_sha256=trim[name]["trimmed_cds_sha256"] if compact else None,
             )
             if not has_filter:
                 for event in events:

@@ -84,6 +84,48 @@ time. The ranking measures coverage, shared codons and occupancy. Before
 replaying a winner, compare the positions of partial codons in uncertain
 copies. A profile can win on coverage while losing frameshift evidence.
 
+### Test private insertions without changing the input copies
+
+With independent placement, a long insertion in one copy can add thousands
+of gaps to the other rows. Compare how Twig represents those insertions
+on the same families. Keep the original pretrimmed CDSs for all comparisons.
+
+```bash
+twig align-calibrate \
+  -i prepared/ \
+  --groups OG10 OG11 \
+  --vary align-cds.enrichment-method=independent-local \
+  --vary align-cds.insertion-policy=all,shared,checked \
+  --vary align-cds.audit-frames=true \
+  -o calibration-insertions/
+```
+
+| Policy | Which codons reach post-filtering? |
+| --- | --- |
+| `all` | Keep all independently placed insertion columns. This is the default for independent placement. |
+| `shared` | Keep blocks with multiple carriers intact. Store complete, unambiguous sense codons in single-copy insertions in the engine JSON. Keep partial codons, ambiguous bases and stops in the alignment. |
+| `checked` | First send uncertain placements with conflicting frame evidence, protected copies or weak anchor support to MACSE. Apply the same storage rule to the remaining independent placements. |
+
+Use `independent-local` as the only enrichment method in this comparison.
+Standard hybrid still uses MACSE for additions. A private insertion may be
+genuine. Here “private” means that only one copy occupied that insertion
+block after local comparison. Two insertions at the same boundary may
+remain separate if the comparison failed to establish homology.
+
+**Keep `aligned.nt.fa.engine.json` with `aligned.nt.fa`.** Under `shared`
+and `checked`, the FASTA alone can omit bases. In `private_insertions.copies`,
+each entry contains the omitted sequence and its zero-based, half-open
+`[start_nt, end_nt)` interval on the pretrimmed CDS. The fields `compact_nt`
+and `expanded_nt` identify boundaries on the two nucleotide alignments.
+Twig reconstructs every CDS before accepting the result. Frame reports use
+the original offsets, including omitted bases.
+
+Check `setting-usage.tsv` to see which profiles actually used the policy.
+Compare `omitted_columns_nt` in the engine JSON with the length and membership
+of `filtered.nt.fa`. A narrower raw alignment can change the columns that
+trimAl selects. Inspect shared insertions and frame evidence before using
+the result for tree inference or selection tests.
+
 With `--compare-guarded`, open `frame-changes.tsv` for differences in the
 raw alignments before post-filtering. Each marker is a pair of numbers
 giving the zero-based offset in the ungapped pretrimmed CDS and the number

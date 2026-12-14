@@ -2263,6 +2263,8 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
             | protein addition only for intact copies with local support.
             | independent-local places copies against single anchors and
             | aligns similar insertions. Check for inflated alignment width.
+            | With shared or checked, keep the engine JSON with the FASTA.
+            | It stores private codons and their original CDS coordinates.
             | --audit-frames records peer support for missed frame changes
             | in the engine JSON without altering the alignment.
             | Inspect placements and frame markers before drawing conclusions.
@@ -2316,6 +2318,12 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="maximum MACSE refinement iterations (-1 uses MACSE default) [%(default)s]",
     )
     align.add_argument(
+        "--backbone-strategy",
+        choices=("auto", "fast"),
+        default="auto",
+        help="MAFFT protein backbone [auto]. Fast uses one guide tree and no refinement.",
+    )
+    align.add_argument(
         "--backbone-min-taxa",
         type=int,
         default=_HYBRID_DEFAULTS["backbone-min-taxa"],
@@ -2356,10 +2364,10 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="Hybrid additions [%(default)s]. See experimental methods above.",
     )
     align.add_argument(
-        "--backbone-strategy",
-        choices=("auto", "fast"),
-        default="auto",
-        help="MAFFT protein backbone [auto]. Fast uses one guide tree and no refinement.",
+        "--insertion-policy",
+        choices=("all", "shared", "checked"),
+        default="all",
+        help="Independent-local [all]. Shared stores private sense codons separately. Checked also sends conflicts to MACSE.",
     )
     align.add_argument(
         "--audit-frames",

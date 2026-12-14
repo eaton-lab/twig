@@ -59,6 +59,7 @@ _OPTIONS = {
             "fallback-on-enrichment-error",
             "enrichment-heap-gb",
             "enrichment-method",
+            "insertion-policy",
             "audit-frames",
             "traceback-mb",
         ),
@@ -178,6 +179,8 @@ def _resolve(stages, *, preset="macse"):
             align.pop(key)
     if align["enrichment-method"] == "macse":
         align.pop("enrichment-method")
+    if align["insertion-policy"] == "all":
+        align.pop("insertion-policy")
     if align["backbone-strategy"] == "auto":
         align.pop("backbone-strategy")
     for stage, key in (

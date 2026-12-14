@@ -59,6 +59,13 @@ def _validate_cds(cds, *, evidence, manual=False):
             "Use --backbone-strategy fast with hybrid or mafft-protein and no supplied backbone"
         )
     method = _method(cds.get("enrichment-method", "macse"))
+    policy = cds.get("insertion-policy", "all")
+    if policy not in ("all", "shared", "checked") or (
+        policy != "all" and method != "independent-local"
+    ):
+        raise TwigError(
+            "Use --insertion-policy shared or checked with --enrichment-method independent-local"
+        )
     if method != "macse" and not hybrid:
         raise TwigError("Enrichment requires --engine hybrid")
     if cds.get("audit-frames") and (not hybrid or not evidence):

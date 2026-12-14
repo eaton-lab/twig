@@ -6,6 +6,7 @@ from pathlib import Path
 
 from twig.locus.annotation import _unique_fasta
 from twig.seqlab.frame_audit import _markers
+from twig.seqlab.private_insertions import _restore_private, _source_positions
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -46,11 +47,12 @@ def _projection(raw, final):
     return {left[j]: (j, token) for j, token in final if left[j] == right[j]}
 
 
-def _events(raw, filtered, intervals, audit):
+def _events(raw, filtered, intervals, audit, private=()):
     """Report positions in source CDS, pretrim sequence and both alignment axes."""
     rows = _codons(raw)
-    size = sum(len(c.replace("!", "").replace("-", "")) for _, c in rows)
-    observed = set(_markers(raw))
+    restored = _restore_private(raw, private)
+    size = len(restored) - restored.count("!") - restored.count("-")
+    observed = set(_markers(restored))
     supported = {
         (e["offset"], e["missing"]): e for e in audit.get("supported_events", [])
     }
@@ -59,18 +61,17 @@ def _events(raw, filtered, intervals, audit):
     if sum(b - a for a, b in intervals) != size:
         raise TwigError("Frame table and retained CDS intervals disagree")
     positions = {}
-    offset = 0
+    offsets = _source_positions(raw, private)
     for col, codon in rows:
         for base in codon:
             if base not in "!-":
-                positions[offset] = (col, codon)
-                offset += 1
+                positions[next(offsets)] = (col, codon)
     mapped = _projection(rows, _codons(filtered)) if filtered else {}
     result = []
     for pos, missing in sorted(observed | supported.keys()):
-        if pos not in positions:
+        if not 0 <= pos < size:
             raise TwigError("Partial codon outside pretrimmed CDS")
-        col, codon = positions[pos]
+        col, codon = positions.get(pos, (None, None))
         final, token = mapped.get(col, (None, None))
         cursor = pos
         original = None
@@ -94,7 +95,9 @@ def _events(raw, filtered, intervals, audit):
                 pretrim_nt=pos + 1,
                 raw_codon=col,
                 filtered_codon=final,
-                projection="copy_excluded"
+                projection="private_insertion"
+                if col is None
+                else "copy_excluded"
                 if filtered is None
                 else "removed_or_ambiguous"
                 if final is None
@@ -121,6 +124,7 @@ def _write_frames(pre, aligned, post, *, engine=None):
             raise TwigError(f"Changed frame evidence input: {path}")
     trim = json.loads(ev.read_text())["sequences"]
     audit = engine["frame_audit"]["copies"]
+    private = engine.get("private_insertions", {}).get("copies", {})
     final = post.with_suffix(".nt.fa")
     has_filter = final.is_file()
     filtered = dict(_unique_fasta(final)) if has_filter else {}
@@ -132,7 +136,11 @@ def _write_frames(pre, aligned, post, *, engine=None):
         for name, row in _unique_fasta(raw):
             details = audit.get(name, {})
             events = _events(
-                row, filtered.get(name), trim[name]["retained_intervals"], details
+                row,
+                filtered.get(name),
+                trim[name]["retained_intervals"],
+                details,
+                private.get(name, ()),
             )
             if not has_filter:
                 for event in events:

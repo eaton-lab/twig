@@ -372,6 +372,15 @@ def _setting_use(stage, key, profile, stages, engine):
             )
     elif stage == "align-cds":
         mode = options["engine"]
+        if key == "insertion-policy":
+            if options.get("enrichment-method") != "independent-local":
+                return "inactive"
+            if engine is None:
+                return "unassessed"
+            active = "merge" in engine.get("seconds", {}) or (
+                options[key] == "checked" and engine.get("checked_paths", 0) > 0
+            )
+            return "exercised" if active else "inactive"
         if key == "backbone-strategy":
             if mode == "macse":
                 return "inactive"
@@ -466,6 +475,11 @@ def _write_usage(out, results, profiles):
                 **p,
                 "align-cds": {"backbone-strategy": "auto", **p["align-cds"]},
             }
+            for name, p in profiles.items()
+        }
+    if any("insertion-policy" in p["align-cds"] for p in profiles.values()):
+        profiles = {
+            name: {**p, "align-cds": {"insertion-policy": "all", **p["align-cds"]}}
             for name, p in profiles.items()
         }
     counts = Counter()

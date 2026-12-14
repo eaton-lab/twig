@@ -321,7 +321,30 @@ def _slots(inserts, work, report):
             yield 3 * pos, *slots[seq]
 
 
-def _merge_paths(projected, paths, *, local_work=None, report=None):
+def _check_paths(paths, plan, flags):
+    """Defer conflicting or weak independent placements to the existing MACSE pass."""
+    for name, (_, path) in list(paths.items()):
+        item = plan[name]
+        evidence = item["local_frame"]
+        # Under the checked policy a one-anchor partial codon should not
+        # overrule intact frame evidence or erase a strong competing frame.
+        partial = evidence["partial_codons"] > 0
+        competing = "alternative_frame_hit" in flags[name]
+        if "user_designated_uncertain" in flags[name] or item["defects"]:
+            reason = "protected_copy"
+        elif (partial and not competing) or (
+            competing and not item["weak_competition"] and not partial
+        ):
+            reason = "frame_conflict"
+        elif evidence["paired"] * 2 < len(path) or evidence["identity"] < 0.40:
+            reason = "weak_anchor"
+        else:
+            continue
+        item.update(route="macse", local_reason=reason)
+        del paths[name]
+
+
+def _merge_paths(projected, paths, *, local_work=None, report=None, private=None):
     """Overlay independent paths, optionally realigning insertions at shared boundaries."""
     width = len(next(iter(projected.values()))) // 3
     inserts = defaultdict(lambda: defaultdict(set))
@@ -358,7 +381,12 @@ def _merge_paths(projected, paths, *, local_work=None, report=None):
         if pending:
             inserts[previous + 1]["".join(pending)].add(name)
         placed[name] = "".join(codons)
-    slots = list(_slots(inserts, local_work, report))
+    raw_slots = _slots(inserts, local_work, report)
+    if private is not None:
+        from twig.seqlab.private_insertions import _compact_slots
+
+        raw_slots = _compact_slots(raw_slots, private)
+    slots = list(raw_slots)
     if (3 * width + sum(size for _, size, _ in slots)) * (
         len(projected) + len(paths)
     ) > 250_000_000:

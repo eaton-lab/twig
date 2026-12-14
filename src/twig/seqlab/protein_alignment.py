@@ -15,7 +15,8 @@ from twig.seqlab.adaptive_enrichment import _place, _plan
 from twig.seqlab.enrichment_options import LOCAL_METHODS, _HYBRID_DEFAULTS
 from twig.seqlab.alignment_identity import _taxon
 from twig.seqlab.calibration_reuse import _cached_operation
-from twig.seqlab.local_frame import _local_plan, _merge_paths
+from twig.seqlab.local_frame import _check_paths, _local_plan, _merge_paths
+from twig.seqlab.private_insertions import _restore_private
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_stage, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -38,6 +39,8 @@ def _hybrid_settings(args):
         settings["backbone-strategy"] = args.backbone_strategy
     if getattr(args, "enrichment_method", "macse") != "macse":
         settings["enrichment-method"] = args.enrichment_method
+    if getattr(args, "insertion_policy", "all") != "all":
+        settings["insertion-policy"] = args.insertion_policy
     return settings
 
 
@@ -200,6 +203,11 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
     method = settings.get("enrichment-method", "macse")
+    policy = settings.get("insertion-policy", "all")
+    private = {}
+    checked_paths = 0
+    if multi_anchor and policy == "checked":
+        raise TwigError("Checked placement requires single-anchor paths")
     if multi_anchor and method != "independent-local":
         raise TwigError("Anchor comparison requires independent-local")
     plan = _plan(records, flags, rows, method)
@@ -267,6 +275,14 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
                         else {}
                     ),
                 )
+                if policy == "checked":
+                    checked_paths = len(paths)
+                    _check_paths(paths, plan, flags)
+                    logger.info(
+                        "Checked {} independent paths. Sent {} to MACSE.",
+                        checked_paths,
+                        checked_paths - len(paths),
+                    )
                 timings["local_frame"] = perf_counter() - step
             if method != "macse" and unsure:
                 msa = _place(msa, records, plan, work, timings)
@@ -336,7 +352,11 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
                     local_work = work / "insertions"
                     local_work.mkdir()
                 merged = _merge_paths(
-                    profile, paths, local_work=local_work, report=insertion_blocks
+                    profile,
+                    paths,
+                    local_work=local_work,
+                    report=insertion_blocks,
+                    private=private if policy != "all" else None,
                 )
                 _write_fasta_records([(n, merged[n]) for n in records], aligned)
                 timings["merge"] = perf_counter() - step
@@ -366,9 +386,23 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             or len(next(iter(observed.values()))) % 3
         ):
             raise TwigError("Expected equal, codon-aligned rows")
-        if set(observed) != set(records) or any(
-            observed[n].replace("-", "").replace("!", "").upper() != s
-            for n, s in records.items()
+        # Check the full input, including codons represented solely by the
+        # ledger. Keep the audit on the original pretrimmed coordinate axis.
+        restored = (
+            {
+                n: _restore_private(row, private.get(n), annotate=True)
+                for n, row in observed.items()
+            }
+            if private
+            else observed
+        )
+        if (
+            not private.keys() <= observed.keys()
+            or set(observed) != set(records)
+            or any(
+                restored[n].replace("-", "").replace("!", "").upper() != s
+                for n, s in records.items()
+            )
         ):
             raise TwigError(
                 "Alignment engine changed copy identity or nucleotide content"
@@ -378,7 +412,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             from twig.seqlab.frame_audit import _audit_frames
 
             step = perf_counter()
-            copies = _audit_frames(records, rows, observed)
+            copies = _audit_frames(records, rows, restored)
             extra = sum(
                 not e["marked"] for r in copies.values() for e in r["supported_events"]
             )
@@ -453,6 +487,26 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             receipt["experimental_anchor_count"] = 3
         if audit is not None:
             receipt["frame_audit"] = audit
+        if policy == "checked":
+            receipt["checked_paths"] = checked_paths
+        if policy != "all":
+            saved = sum(
+                len(x["sequence"]) for entries in private.values() for x in entries
+            )
+            width = len(next(iter(observed.values())))
+            receipt["private_insertions"] = dict(
+                coordinates="Zero-based NT offsets. [start_nt,end_nt) on pretrimmed CDS. compact_nt and expanded_nt are alignment boundaries.",
+                copies=private,
+                compact_width_nt=width,
+                expanded_width_nt=width + saved,
+                omitted_columns_nt=saved,
+            )
+            logger.info(
+                "Kept {} nt columns. Stored {} private nt from {} copies in the engine JSON.",
+                width,
+                saved,
+                len(private),
+            )
         if method == "independent-local":
             receipt["insertion_blocks"] = insertion_blocks
             logger.info(

@@ -1793,7 +1793,13 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="ID",
         help="Select one zero-based batch from the prepared eligible work list.",
     )
-    scientific.add_argument(
+    guides = scientific.add_mutually_exclusive_group()
+    guides.add_argument(
+        "--neighborhood-anchors",
+        action="store_true",
+        help="Experimental hybrid profiles from conserved native neighborhoods. Keep all parent families.",
+    )
+    guides.add_argument(
         "--family-calibration",
         type=Path,
         metavar="DIR",

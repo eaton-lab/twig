@@ -256,7 +256,8 @@ def run_align(args: Namespace) -> None:
         If inputs or output directories cannot be accessed.
     """
     calibration = getattr(args, "family_calibration", None)
-    if calibration and (
+    native = getattr(args, "neighborhood_anchors", False)
+    if (calibration or native) and (
         not args.prepared
         or args.status
         or args.retry_plan
@@ -264,7 +265,7 @@ def run_align(args: Namespace) -> None:
         or args.finalize
     ):
         raise TwigError(
-            "Supply --family-calibration only with a prepared input for a new alignment or resume"
+            "Supply alignment guides only with a prepared input for a new alignment or resume"
         )
     limits = {
         k: getattr(args, "defer_over_" + k)
@@ -419,13 +420,13 @@ def run_align(args: Namespace) -> None:
     inherited = (retry or {}).get("family_calibration")
     if inherited and strategy != "joint":
         calibration = Path(inherited["directory"])
-    if calibration:
+    if calibration or native:
         from twig.seqlab.alignment_groups import _load_guides
 
         if settings["align-cds"].get("engine") != "hybrid":
-            raise TwigError("--family-calibration requires the hybrid engine")
+            raise TwigError("Alignment guides require the hybrid engine")
         guide_pin, guides = _load_guides(
-            calibration, args.prepared, panel, policy, inherited
+            calibration, args.prepared, panel, policy, inherited, native=native
         )
     _validate_trim(
         settings["align-pre"],

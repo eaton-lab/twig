@@ -14,9 +14,13 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 
-def _load_guides(directory, prepared, panel, policy, expected=None):
+def _load_guides(directory, prepared, panel, policy, expected=None, *, native=False):
     """Pin the two calibration tables and resolve only requested parent families."""
     try:
+        if native or (expected or {}).get("method") == "native-v1":
+            from twig.seqlab.neighborhood_guides import _native_guides
+
+            return _native_guides(prepared, panel, policy, expected)
         root = Path(directory).resolve()
         source = root / "results.json"
         meta = json.loads(source.read_text())
@@ -135,6 +139,14 @@ def _guided_msa(proteins, work, guide, report):
     for name, protein in proteins.items():
         groups[guide["child"][name]][name] = protein
     selected = [c for c in guide["eligible"] if len(groups[c]) >= 2]
+    if guide.get("method") == "native-v1":
+        # Multiple surviving transcripts of one locus cannot anchor a profile.
+        selected = [
+            c
+            for c in selected
+            if len({_sample_taxon(n, guide) for n in groups[c]}) >= 2
+        ]
+        report["method"] = guide["method"]
     report["profiles"] = {c: len(groups[c]) for c in selected}
     report["unconstrained"] = len(proteins) - sum(report["profiles"].values())
     if len(selected) < 2:

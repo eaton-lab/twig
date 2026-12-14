@@ -126,3 +126,52 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
     receipt.write_text(json.dumps(meta))
     with pytest.raises(TwigError, match="inventory"):
         _load_guides(*args, {})
+
+
+def test_native_stars_are_disjoint_and_respect_negative_links():
+    from twig.seqlab.neighborhood_guides import _cores
+
+    taxa = dict(enumerate("ABCDCEFGH"))
+    edges = [(0, 1), (0, 2), (1, 2), (0, 3), (0, 4), (3, 5), (5, 6), (5, 7), (6, 7)]
+    # Do not swallow another paralog by walking a path across families.
+    cores = _cores(taxa, edges, [(2, 3)])
+    assert cores == [(0, [0, 1, 2]), (5, [3, 5, 6, 7])]
+    assert _cores(taxa, list(reversed(edges)), [(2, 3)]) == cores
+    assert not _cores(taxa, [(0, 2), (0, 4)], [])
+
+
+def test_native_guide_replay_and_integrity(tmp_path):
+    import gzip
+
+    root = tmp_path / "neighborhoods"
+    root.mkdir()
+    fasta = tmp_path / "in.fa"
+    names = [t + "__a" for t in "ABCDEFG"]
+    fasta.write_text("".join(f">{k}\nATG\n" for k in names))
+    with gzip.open(root / "loci.tsv.gz", "wt") as stream:
+        stream.write("taxon\tfamily\tproteins\n")
+        for name in names:
+            stream.write(f"{name[0]}\tOG1,OG2\t{name},{name[0]}__b\n")
+    for file, data in [
+        ("conserved-pairs", [(1, 2), (1, 3), (4, 5), (4, 6)]),
+        ("candidate-paralogs", [(1, 4)]),
+    ]:
+        with gzip.open(root / (file + ".tsv.gz"), "wt") as stream:
+            stream.write("family\tleft_locus\tright_locus\n")
+            for a, b in data:
+                stream.write(f"OG1\t{a}\t{b}\n")
+    meta = {
+        "format": "twig-neighborhoods-v1",
+        "hashes": {p.name: digest_file(p) for p in root.iterdir()},
+    }
+    (tmp_path / "prepare.json").write_text(json.dumps({"neighborhoods": meta}))
+    panel = {"OG1": (fasta,)}
+    pin, g = _load_guides(None, tmp_path, panel, {}, native=True)
+    assert set(g["OG1"]["child"]) == set(names)
+    assert g["OG1"]["child"]["G__a"] == ""
+    assert g["OG1"]["eligible"] == ["locus-1", "locus-4"]
+    assert _load_guides(root, tmp_path, panel, {}, pin) == (pin, g)
+    assert not _load_guides(root, tmp_path, panel, {"taxon_map": {"B": "A"}}, pin)[1]
+    (root / "loci.tsv.gz").write_bytes(b"bad")
+    with pytest.raises(TwigError, match="checksum"):
+        _load_guides(root, tmp_path, panel, {}, pin)

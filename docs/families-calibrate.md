@@ -2,7 +2,7 @@
 
 Use this optional step after [twig families](families.md) to answer two questions.
 
-1. Which inflation value keeps candidate transfer relationships together in families with enough taxa to infer a tree?
+1. Which inflation value keeps similarity-selected comparisons together in families with enough taxa to infer a tree?
 2. For each large family, can we align smaller groups while retaining most proteins and conserved genomic relationships?
 
 Keep the original families for HGT inference. A transfer and a native homolog may fall into different subgroups. The command writes a separate report directory. It never edits family memberships or starts alignments.
@@ -23,7 +23,7 @@ twig families-calibrate \
 
 Twig verifies the search inventory and memberships. It rebuilds the baseline graph once using the original scoring method and checks its SHA-256. Each new inflation runs sequentially using the same MCL version and up to the specified number of threads. The baseline assignments come from the existing family directory. No DIAMOND search is repeated.
 
-Without supporting evidence the HGT and neighborhood recommendations are **unassessed**. Size-based suggestions still appear in `alignment-groups.tsv` as `size_only`. Treat them as exploratory.
+Without supporting evidence the cross-clade and neighborhood recommendations are **unassessed**. Size-based suggestions still appear in `alignment-groups.tsv` as `size_only`. Treat them as exploratory.
 
 ## Add evidence
 
@@ -57,7 +57,7 @@ Alternatively, replace the `--hgt-group` lines with `--hgt-cases controls.tsv`. 
 
 Open `recommendations.tsv` first. Twig assigns each baseline family to a training or test set by hashing its ID. It selects each setting on training families and reports held-out results. Ties favor the baseline or the closest tested inflation. The size bins use original protein counts including isoforms. An inflation value applies to the whole graph, so the size-specific recommendations are diagnostics.
 
-- **HGT retention** measures the fraction of controls retained with sufficient taxa. Compare gains and losses against the baseline in `signal.tsv` and inspect individual copy IDs in `case-history.tsv`. Related copies can also arise from paralogy, different evolutionary rates or missing relatives. These tests measure the opportunity to assess HGT in a gene tree. They cannot establish transfer.
+- **Cross-clade comparison retention** measures the fraction of controls retained with sufficient taxa. Compare gains and losses against the baseline in `signal.tsv` and inspect individual copy IDs in `case-history.tsv`. Related copies can also arise from paralogy, different evolutionary rates or missing relatives. These tests measure the opportunity to assess HGT in a gene tree. They cannot establish transfer.
 - **Neighborhood balance** gives equal weight to keeping conserved pairs together and separating pairs from different duplicated regions. Each informative family has equal weight within each measure. Twig uses unique flanking families within ten annotated genes on either side, permits inversions and requires matching anchors on both sides. It uses the longest protein per native parent within the family. Reciprocal best matches count toward retention. Crossed pairs of two such matches without compatible brackets count toward separation. The labels come from within baseline families, so this score cannot establish whether merging different families was correct.
 
 Check the numbers of informative test families and controls. A high score on very few families may be unstable. In `global.tsv`, look for increases in the largest group, mixed families or losses below the taxon minimum.
@@ -68,7 +68,7 @@ For parents with at least `--large` proteins (default 101), Twig intersects each
 
 Among qualifying splits, Twig minimizes the size of the largest child, then favors higher coverage and lower inflation. `keep_parent` means that no tested split met those criteria. Check the alternatives in `split-options.tsv` before deciding. Small changes in maximum size may have little practical benefit.
 
-`alignment-members.tsv` lists **all** proteins for suggested splits, including rows marked ineligible. The pair of columns `family` and `child` identifies a working group. This file is a review table. Continue using the original `memberships.tsv` for prepare and full-family reconciliation. Actual speed and alignment quality require separate alignment trials.
+`alignment-members.tsv` lists **all** proteins for suggested splits, including rows marked ineligible. The pair of columns `family` and `child` identifies a working group. The optional [alignment guide](align.md#use-calibrated-subgroups-as-alignment-guides) reads this table with its calibration receipt. Continue using the original `memberships.tsv` for prepare and full-family reconciliation. Actual speed and alignment quality require separate alignment trials.
 
 ## Reuse and auditing
 
@@ -76,15 +76,17 @@ Keep `results.json`, the per-inflation logs and the partition arrays together. U
 
 ## Worked example from the 15-taxon panel
 
-The seven settings from 1.1 through 2.5 were evaluated on the same 757,760 proteins. Twig chose 1.1 on the training controls for HGT retention. The held-out comparison shows why we keep the baseline available.
+**What is known here?** We used the observed proteins. We inserted no transfers and assigned no tree discordance a true HGT label. The same DIAMOND search contributes both the graph and the choice of comparisons. Holding out families tests the clustering recommendation on different families, but it provides no independent measure of HGT sensitivity or specificity. A single giant cluster could score perfectly on retention alone. The field names `hgt_retention`, `hgt_tested` and `hgt_at_risk` refer to opportunities for comparison.
 
-| Inflation | Eligible families | Proteins in eligible families | Largest group | Held-out HGT controls retained |
+The seven settings from 1.1 through 2.5 were evaluated on the same 757,760 proteins. Twig chose 1.1 on the training controls for cross-clade comparison retention. The held-out comparison shows why we keep the baseline available.
+
+| Inflation | Eligible families | Proteins in eligible families | Largest group | Held-out comparisons retained |
 |---:|---:|---:|---:|---:|
 | 1.1 | 8,804 | 604,965 | 7,197 | 68/75 |
 | 1.2 | 11,016 | 553,567 | 3,765 | 60/75 |
 | 2.5 | 14,382 | 420,743 | 1,046 | 30/75 |
 
-The lower inflation recovered 21 controls and lost one across the full set of 158. For this study we would use 1.2 for the main run and inspect those 21 gains at 1.1. The neighborhood score favored 2.5 overall, but applying 2.5 globally would break up many HGT comparisons.
+The lower inflation kept 21 additional comparisons together and lost one across the full set of 158. For this study we would use 1.2 for the main run and inspect those 21 gains at 1.1. The neighborhood score favored 2.5 overall, but applying 2.5 globally would break up many cross-clade comparisons.
 
 Of 901 eligible families with at least 101 proteins, 500 had an alignment split meeting the advisory thresholds. The median reduction in the largest group per proposed split was 53.6%. This measures group size. It does not predict a specific reduction in alignment time.
 

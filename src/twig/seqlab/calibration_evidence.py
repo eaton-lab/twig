@@ -294,5 +294,7 @@ def _evidence(
         pins["hgt_cases"] = digest_file(args.hgt_cases)
         cases = _read_cases(args.hgt_cases, index, samples)
     if not cases:
-        logger.warning("No HGT controls available. HGT retention is unassessed.")
+        logger.warning(
+            "No cross-clade comparisons available. Cross-clade comparison retention is unassessed."
+        )
     return pins, pairs, cases

@@ -312,8 +312,11 @@ def provenance_workflow(function):
     """
 
     @wraps(function)
-    def wrapped(args):
+    def wrapped(args, **context):
         run = _Run(args, function.__name__.removeprefix("run_"))
+        # Preserve managed inputs such as per-family guides alongside CLI options.
+        if context:
+            run.manifest["context"] = context
         capture = _STAGE_MANIFEST.get()
         if capture is not None:
             capture.append(run.root / "manifest.json")
@@ -327,7 +330,7 @@ def provenance_workflow(function):
             selectors = getattr(args, "seq_lr", None)
             if selectors and len(selectors) == 1:
                 capture_artifact(Path(selectors[0]), "seq_lr_selectors")
-            result = function(args)
+            result = function(args, **context)
             if run.manifest["status"] == "running":
                 run.manifest["status"] = "completed"
             return result

@@ -281,7 +281,7 @@ def _score(args, out, original, grid, base, families, ids, samples, pairs, contr
     _table(out / "family-history.tsv", raw)
     _table(out / "recommendations.tsv", recommendations)
     logger.info(
-        "Training picks across all sizes. HGT retention: {}. Neighborhood balance: {}.",
+        "Training picks across all sizes. Cross-clade comparison retention: {}. Neighborhood balance: {}.",
         picks["all"]["signal"] or "unassessed",
         picks["all"]["balanced"] or "unassessed",
     )
@@ -405,7 +405,7 @@ def _split_report(
         pieces = {tracked[case[k]] for k in ("query", "distant", "native", "relative")}
         if None in pieces:
             raise TwigError(
-                "A baseline HGT control is missing from the proposed groups"
+                "A baseline cross-clade comparison is missing from the proposed groups"
             )
         if len(pieces) > 1:
             status = "split_across_children"
@@ -422,7 +422,7 @@ def _split_report(
     tested = sum(r.get("hgt_tested", 0) for r in selection)
     if tested:
         logger.info(
-            "Child alignments alone would lose {} of {} baseline HGT controls in proposed splits. Inspect case-history.tsv.",
+            "Child alignments alone would lose {} of {} baseline cross-clade comparisons in proposed splits. Inspect case-history.tsv.",
             sum(r.get("hgt_at_risk", 0) for r in selection),
             tested,
         )

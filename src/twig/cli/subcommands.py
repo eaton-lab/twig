@@ -762,7 +762,7 @@ def get_parser_families_calibrate(
     parser = command_parser(
         parser,
         "families-calibrate",
-        "Compare MCL inflation for HGT retention and large-family alignment.",
+        "Compare MCL inflation for cross-clade hits and large families.",
         usage="twig families-calibrate -i DIR -f DIR -o DIR [options]",
         epilog=dedent(r"""
             Examples
@@ -782,7 +782,7 @@ def get_parser_families_calibrate(
                 --inflation 1.1 1.4 1.8 2.5 \
                 --threads 4
 
-            HGT groups
+            Cross-clade comparison groups
               A and B are focal taxa. Each uses the other and C,D as
               relatives. Remaining taxa supply the distant comparisons.
               Alternatively pass four protein IDs per row in --hgt-cases.
@@ -794,7 +794,7 @@ def get_parser_families_calibrate(
     parser.description = _command_outline(
         "calibrate global MCL inflation",
         "Compare alternative partitions of one verified search graph. The original families remain the baseline and are always included.",
-        "Inspect large-family splits within their original boundaries. Add prepared genome annotations for neighborhood checks and specify HGT comparisons to measure retention of candidate relationships.",
+        "Inspect large-family splits within their original boundaries. Add prepared genome annotations for neighborhood checks and track groups of four proteins across clades. Co-clustering cannot establish HGT.",
         "Recommendations are advisory. This command never replaces memberships, runs DIAMOND or changes filtering settings.",
     )
     io = parser.add_argument_group("Input and output")

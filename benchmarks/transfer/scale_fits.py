@@ -116,6 +116,9 @@ def _fit(folder, row, tree, labels, method, hyphy, fallback):
         labels=labels,
         tips=int(row["tips"]),
     )
+    # The input k is the simulated value. Keep the estimate separate,
+    # including its missing value for BUSTED, so truth survives the join.
+    metrics["fitted_k"] = metrics.pop("k")
     # Estimate the observed evolutionary opportunity on each branch set.
     # This is a fitted total length, not the simulator's branch durations.
     attr = data["branch attributes"]["0"]

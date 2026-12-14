@@ -458,6 +458,16 @@ def _setting_use(stage, key, profile, stages, engine):
 
 def _write_usage(out, results, profiles):
     """Count families per profile using the original engine receipt for reused alignments."""
+    # The default strategy is omitted from saved profiles for checkpoint stability.
+    # Restore it only in the comparison so both sides of the axis are visible.
+    if any("backbone-strategy" in p["align-cds"] for p in profiles.values()):
+        profiles = {
+            name: {
+                **p,
+                "align-cds": {"backbone-strategy": "auto", **p["align-cds"]},
+            }
+            for name, p in profiles.items()
+        }
     counts = Counter()
     for trial in results:
         name = trial["setting"]

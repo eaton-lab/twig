@@ -1,5 +1,6 @@
 """Exact hit reconstruction and independent MAFFT strategy controls."""
 
+import csv
 import io
 import random
 
@@ -7,7 +8,7 @@ import pytest
 
 from twig.cli.subcommands import get_parser_align_cds
 from twig.seqlab.align_settings import _argv, _grid, _resolve
-from twig.seqlab.align_calibrate import _setting_use
+from twig.seqlab.align_calibrate import _setting_use, _write_usage
 from twig.seqlab.fragment_review import _trace
 from twig.seqlab.homolog_blocks import _hit_reader
 from twig.utils import TwigError
@@ -53,6 +54,33 @@ def test_btop_runs_match_residuewise_decoding():
                 s += edit[1] != "-"
         trace = _trace(0, qs, q, ss, s, s + 2, "".join(tokens), [])
         assert (trace.paired, trace.identical) == (paired, identical)
+
+
+def test_strategy_comparison_includes_auto_without_changing_profile(tmp_path):
+    profiles = _grid(["align-cds.backbone-strategy=auto,fast"])
+    trials = []
+    for name in profiles:
+        root = tmp_path / "OG1" / name
+        root.mkdir(parents=True)
+        (root / "aligned.nt.fa.engine.json").write_text(
+            '{"seconds":{"backbone":1.0},"fallback":null}'
+        )
+        trials.append(
+            dict(
+                orthogroup="OG1",
+                setting=name,
+                stages={"align-cds": {"status": "completed"}},
+            )
+        )
+    _write_usage(tmp_path, trials, profiles)
+    with (tmp_path / "setting-usage.tsv").open() as stream:
+        rows = [
+            (r["profile"], r["value"], r["exercised"])
+            for r in csv.DictReader(stream, delimiter="\t")
+            if r["setting"] == "align-cds.backbone-strategy"
+        ]
+    assert rows == [("profile-01", "auto", "1"), ("profile-02", "fast", "1")]
+    assert "backbone-strategy" not in profiles["profile-01"]["align-cds"]
 
 
 def test_backbone_grid_defaults_and_validation():

@@ -35,9 +35,12 @@ Other homolog-blocks axes include `align-pre.mem-length` (anchor length) and `al
 
 | Hybrid setting | Default | When it is used |
 | --- | ---: | --- |
+| `align-cds.backbone-strategy` | `auto` | MAFFT chooses its protein alignment strategy. Use `fast` to test one guide tree with no iterative refinement. |
 | `align-cds.backbone-min-taxa` | 3 | Once at least two clean CDS are available, count distinct identified taxa. The same threshold also defines occupancy at a shared position. Minimum 2. |
 | `align-cds.backbone-min-sites` | 25 | After MAFFT, count shared positions in each backbone row. Minimum 1. |
 | `align-cds.fallback-max-refine-iter` | −1 | Passed to MACSE only if hybrid realigns the **whole family**. −1 uses the MACSE default. MACSE addition to a successful backbone does not use this setting. |
+
+Use `--vary align-cds.backbone-strategy=auto,fast` to isolate the cost of building the protein backbone. Check `setting-usage.tsv` for how many trials built a backbone. Compare total time, retained copies and aligned sites. A faster MAFFT run can leave more work for MACSE. A supplied backbone or guided profile merge requires `auto`.
 
 To compare refinement budgets on difficult families, use `--groups` with families that previously needed fallback and add `--vary align-cds.fallback-max-refine-iter=-1,0`. For the separate joint MACSE engine, use `align-cds.max-refine-iter`. [Hybrid routing and diagnostics](align.md#how-hybrid-selects-an-alignment-route)
 

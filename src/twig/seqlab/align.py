@@ -98,6 +98,15 @@ def _worker(path):
             Path(spec["project"]), spec["group"], spec["identity"]
         ),
     )
+    # Stay within the worker timeout. A recovered post checkpoint contains only
+    # the primary files, so re-create the sensitivity pair on every fresh attempt.
+    if (
+        "mask_policy" in spec
+        and stages.get("align-post", {}).get("status") == "completed"
+    ):
+        from twig.seqlab.selection_copy_mask import _write_copy_mask
+
+        _write_copy_mask(post, spec["mask_policy"])
     (path.parent / "stages.json").write_text(json.dumps(stages, indent=2) + "\n")
 
 
@@ -111,6 +120,7 @@ def _family(
     settings=None,
     core_warning=False,
     adaptive_post=False,
+    selection_copy_mask=False,
     check_recovered_blocks=False,
     check_alignment_blocks=False,
     review_alignment_blocks=False,
@@ -173,6 +183,11 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            **(
+                {"mask_policy": {"taxon_map": policy.get("taxon_map") or {}}}
+                if selection_copy_mask
+                else {}
+            ),
             **(
                 {"local_taxa": policy.get("taxon_map")}
                 if (settings or {}).get("align-post", {}).get("local-post")
@@ -300,6 +315,22 @@ def run_align(args: Namespace) -> None:
         If inputs or output directories cannot be accessed.
     """
     preview = getattr(args, "homology_preview", None)
+    if getattr(args, "selection_copy_mask", False):
+        if (
+            not args.prepared
+            or args.status
+            or args.retry_plan
+            or args.retry_from
+            or args.finalize
+        ):
+            raise TwigError(
+                "Set --selection-copy-mask on the prepared run. Workers and retries inherit it."
+            )
+        if preview == "selection-mask":
+            raise TwigError(
+                "Choose one selection export. --homology-preview selection-mask and "
+                "--selection-copy-mask would write the same files."
+            )
     local_post = getattr(args, "local_post", False)
     if local_post and (
         not args.prepared
@@ -495,6 +526,7 @@ def run_align(args: Namespace) -> None:
         settings["align-cds"]["enrichment-heap-gb"] = heap
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
     adaptive = getattr(args, "adaptive_post", False)
+    copy_mask = getattr(args, "selection_copy_mask", False)
     compare_post = adaptive or getattr(args, "homology_preview", None) in TERMINAL_MODES
     if local_post:
         settings["align-post"]["local-post"] = True
@@ -600,11 +632,15 @@ def run_align(args: Namespace) -> None:
                 if _sha256(Path(reference_pep["path"])) != reference_pep["sha256"]:
                     raise TwigError("Prepared external protein checksum changed")
         core_warning = getattr(args, "shared_core_warning", False)
-        if core_warning or settings["align-cds"].get("engine", "macse") != "macse":
+        if (
+            copy_mask
+            or core_warning
+            or settings["align-cds"].get("engine", "macse") != "macse"
+        ):
             mafft = shutil.which("mafft")
             if not mafft:
                 raise TwigError(
-                    "MAFFT is required for the requested alignment or shared-core warning"
+                    "MAFFT is required for the requested alignment, selection mask or shared-core warning"
                 )
         else:
             mafft = None
@@ -618,6 +654,12 @@ def run_align(args: Namespace) -> None:
             alignment_code=_alignment_code(source),
             settings=settings,
         )
+        if copy_mask:
+            signature["selection_copy_mask"] = True
+            logger.info(
+                "Checking codon placement with reverse MAFFT. Writing selection.nt.fa, "
+                "selection.aa.fa and selection.copy-mask.json alongside the primary alignment."
+            )
         if guide_pin:
             signature["family_calibration"] = guide_pin
         if limits:
@@ -739,6 +781,7 @@ def _run_panel(
                 worker_fds=(reader.fileno(), lock_fd),
                 core_warning=getattr(args, "shared_core_warning", False),
                 adaptive_post=getattr(args, "adaptive_post", False),
+                selection_copy_mask=getattr(args, "selection_copy_mask", False),
                 check_recovered_blocks=getattr(args, "check_recovered_blocks", False),
                 check_alignment_blocks=getattr(args, "check_alignment_blocks", False),
                 review_alignment_blocks=getattr(args, "review_alignment_blocks", False),

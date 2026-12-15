@@ -59,6 +59,51 @@ In OG0010936, `families.tsv` reports 52 submitted copies and 49 retained. All th
 | `twig-post/<family>/filtered.nt.fa` and `filtered.aa.fa` | Inspect the final codons and corresponding residues together. Read `stages.json` and `execution.log` from the attempt for diagnostics. |
 | `gene-trees/input-manifest.tsv` | Lists alignments passing the coverage rule with their SHA-256 digests. The family and copy tables also retain excluded and incomplete cases. |
 
+## Test individual codons near gaps and sequence ends
+
+Use this experimental option to ask whether a selection result depends
+on a few uncertain placements. The same option works with the default
+post-filter, `--adaptive-post` or `--local-post`.
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --selection-copy-mask \
+  -o aligned-copy-check/
+```
+
+Twig reverses the translated sequences and their record order, runs a
+second, fast MAFFT alignment and restores the orientation. It tracks each
+residue by its position in the ungapped copy. Two matching amino acids
+at different positions remain distinguishable. For each primary column,
+each biological taxon votes for one placement in the second alignment.
+A taxon with disagreeing copies abstains. At least three voting taxa
+and a strict majority are required.
+
+Twig masks dissenting codons within four positions of an internal gap
+in the family or among the first or last four alignment positions of
+that copy's callable span. A proposed run longer than 11 codons is left
+alone. Twig also abstains for a copy if more than a quarter of its callable
+codons would be masked. Ambiguities, stops and frameshift markers do not vote
+and remain unchanged. Disagreement indicates sensitivity to the alignment
+method. It cannot establish the true reading frame, endpoint or homology.
+
+In `twig-post/<family>/`, compare `phylogeny.nt.fa` with `selection.nt.fa`.
+They have identical membership and column numbering. Only affected cells
+change to `NNN` and to `X` in `selection.aa.fa`. The tree handoff still uses
+the primary alignment. In `selection.copy-mask.json`, look for the copy ID,
+one-based primary codon, alternate placement, majority placement, vote counts
+and proximity to a gap or end. An `unassessed` result leaves the selection
+sequences unchanged. This happens with fewer than three callable taxa,
+more than 256 copies or more than four million codon cells.
+
+Repeat the same selection test with the same tree, branches and model on
+both alignments. Inspect discordant calls and report the sensitivity check.
+Choosing the alignment with the smaller p-value biases inference. For a
+separate comparison that realigns blocks and removes entire columns, use
+`--homology-preview selection-mask` in a different output directory.
+
 ## Select groups or split a run across jobs
 
 Use `--groups` followed by exact eligible IDs. Use `--group-range 1:100` to

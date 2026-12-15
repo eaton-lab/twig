@@ -516,3 +516,26 @@ def test_defer_after_pretrim(tmp_path, monkeypatch, capsys):
         "deferral_limits"
         not in json.loads((retry / "run.json").read_bytes())["signature"]
     )
+
+
+def test_copy_mask_inherits_across_slurm_retry_and_batch(tmp_path, monkeypatch):
+    _slurm(tmp_path, monkeypatch)
+    prep, groups = _prepared(tmp_path)
+    root, retry = tmp_path / "parent", tmp_path / "retry"
+    assert main(f"align -i {prep} -o {root} --selection-copy-mask --slurm-init") == 0
+    assert main(f"align --retry-from {root} -o {retry} --groups OG1 --slurm-init") == 0
+    for folder in (root, retry):
+        sig = json.loads((folder / "run.json").read_text())["signature"]
+        assert sig["selection_copy_mask"]
+        assert "binary:mafft" in sig["code_and_tools"]
+        assert "seqlab/selection_copy_mask.py" in sig["alignment_code"]
+
+    calls = []
+
+    def family(item, root, **options):
+        calls.append((item[0], options["selection_copy_mask"]))
+        return _ready(root, item[0])
+
+    monkeypatch.setattr(align, "_family", family)
+    assert main(f"align -o {retry} --batch 0") == 0
+    assert calls == [(groups[0], True)]

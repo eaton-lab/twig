@@ -1793,6 +1793,11 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="ID",
         help="Select one zero-based batch from the prepared eligible work list.",
     )
+    scientific.add_argument(
+        "--selection-copy-mask",
+        action="store_true",
+        help="Write separate selection FASTAs masking unstable codons near gaps or ends. Requires MAFFT.",
+    )
     filtering = scientific.add_mutually_exclusive_group()
     filtering.add_argument(
         "--local-post",

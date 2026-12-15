@@ -218,6 +218,7 @@ def _align_batch(args):
                         hit_cache=hit_cache,
                         core_warning=sig.get("shared_core_warning", False),
                         adaptive_post=sig.get("adaptive_post", False),
+                        selection_copy_mask=sig.get("selection_copy_mask", False),
                         check_recovered_blocks=sig.get("check_recovered_blocks", False),
                         check_alignment_blocks=sig.get("check_alignment_blocks", False),
                         homology_preview=sig.get("homology_preview"),

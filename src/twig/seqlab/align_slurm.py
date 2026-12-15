@@ -81,7 +81,11 @@ def _publish_alignments(root, signature):
                 cw.writerows(sorted(doc["copies"], key=lambda row: row[1]))
         (root / "gene-trees").mkdir(exist_ok=True)
         _publish(
-            root, scratch, sources, adaptive_post=signature.get("adaptive_post", False)
+            root,
+            scratch,
+            sources,
+            adaptive_post=signature.get("adaptive_post", False)
+            or signature.get("homology_preview") == "terminals",
         )
 
 

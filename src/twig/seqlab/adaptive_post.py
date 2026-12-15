@@ -165,6 +165,11 @@ def _adaptive_post(operation, parser, options, prefix, cds, policy):
             break
     else:
         selected = _choose(trials)
+        # A terminal-only preview must preserve configured rejections and
+        # coverage decisions even when the second trial scores higher.
+        if policy.get("keep_configured"):
+            extra["adaptive_preference"] = selected
+            selected = "configured"
         full_scan = policy.get("check_alignment_blocks") or policy.get(
             "review_alignment_blocks"
         )

@@ -23,6 +23,7 @@ from twig.utils.provenance_schema import digest_file
 MODES = (
     *codon_confidence.MODES,
     "insertions",
+    "terminals",
     "blocks",
     "copies",
     "combined",
@@ -337,7 +338,26 @@ def _preview(root, trials, winner, policy, limits, out):
     taxa = {n: _sample_taxon(n, policy) for n in nt}
     if not 4 <= len(set(taxa.values())) or len(nt) > 128:
         return dict(audit, reason="outside_preview_size_range"), None
-    if mode in codon_confidence.MODES:
+    if mode == "terminals":
+        from twig.seqlab.terminal_support import _terminals
+
+        # Adaptive scoring may already prefer skip-trimal. Always use the
+        # configured core for this comparison and keep the winner untouched.
+        other = "configured" if winner == "skip-trimal" else "skip-trimal"
+        if trials[other]["coverage"] != "eligible":
+            return dict(audit, reason="ineligible_comparison"), None
+        sources = {winner: (nt, aa), other: _inputs(root, other, trials)}
+        candidate = _terminals(
+            sources["configured"], sources["skip-trimal"], taxa, audit
+        )
+        if candidate is None:
+            if "reason" in audit:
+                return audit, None
+            return dict(
+                audit, status="unchanged", reason="no_supported_extension"
+            ), None
+        result, peptides = candidate
+    elif mode in codon_confidence.MODES:
         if len(nt) > 72:
             return dict(audit, reason="outside_codon_comparison_limit"), None
         mapping, masks = codon_confidence._placements(nt, aa, taxa, mode, audit)

@@ -1814,6 +1814,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="MODE",
         choices=(
             "insertions",
+            "terminals",
             "blocks",
             "copies",
             "combined",
@@ -1824,7 +1825,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
             "selection-mask",
             "paralog-blocks",
         ),
-        help="With --adaptive-post, preview edits while retaining the primary alignment. Paralog modes check competing copies on both flanks. Modes include %(choices)s.",
+        help="Preview supported ends with terminals. Keep configured filtering unless --adaptive-post is set. Other modes require --adaptive-post. Modes include %(choices)s.",
     )
     checks.add_argument(
         "--review-alignment-blocks",

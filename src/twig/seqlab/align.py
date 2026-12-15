@@ -178,8 +178,9 @@ def _family(
                 check_alignment_blocks=check_alignment_blocks,
                 review_alignment_blocks=review_alignment_blocks,
                 homology_preview=homology_preview,
+                keep_configured=not adaptive_post,
             )
-            if adaptive_post
+            if adaptive_post or homology_preview == "terminals"
             else None,
             limits=limits,
             **(
@@ -292,9 +293,8 @@ def run_align(args: Namespace) -> None:
     OSError
         If inputs or output directories cannot be accessed.
     """
-    if getattr(args, "homology_preview", None) and not getattr(
-        args, "adaptive_post", False
-    ):
+    preview = getattr(args, "homology_preview", None)
+    if preview and preview != "terminals" and not getattr(args, "adaptive_post", False):
         raise TwigError("--homology-preview requires --adaptive-post")
     if getattr(args, "review_alignment_blocks", False) and not getattr(
         args, "adaptive_post", False
@@ -308,7 +308,7 @@ def run_align(args: Namespace) -> None:
         args, "adaptive_post", False
     ):
         raise TwigError("--check-recovered-blocks requires --adaptive-post")
-    if getattr(args, "adaptive_post", False) and (
+    if (getattr(args, "adaptive_post", False) or preview == "terminals") and (
         not args.prepared
         or args.status
         or args.retry_plan
@@ -316,7 +316,7 @@ def run_align(args: Namespace) -> None:
         or args.retry_from
     ):
         raise TwigError(
-            "Use --adaptive-post when starting or resuming a prepared project. Workers and retries inherit it."
+            "Supply post comparisons when starting or resuming a prepared project. Workers and retries inherit them."
         )
     calibration = getattr(args, "family_calibration", None)
     native = getattr(args, "neighborhood_anchors", False)
@@ -473,11 +473,15 @@ def run_align(args: Namespace) -> None:
             raise TwigError("--enrichment-heap-gb requires hybrid alignment")
         settings["align-cds"]["enrichment-heap-gb"] = heap
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
-    if getattr(args, "adaptive_post", False):
+    adaptive = getattr(args, "adaptive_post", False)
+    compare_post = adaptive or getattr(args, "homology_preview", None) == "terminals"
+    if compare_post:
         if settings["align-post"].get("skip-trimal"):
-            raise TwigError("--adaptive-post requires a profile with trimAl enabled")
+            raise TwigError("Post comparisons require a profile with trimAl enabled")
         logger.info(
             "Adaptive post-filtering enabled. Comparing configured trimAl and skip-trimal per family."
+            if adaptive
+            else "Checking terminal support against skip-trimal. Keeping configured filtering."
         )
     logger.info("Verifying prepared family inputs")
     verification_started = monotonic()
@@ -591,8 +595,8 @@ def run_align(args: Namespace) -> None:
             signature["retry_from"] = dict(ancestry, strategy=strategy)
         if reference_pep is not None:
             signature["external_reference_pep"] = reference_pep
-        if getattr(args, "adaptive_post", False):
-            signature["adaptive_post"] = True
+        if compare_post:
+            signature["adaptive_post"] = adaptive
             if getattr(args, "homology_preview", None):
                 signature["homology_preview"] = args.homology_preview
                 logger.info(
@@ -775,7 +779,11 @@ def _run_panel(
             if count == 1 or count == total or count % report_every == 0:
                 logger.info("Family decisions recorded: {:,}/{:,}", count, total)
     _publish(
-        root, scratch, alignments, adaptive_post=getattr(args, "adaptive_post", False)
+        root,
+        scratch,
+        alignments,
+        adaptive_post=signature.get("adaptive_post", False)
+        or signature.get("homology_preview") == "terminals",
     )
     logger.info(
         "{:,}/{:,} families eligible for tree inference. {:,} failed or timed out. See families.tsv.",

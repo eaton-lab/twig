@@ -86,6 +86,7 @@ function inventory() {
 }
 const reasonNames = {
   disputed_terminal_interval: "Disputed coding end",
+  divergent_block: "Divergent alignment block",
   weak_shared_core: "Weak shared alignment core",
   rare_reference_locus: "Rare reference locus",
   overlapping_reference_span: "Overlapping reference matches",
@@ -862,9 +863,70 @@ function renderFrames() {
     list.append(line);
   }
 }
+function renderBlockAdvisory() {
+  const host = $("blockAdvisory"), review = family.block_advisory;
+  host.replaceChildren();
+  if (!review) return;
+  host.append(node("h3", "Homology preview · primary alignment retained"));
+  if (review.blocks.length) host.append(node("p", "Weak similarity can reflect rapid evolution or unrelated sequence. The current alignment keeps these codons."));
+  if (review.insertions?.length) {
+    const details = node("details");
+    const count = review.insertions.reduce((sum, b) => sum + b.end - b.start + 1, 0);
+    details.append(node("summary", count + " candidate insertion codons in the preview"));
+    for (const b of review.insertions) {
+      details.append(node("p", "After primary codon " + b.after + " · skip-trimAl codons " + b.start + "–" + b.end + " · " + b.copies.map(pretty).join(", ")));
+    }
+    host.append(details);
+  }
+  for (const [p, ranges] of Object.entries(review.masks || {})) {
+    if (!windowsByCopy.has(p)) windowsByCopy.set(p, []);
+    for (const [start,end] of ranges) {
+      windowsByCopy.get(p).push({start,end,divergent:true});
+      const jump = node("button", "Preview mask · " + pretty(p) + " · " + start + "–" + end);
+      jump.onclick = () => {
+        const row = [...document.querySelectorAll(".aln-row")].find(r => r.dataset.copy === p);
+        row?.querySelectorAll("[data-start]")[Math.floor((start-1)/alignmentBlockCodons)]?.scrollIntoView({block:"center",inline:"start"});
+      };
+      host.append(jump);
+    }
+  }
+  for (const b of review.blocks) {
+    const line = node("div"), jump = node("button", "Show codons " + b.start + "–" + b.end);
+    jump.onclick = () => {
+      const row = document.querySelector(".aln-row[data-copy]");
+      row?.querySelectorAll("[data-start]")[Math.floor((b.start - 1) / alignmentBlockCodons)]?.scrollIntoView({block:"center",inline:"start"});
+    };
+    line.className = "advisory-window";
+    const proposed = b.status === "weak" && review.preview_sha256;
+    const bounds = b.original ? " · refined from " + b.original.start + "–" + b.original.end : "";
+    line.append(jump, node("span", (proposed ? "Omitted in preview only" : "Retained · " + readable(b.reason || b.status)) +
+      " · " + percent(b.identity) + " identity · " + percent(b.background) + " expected" + bounds));
+    host.append(line);
+    for (const p of Object.keys(family.seqs)) {
+      if (!windowsByCopy.has(p)) windowsByCopy.set(p, []);
+      windowsByCopy.get(p).push({...b, divergent: true});
+    }
+  }
+  const fit = review.comparison;
+  if (fit) {
+    host.append(node("p", "Preview tree · " + (fit.rf ? "topology changed" : "same topology") +
+      " · " + fit.common + " shared splits · " + fit.lost + " lost · " + fit.gained + " gained. A change alone does not identify the better tree."));
+    if (fit.rf) {
+      const detail = node("details");
+      detail.append(node("summary", "Compare changed splits"));
+      for (const [label,sides] of [["Primary",fit.lost_sides],["Preview",fit.gained_sides]]) {
+        for (const side of sides) detail.append(node("p", label + " · " + side.map(pretty).join(", ")));
+      }
+      host.append(detail);
+    }
+  } else if (review.preview_sha256) {
+    host.append(node("small", "Tree sensitivity unassessed. Run twig tree-infer --block-sensitivity on the alignment project."));
+  }
+}
 function renderAlignmentAdvisory() {
   const panel = $("alignmentAdvisory"), evidence = family.alignment_advisory;
   windowsByCopy = new Map();
+  renderBlockAdvisory();
   renderFrames();
   panel.replaceChildren();
   if (!evidence) return;
@@ -879,7 +941,7 @@ function renderAlignmentAdvisory() {
     }
   }
   if (!evidence.windows.length && !evidence.splits.length && !evidence.extreme) {
-    panel.append(node("small", evidence.evaluable_windows ? "No alignment advisory triggered." : "Local disagreement unassessed · insufficient comparable peers or flanking codons."));
+    panel.append(node("small", evidence.evaluable_windows ? "No copy-specific disagreement detected." : "Local disagreement unassessed · insufficient comparable peers or flanking codons."));
     return;
   }
   panel.append(node("h3", "Alignment advisories"), node("p", "These observations leave tree eligibility and copy membership unchanged."));
@@ -921,7 +983,8 @@ function colorWindow(element, seq, startCodon, windows) {
       codon.title = frame.frame;
     } else if (windows?.some(w => position >= w.start && position <= w.end)) {
       codon.classList.add("disputed-codon");
-      codon.title = "Codon " + position + " · local amino-acid disagreement window";
+      const divergent = windows.some(w => w.divergent && position >= w.start && position <= w.end);
+      codon.title = "Codon " + position + (divergent ? " · divergent block retained in the primary alignment" : " · local amino-acid disagreement window");
     }
     for (const c of seq.slice(i, i + 3)) {
       const base = node("span", c);
@@ -1417,7 +1480,7 @@ function drawLive() {
   $("liveCounts").textContent = count("baseline")+" ready for inference · "+count("hold")+" held · "+awaiting+" awaiting alignment · "+running+" aligning · "+all.filter(r=>r.tree==="available").length+" with trees";
   $("publishTrees").disabled = !count("baseline");
   const filter = $("liveFilter").value, term = $("liveSearch").value.toLowerCase();
-  const rows = all.filter(r => (filter === "all" || filter === r.decision || filter === r.aligned || filter === "tree" && r.tree === "available" || filter === "terminal" && r.issues.includes("disputed_terminal_interval") || filter === "weak_core" && r.shared_core?.status === "warning") && r.id.toLowerCase().includes(term));
+  const rows = all.filter(r => (filter === "all" || filter === r.decision || filter === r.aligned || filter === "tree" && r.tree === "available" || filter === "terminal" && r.issues.includes("disputed_terminal_interval") || filter === "divergent" && r.block_count > 0 || filter === "preview" && r.has_preview || filter === "weak_core" && r.shared_core?.status === "warning") && r.id.toLowerCase().includes(term));
   page = Math.max(0, Math.min(page, Math.ceil(rows.length / 50) - 1));
   const t = node("table"), header = t.createTHead().insertRow(), body = t.createTBody();
   for (const name of ["Family", "Aligned", "Taxa", "Sequences", "Flagged", "Unflagged", "NT columns", "Informative sites", "Gene tree"]) {
@@ -1436,6 +1499,8 @@ function drawLive() {
     const statusCell = tr.insertCell();
     statusCell.textContent = stageLabel(row.aligned);
     statusCell.title = readable(row.reason);
+    if (row.block_count) statusCell.append(node("small", " · Divergent blocks (" + row.block_count + ")"));
+    if (row.preview_mode && row.preview_mode !== "alignment") statusCell.append(node("small", " · Homology preview (" + row.preview_mode + ")"));
     if (row.shared_core?.status === "warning") {
       const advisory = node("small", " · Weak shared core");
       advisory.title = row.shared_core.reasons.map(readable).join(" · ");

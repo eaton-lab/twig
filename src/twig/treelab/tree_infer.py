@@ -470,11 +470,27 @@ def _infer(g, family, copies, review, out, binary, args):
     final = toytree.tree(target, internal_labels="name")
     if final.ntips != len(seqs) or set(final.get_tip_labels()) != seqs.keys():
         raise TwigError(f"{g}: restored tree tips differ from reviewed IDs")
+    elapsed = round(monotonic() - start, 3)
+    if "block_test" in family:
+        from twig.treelab.block_sensitivity import _compare_blocks
+
+        _compare_blocks(
+            _infer,
+            g,
+            family,
+            copies,
+            review,
+            work,
+            binary,
+            args,
+            target,
+            set(final.get_tip_labels()),
+        )
     return dict(
         tree=str(target.relative_to(out)),
         tree_sha256=digest_file(target),
         tips=final.ntips,
-        seconds=round(monotonic() - start, 3),
+        seconds=elapsed,
     ), set(final.get_tip_labels())
 
 
@@ -504,6 +520,8 @@ def run_tree_infer(args: Namespace) -> Path:
             "--extend PRIOR_DIR requires --slurm-init and a new output directory"
         )
     if getattr(args, "batch", None) is not None or getattr(args, "finalize", False):
+        if getattr(args, "block_sensitivity", False):
+            raise TwigError("Specify --block-sensitivity at Slurm initialization")
         from twig.treelab.tree_slurm import _tree_batch
 
         if args.input:
@@ -586,6 +604,27 @@ def run_tree_infer(args: Namespace) -> Path:
         seed=args.seed,
         codon_partitions=args.codon_partitions,
     )
+    if getattr(args, "block_sensitivity", False):
+        from twig.treelab.block_sensitivity import _bind_preview
+
+        if not all(signatures.values()) or not any(
+            s.get("review_alignment_blocks") or s.get("homology_preview")
+            for s in signatures.values()
+        ):
+            raise TwigError(
+                "--block-sensitivity requires a twig align project using --review-alignment-blocks or --homology-preview"
+            )
+        entries = metadata.get("alignment_inputs", [metadata])
+        hashes = {
+            Path(entry.get("path", entry.get("aligned"))): entry["alignment_receipts"]
+            for entry in entries
+        }
+        for g in groups:
+            source = origins[g]
+            families[g]["block_test"] = _bind_preview(
+                source, g, families[g], hashes[source][g]
+            )
+        meta["block_sensitivity"] = True
     if getattr(args, "slurm_init", None) is not None:
         from twig.treelab.tree_slurm import _initialize_trees
 
@@ -688,6 +727,10 @@ def run_tree_infer(args: Namespace) -> Path:
                     )
                 if result["status"] == "failed":
                     errors.append(f"{g}: {result['error']}")
+        if meta.get("block_sensitivity"):
+            from twig.treelab.block_sensitivity import _publish_blocks
+
+            _publish_blocks(out, families)
         if any(digest_file(Path(p)) != sha for p, sha in pins.items()):
             errors.append("Reviewed source tables changed during inference")
         if errors:

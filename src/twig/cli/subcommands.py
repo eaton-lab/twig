@@ -2936,6 +2936,11 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Fixed IQ-TREE model or MFP for ModelFinder (defaults: GTR+G4 for cds, LG+G4 for pep).",
     )
     infer.add_argument(
+        "--block-sensitivity",
+        action="store_true",
+        help="Compare the selected tree with eligible --review-alignment-blocks or --homology-preview alternatives.",
+    )
+    infer.add_argument(
         "--codon-partitions",
         choices=("none", "12+3", "1+2+3"),
         default="none",

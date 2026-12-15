@@ -95,6 +95,7 @@ def _cases(group, item, state, receipt, version):
             screen=tree.get("screen"),
         ),
         shared_core=item.get("shared_core") or "unassessed",
+        block_advisory=item.get("block_advisory") or "unassessed",
         issues=overview["issues"],
         reference_loci=overview["reference_loci"],
         rescue_models=item.get("rescue_models") or "unassessed",

@@ -1793,6 +1793,44 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="ID",
         help="Select one zero-based batch from the prepared eligible work list.",
     )
+    scientific.add_argument(
+        "--adaptive-post",
+        action="store_true",
+        help="Compare configured trimAl with skipping it per family. Rank by coverage, shared codons and occupancy.",
+    )
+    checks = scientific.add_mutually_exclusive_group()
+    checks.add_argument(
+        "--check-recovered-blocks",
+        action="store_true",
+        help="With --adaptive-post, trim weak recovered blocks using local amino-acid agreement.",
+    )
+    checks.add_argument(
+        "--check-alignment-blocks",
+        action="store_true",
+        help="With --adaptive-post, scan the winner for weak blocks and protect close-taxon signal.",
+    )
+    checks.add_argument(
+        "--homology-preview",
+        metavar="MODE",
+        choices=(
+            "insertions",
+            "blocks",
+            "copies",
+            "combined",
+            "paralog-insertions",
+            "connected-insertions",
+            "codon-confidence",
+            "local-realign",
+            "selection-mask",
+            "paralog-blocks",
+        ),
+        help="With --adaptive-post, preview edits while retaining the primary alignment. Paralog modes check competing copies on both flanks. Modes include %(choices)s.",
+    )
+    checks.add_argument(
+        "--review-alignment-blocks",
+        action="store_true",
+        help="With --adaptive-post, flag divergent intervals and preview refined cuts without applying them.",
+    )
     guides = scientific.add_mutually_exclusive_group()
     guides.add_argument(
         "--neighborhood-anchors",

@@ -18,14 +18,14 @@ from loguru import logger
 from twig.cli.subcommands import get_parser_align_pre
 from twig.seqlab.align_post import parse_fasta_to_dict
 from twig.seqlab.align_settings import _DEFAULT_PRESET, _grid, _read_settings, _resolve
+from twig.seqlab.alignment_identity import _sample_taxon
 from twig.seqlab.enrichment_options import _validate_trim
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.post_metrics import _DNA, _codon_support, _informative_sites, _utility
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _atomic_json, _now
 
-_DNA = set("ACGT")
 _INT_SETTINGS = {
     "mem_length",
     "min_homology_coverage",
@@ -180,25 +180,6 @@ def _prefix_trials(task, *, out, post_options):
     ]
 
 
-def _codon_support(retained, input_taxa, taxon_map=None):
-    """Count each input taxon once at each fully callable aligned codon."""
-    taxon_map = taxon_map or {}
-    input_taxa = {taxon_map.get(t, t) for t in input_taxa}
-    length = len(next(iter(retained.values()), "")) // 3
-    coverage = [set() for _ in range(length)]
-    for name, seq in retained.items():
-        taxon = name.partition("__")[0]
-        for i in range(length):
-            if all(base in _DNA for base in seq[3 * i : 3 * i + 3].upper()):
-                coverage[i].add(taxon_map.get(taxon, taxon))
-    # Keep the denominator fixed across profiles. Dropping a gappy taxon must
-    # not improve occupancy simply by removing it from the denominator.
-    threshold = max(2, (len(input_taxa) + 1) // 2)
-    shared = sum(len(taxa) >= threshold for taxa in coverage)
-    occupancy = sum(map(len, coverage)) / (length * len(input_taxa)) if length else 0
-    return shared, occupancy
-
-
 def _recommend(rows, profiles, weight, *, preset="macse"):
     """Rank complete profiles by eligible families, then equal-family utility."""
     by_profile = {name: [] for name in profiles}
@@ -223,8 +204,12 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
         utility = None
         if name in assessable:
             utility = sum(
-                weight * r["shared_codons"] / max(1, maxima[r["orthogroup"]])
-                + (1 - weight) * r["taxon_codon_occupancy"]
+                _utility(
+                    r["shared_codons"],
+                    maxima[r["orthogroup"]],
+                    r["taxon_codon_occupancy"],
+                    weight,
+                )
                 for r in eligible
             ) / len(subset)
         ranking.append(
@@ -574,13 +559,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                 coverage = (
                     "eligible" if len(taxa) >= policy["min_taxa"] else "below_min_taxa"
                 )
-            informative = 0
-            if retained:
-                for col in zip(*retained.values(), strict=True):
-                    counts = Counter(
-                        base.upper() for base in col if base.upper() in _DNA
-                    )
-                    informative += sum(count >= 2 for count in counts.values()) >= 2
+            informative = _informative_sites(retained)
             counts = {
                 name: sum(base.upper() in _DNA for base in seq)
                 for name, seq in retained.items()

@@ -24,8 +24,8 @@ import numpy as np
 import toytree
 from loguru import logger
 
-from twig.seqlab.alignment_products import _start_stage
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab.alignment_products import _start_stage
 from twig.seqlab.orthogroup_cds import _coverage_counts, _coverage_rules, _sha256
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance import (
@@ -731,7 +731,7 @@ def _report_coverage(prefix, alignment, names, roster, rules, inputs):
 
 
 @provenance_workflow
-def run_align_post(args):
+def run_align_post(args, *, local_mask=None):
     """Run align-post while retaining per-run sequence evidence.
 
     Args
@@ -739,6 +739,9 @@ def run_align_post(args):
     args : argparse.Namespace
         Parsed CLI arguments defining inputs, outputs, filtering thresholds and
         optional final taxon coverage rules.
+    local_mask : dict, optional
+        Verified pre-overlap alignment digest, width and one-based inclusive codon
+        intervals to remove in the adaptive local post-filter trial.
 
     Returns
     -------
@@ -863,6 +866,17 @@ def run_align_post(args):
         if args.skip_trimal:
             names_trim = names_edge
 
+        if local_mask is not None:
+            from twig.seqlab.local_homology import _masked_rows
+            from twig.utils.provenance_schema import digest_file
+
+            seqsx = _masked_rows(seqsx, local_mask, digest_file(msa_nt))
+            msa_nt = msa_nt.with_suffix(msa_nt.suffix + ".local")
+            write_fasta_from_dict(msa_nt, seqsx)
+            sx = len(next(iter(seqsx.values())))
+            record_stage(msa_nt, "local_homology")
+            record_event("local_homology", "remove_codons", **local_mask)
+
         if sx < args.min_retained_nt_length:
             record_event(
                 "min_length",
@@ -926,6 +940,12 @@ def run_align_post(args):
     finally:
         suffices = [
             ".post",
+            ".post.edge_trimmed.translated.in_trimmed.backtranslated.local",
+            ".post.edge_trimmed.translated.in_trimmed.backtranslated.local.terrace.trimmed",
+            ".post.edge_trimmed.local",
+            ".post.edge_trimmed.local.terrace.trimmed",
+            ".post.codon-edges.local",
+            ".post.codon-edges.local.terrace.trimmed",
             ".post.edge_trimmed",
             ".post.edge_trimmed.info",
             ".post.edge_trimmed.null",

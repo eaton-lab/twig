@@ -44,6 +44,7 @@ DISPATCH = {
     "align-rescue": "..seqlab",
     "align-cds": "..seqlab",
     "align-post": "..seqlab",
+    "align-refine": "..seqlab",
     "consensus-fasta": "..seqlab",
     "csubst": "..seqlab",
     "diamond-bl": "..seqlab",

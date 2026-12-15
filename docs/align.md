@@ -236,6 +236,45 @@ optional settings `align-cds.fallback-on-enrichment-error` and
 failure. Identity and sequence validation errors still stop processing.
 See [incremental tree inference](tree-infer.md#extend-a-slurm-snapshot).
 
+### Inspect an end in a multicopy family
+
+```bash
+twig align \
+  -i prepared/ \
+  --groups OG31 \
+  --homology-preview paralog-terminals \
+  -o aligned-multicopy/
+```
+
+This experimental preview tests each boundary independently. Both post-filter
+exports must pass coverage. Twig uses shared copies to locate the ends, so
+a repeated interior codon need not block both ends. A boundary with more
+than one possible position stays unresolved. A taxon whose copy list differs
+between exports cannot vote.
+
+Twig compares up to 32 retained amino acids at the end before examining
+any omitted codons. Reciprocal best matches must agree at 65% of all
+anchor positions and beat the next copy in the same taxon by at least
+two matches. A group needs at least four taxa whose copies all match one
+another and have the same set of reciprocal matches including themselves.
+Only gaps shared by the entire group are skipped. Each restored position
+requires support from at least four taxa and 60% of the group. If two
+groups support extensions on the same end, Twig leaves that end alone.
+
+Read `local_homology.roster` for voting exclusions, then check
+`terminals.left.cohorts` and `terminals.right.cohorts` under
+`local_homology`. Each group lists its copies and exact one-based
+`supported_columns` in the skip-trimAl export. A preview can restore
+sites for just a few copies. Other residues at those sites are masked.
+All configured internal columns stay unchanged. If the adaptive winner
+already skipped trimAl, Twig records `already_present` and leaves it intact.
+
+The comparison allows up to 1,024 copies and 30,000 codons per export,
+with at most four million codon cells across the two exports. Larger
+comparisons report `terminal_resource_limit`. These limits affect only
+the optional preview. A retained endpoint by itself gives no guarantee
+that a column is homologous across paralogs.
+
 ## Continue to review or resume
 
 Find the most recent alignment command and its timing in `align.json`. Each accepted attempt also has a separate receipt in `invocations/`.

@@ -6,7 +6,7 @@ from tempfile import gettempdir
 from textwrap import dedent
 
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
-from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, _cli_method
+from twig.seqlab.enrichment_options import TERMINAL_MODES, _HYBRID_DEFAULTS, _cli_method
 
 TMPDIR = gettempdir()
 
@@ -1814,7 +1814,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="MODE",
         choices=(
             "insertions",
-            "terminals",
+            *TERMINAL_MODES,
             "blocks",
             "copies",
             "combined",
@@ -1825,7 +1825,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
             "selection-mask",
             "paralog-blocks",
         ),
-        help="Preview supported ends with terminals. Keep configured filtering unless --adaptive-post is set. Other modes require --adaptive-post. Modes include %(choices)s.",
+        help="Use terminals or paralog-terminals to preview ends with configured filtering. Other modes require --adaptive-post. Modes include %(choices)s.",
     )
     checks.add_argument(
         "--review-alignment-blocks",

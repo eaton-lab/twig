@@ -17,13 +17,15 @@ from twig.seqlab.local_homology import (
     _close_support,
 )
 from twig.seqlab.paralog_flanks import _by_taxon, _links, _protect
+from twig.seqlab.enrichment_options import TERMINAL_MODES
+from twig.seqlab.terminal_support import _terminals
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 MODES = (
     *codon_confidence.MODES,
     "insertions",
-    "terminals",
+    *TERMINAL_MODES,
     "blocks",
     "copies",
     "combined",
@@ -336,25 +338,32 @@ def _preview(root, trials, winner, policy, limits, out):
         return dict(audit, reason="ineligible_primary"), None
     nt, aa = _inputs(root, winner, trials)
     taxa = {n: _sample_taxon(n, policy) for n in nt}
-    if not 4 <= len(set(taxa.values())) or len(nt) > 128:
+    paralog_ends = mode == "paralog-terminals"
+    if len(set(taxa.values())) < 4 or (len(nt) > 128 and not paralog_ends):
         return dict(audit, reason="outside_preview_size_range"), None
-    if mode == "terminals":
-        from twig.seqlab.terminal_support import _terminals
-
+    if mode in TERMINAL_MODES:
         # Adaptive scoring may already prefer skip-trimal. Always use the
         # configured core for this comparison and keep the winner untouched.
         other = "configured" if winner == "skip-trimal" else "skip-trimal"
         if trials[other]["coverage"] != "eligible":
             return dict(audit, reason="ineligible_comparison"), None
         sources = {winner: (nt, aa), other: _inputs(root, other, trials)}
-        candidate = _terminals(
-            sources["configured"], sources["skip-trimal"], taxa, audit
-        )
+        compare = _terminals
+        if paralog_ends:
+            from twig.seqlab.paralog_terminals import _paralog_terminals
+
+            compare = _paralog_terminals
+            taxa.update({n: _sample_taxon(n, policy) for n in sources[other][0]})
+        candidate = compare(sources["configured"], sources["skip-trimal"], taxa, audit)
         if candidate is None:
             if "reason" in audit:
                 return audit, None
             return dict(
-                audit, status="unchanged", reason="no_supported_extension"
+                audit,
+                status="unchanged",
+                reason="already_present"
+                if audit.get("already_present")
+                else "no_supported_extension",
             ), None
         result, peptides = candidate
     elif mode in codon_confidence.MODES:
@@ -444,10 +453,22 @@ def _preview(root, trials, winner, policy, limits, out):
             peptides[n] = "".join(residues)
         audit["columns"] = [[s, j + 1] for s, j in order]
     _, present = present_matrix(result)
+    # Bitsets keep the same all-pairs coverage test tractable for large
+    # families without an integer matrix multiply over the full alignment.
+    if paralog_ends and len(result) > 128:
+        import numpy as np
+
+        bits = [int.from_bytes(row, "big") for row in np.packbits(present, axis=1)]
+        low_overlap = any(
+            (a & b).bit_count() < limits.min_pair_overlap
+            for a, b in combinations(bits, 2)
+        )
+    else:
+        low_overlap = overlap_matrix(present).min() < limits.min_pair_overlap
     if (
         len(next(iter(result.values()))) < limits.min_retained_nt_length
         or not present.any(axis=1).all()
-        or overlap_matrix(present).min() < limits.min_pair_overlap
+        or low_overlap
     ):
         return dict(audit, reason="preview_coverage"), None
     if result == nt:

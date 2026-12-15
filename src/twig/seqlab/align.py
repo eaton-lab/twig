@@ -28,7 +28,7 @@ from twig.seqlab.align_settings import (
 from twig.seqlab.alignment_checkpoint import _Checkpoints
 from twig.seqlab.alignment_identity import _sample_taxon
 from twig.seqlab.alignment_publication import _publish
-from twig.seqlab.enrichment_options import _validate_trim
+from twig.seqlab.enrichment_options import TERMINAL_MODES, _validate_trim
 from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError, set_log_level
@@ -180,7 +180,7 @@ def _family(
                 homology_preview=homology_preview,
                 keep_configured=not adaptive_post,
             )
-            if adaptive_post or homology_preview == "terminals"
+            if adaptive_post or homology_preview in TERMINAL_MODES
             else None,
             limits=limits,
             **(
@@ -294,7 +294,11 @@ def run_align(args: Namespace) -> None:
         If inputs or output directories cannot be accessed.
     """
     preview = getattr(args, "homology_preview", None)
-    if preview and preview != "terminals" and not getattr(args, "adaptive_post", False):
+    if (
+        preview
+        and preview not in TERMINAL_MODES
+        and not getattr(args, "adaptive_post", False)
+    ):
         raise TwigError("--homology-preview requires --adaptive-post")
     if getattr(args, "review_alignment_blocks", False) and not getattr(
         args, "adaptive_post", False
@@ -308,7 +312,7 @@ def run_align(args: Namespace) -> None:
         args, "adaptive_post", False
     ):
         raise TwigError("--check-recovered-blocks requires --adaptive-post")
-    if (getattr(args, "adaptive_post", False) or preview == "terminals") and (
+    if (getattr(args, "adaptive_post", False) or preview in TERMINAL_MODES) and (
         not args.prepared
         or args.status
         or args.retry_plan
@@ -474,7 +478,7 @@ def run_align(args: Namespace) -> None:
         settings["align-cds"]["enrichment-heap-gb"] = heap
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
     adaptive = getattr(args, "adaptive_post", False)
-    compare_post = adaptive or getattr(args, "homology_preview", None) == "terminals"
+    compare_post = adaptive or getattr(args, "homology_preview", None) in TERMINAL_MODES
     if compare_post:
         if settings["align-post"].get("skip-trimal"):
             raise TwigError("Post comparisons require a profile with trimAl enabled")
@@ -783,7 +787,7 @@ def _run_panel(
         scratch,
         alignments,
         adaptive_post=signature.get("adaptive_post", False)
-        or signature.get("homology_preview") == "terminals",
+        or signature.get("homology_preview") in TERMINAL_MODES,
     )
     logger.info(
         "{:,}/{:,} families eligible for tree inference. {:,} failed or timed out. See families.tsv.",

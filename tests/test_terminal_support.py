@@ -215,3 +215,100 @@ def test_standalone_preserves_configured_when_skip_scores_higher(tmp_path, monke
         file = f"filtered.{ext}.fa"
         assert _read(tmp_path / file) == rows
         assert _read(tmp_path / "filtered.candidates" / "local" / file) == extended
+
+
+def _paralogs(tmp_path, core, expanded, winner="configured", **policy):
+    trials = {
+        "configured": _trial(tmp_path, "configured", core),
+        "skip-trimal": _trial(tmp_path, "skip-trimal", expanded),
+    }
+    return _preview(
+        tmp_path,
+        trials,
+        winner,
+        dict(homology_preview="paralog-terminals", **policy),
+        _LIMITS,
+        tmp_path / "local",
+    )
+
+
+def test_large_paralog_extension_preserves_core_and_row_set(tmp_path):
+    # An unrelated expansion is too ambiguous to support an extension.
+    # Its private insertions must not prevent the smaller lineage voting.
+    core = {f"T{i}__copy{j}": _CORE[::-1] for i in range(8) for j in range(16)}
+    core.update(dict.fromkeys(_NAMES, _CORE))
+    extra = {
+        n: s + ("-" + _RIGHT if s == _CORE else "W" + "P" * 12) for n, s in core.items()
+    }
+    del extra[_NAMES[0]]
+    extra["T0__unseen"] = _CORE + "K" + _LEFT
+    audit, trial = _paralogs(tmp_path, core, extra)
+    assert trial and audit["roster"]["excluded_taxa"] == ["T0"]
+    assert audit["terminals"]["right"]["restored"] == 12
+    assert audit["columns"][-12] == ["skip-trimal", 26]
+    assert audit["terminals"]["right"]["cohorts"][0]["supported_columns"] == list(
+        range(26, 38)
+    )
+    rows = _read(tmp_path / "local/filtered.aa.fa")
+    assert list(rows) == list(core)
+    assert all(rows[n].startswith(s) for n, s in core.items())
+    assert rows[_NAMES[0]] == _CORE + "X" * 12
+    assert rows[_NAMES[1]] == _CORE + _RIGHT
+    assert rows["T0__copy0"] == _CORE[::-1] + "X" * 12
+    assert _read(tmp_path / "local/filtered.nt.fa") == _rows(rows)[0]
+    assert _read(tmp_path / "configured/filtered.aa.fa") == core
+
+
+@pytest.mark.parametrize(
+    "rival,reason",
+    [
+        (_CORE, "no_reciprocal_cohort"),
+        (_CORE[:-1] + "C", "no_reciprocal_cohort"),
+        (_CORE[::-1], "competing_cohorts"),
+    ],
+)
+def test_paralog_ties_or_competing_groups_never_merge(tmp_path, rival, reason):
+    core = {**dict.fromkeys(_NAMES, _CORE), **{n + "B": rival for n in _NAMES}}
+    audit, trial = _paralogs(tmp_path, core, {n: s + _RIGHT for n, s in core.items()})
+    assert trial is None and audit["terminals"]["right"]["reason"] == reason
+
+
+@pytest.mark.parametrize("duplicate", [0, 12, 23])
+def test_terminal_ambiguity_is_boundary_specific(tmp_path, duplicate):
+    repeated = _CORE[:duplicate] + _CORE[duplicate] + _CORE[duplicate:]
+    audit, trial = _paralogs(tmp_path, _CORE, _LEFT + repeated + _RIGHT)
+    ends = audit["terminals"]
+    assert trial and ends["left"]["restored"] == (0 if duplicate == 0 else 12)
+    assert ends["right"]["restored"] == (0 if duplicate == 23 else 12)
+    assert audit["unique_core_columns"] == len(_CORE) - 1
+
+
+def test_unchanged_adaptive_winner_and_different_tips(tmp_path):
+    extra = dict.fromkeys(_NAMES, _CORE + _RIGHT)
+    extra["T0__rival"] = _CORE + _LEFT
+    audit, trial = _paralogs(tmp_path, _CORE, extra, "skip-trimal")
+    assert trial is None and audit["reason"] == "already_present"
+    assert audit["terminals"]["right"]["already_present"] == 12
+    assert audit["terminals"]["right"]["restored"] == 0
+    assert _read(tmp_path / "skip-trimal/filtered.aa.fa") == extra
+
+
+def test_haplotypes_cannot_supply_independent_taxa(tmp_path):
+    taxon_map = {f"T{i}": f"sample{i//2}" for i in range(8)}
+    extra = dict.fromkeys(_NAMES, _CORE + _LEFT)
+    extra["T0__another"] = _CORE + _LEFT
+    audit, trial = _paralogs(tmp_path, _CORE, extra, taxon_map=taxon_map)
+    assert trial is None and audit["reason"] == "insufficient_complete_taxa"
+    assert audit["roster"]["voting_taxa"] == 3
+
+
+def test_large_guard_checks_comparison_before_projection(tmp_path):
+    extra = {f"S{i}__copy": _CORE + _LEFT for i in range(1025)}
+    audit, trial = _paralogs(tmp_path, _CORE, extra)
+    assert trial is None and audit["reason"] == "terminal_resource_limit"
+
+
+def test_terminal_cohort_may_not_bridge_masked_residues(tmp_path):
+    audit, trial = _paralogs(tmp_path, _CORE, _CORE + "X" * 4 + _RIGHT)
+    assert trial is None
+    assert audit["terminals"]["right"]["cohorts"][0]["reason"] == "weak_run"

@@ -106,13 +106,13 @@ def _weak_run(rows, taxa, active):
     return None
 
 
-def _walk(core, expanded, taxa, side, positions, record):
+def _walk(core, expanded, taxa, side, positions, record, *, min_taxa=3):
     """Walk outward in windows without bridging a rejected stretch or copy."""
     if len(positions) < _MIN_WINDOW:
         record["reason"] = "too_short" if positions else "no_loss"
         return {}
     names = set(taxa)
-    quorum = max(3, ceil(0.6 * len(set(taxa.values()))))
+    quorum = max(min_taxa, ceil(0.6 * len(set(taxa.values()))))
     width = len(next(iter(core[1].values())))
     if width < _MIN_WINDOW:
         record["reason"] = "short_anchor"
@@ -202,14 +202,22 @@ def _terminals(core, expanded, taxa, audit):
             + [("configured", j) for j in range(len(original))]
             + [("skip-trimal", j) for j in sorted(extensions) if j >= max(mapping)]
         )
+    return _assemble(core, expanded, extensions, order, audit)
+
+
+def _assemble(core, expanded, extensions, order, audit):
+    """Preserve the core roster and mark unsupported non-gap cells as unknown."""
     audit["columns"] = [[source, j + 1] for source, j in order]
     masked = defaultdict(list)
     result, peptides = {}, {}
-    for n in nt:
+    for n in core[0]:
         bases, residues = [], []
         for source, j in order:
             seq, pep = core if source == "configured" else expanded
-            codon, residue = seq[n][3 * j : 3 * j + 3], pep[n][j]
+            # A copy absent from the comparison has no observed gap state.
+            codon, residue = (
+                (seq[n][3 * j : 3 * j + 3], pep[n][j]) if n in seq else ("NNN", "X")
+            )
             if (
                 source == "skip-trimal"
                 and j in extensions

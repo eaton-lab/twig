@@ -20,6 +20,7 @@ from twig.seqlab.align_settings import _read_settings
 from twig.seqlab.alignment_provenance import _alignment_code
 from twig.seqlab.alignment_publication import _publish
 from twig.seqlab.family_workflow import _load_panel
+from twig.seqlab.enrichment_options import TERMINAL_MODES
 from twig.utils import TwigError
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import digest_file
@@ -85,7 +86,7 @@ def _publish_alignments(root, signature):
             scratch,
             sources,
             adaptive_post=signature.get("adaptive_post", False)
-            or signature.get("homology_preview") == "terminals",
+            or signature.get("homology_preview") in TERMINAL_MODES,
         )
 
 

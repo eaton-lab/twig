@@ -4,6 +4,7 @@ import argparse
 
 from twig.utils.exceptions import TwigError
 
+TERMINAL_MODES = ("terminals", "paralog-terminals")
 LOCAL_METHODS = ("guarded", "independent-local")
 ENRICHMENT_METHODS = ("macse", *LOCAL_METHODS)
 _RETIRED = {"adaptive", "adaptive-evidence", "local-frame", "independent"}

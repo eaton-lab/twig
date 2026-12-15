@@ -731,7 +731,7 @@ def _report_coverage(prefix, alignment, names, roster, rules, inputs):
 
 
 @provenance_workflow
-def run_align_post(args, *, local_mask=None):
+def run_align_post(args, *, local_mask=None, taxon_map=None):
     """Run align-post while retaining per-run sequence evidence.
 
     Args
@@ -742,6 +742,8 @@ def run_align_post(args, *, local_mask=None):
     local_mask : dict, optional
         Verified pre-overlap alignment digest, width and one-based inclusive codon
         intervals to remove in the adaptive local post-filter trial.
+    taxon_map : dict, optional
+        Biological taxa for prepared sample identifiers in the local filter.
 
     Returns
     -------
@@ -761,7 +763,11 @@ def run_align_post(args, *, local_mask=None):
     # check tools
     if not Path(BIN_MACSE).exists():
         raise TwigError(f"macse binary not found. Checked: {BIN_MACSE}")
-    if (not args.skip_trimal) and (not Path(BIN_TRIMAL).exists()):
+    local_post = getattr(args, "local_post", False)
+    if local_post and (args.skip_trimal or local_mask is not None):
+        raise TwigError("Use local-post alone, without skip-trimal or an adaptive mask")
+    bypass = args.skip_trimal or local_post
+    if (not bypass) and (not Path(BIN_TRIMAL).exists()):
         raise TwigError(f"trimal binary not found. Checked: {BIN_TRIMAL}")
 
     # check infiles
@@ -833,7 +839,7 @@ def run_align_post(args, *, local_mask=None):
             logger.info(f"{sample} filtered by edge trimming")
 
         # POST TRIMMING/FILTERING OF THE AA ALIGNMENT IN TRIMAL
-        if args.skip_trimal:
+        if bypass:
             f_trim = []
             trim_len = s_sel
             seqsx = seqs_edge
@@ -863,8 +869,29 @@ def run_align_post(args, *, local_mask=None):
                     threshold=args.min_retained_nt_length,
                 )
                 raise TwigError("trimmed length < min_retained_nt_length")
-        if args.skip_trimal:
+        if bypass:
             names_trim = names_edge
+        if local_post:
+            from twig.seqlab.local_post import _screen
+            from twig.utils.provenance_schema import _atomic_json
+
+            audit = _screen(seqs_edge, roster if coverage_map else taxon_map or {})
+            audit.update(sha256=_sha256(msa_nt), input_sha256=_sha256(args.input))
+            evidence = Path(str(args.out_prefix) + ".local-post.json")
+            _atomic_json(evidence, audit)
+            capture_artifact(evidence, "local_post")
+            removed = sum(last - first + 1 for first, last in audit["intervals"])
+            logger.info(
+                "Local homology: {}. Removed {} of {} edge-trimmed codons. Evidence: {}",
+                audit.get("reason", audit["status"]),
+                removed,
+                sx // 3,
+                evidence,
+            )
+            if removed:
+                local_mask = {
+                    key: audit[key] for key in ("sha256", "width", "intervals")
+                }
 
         if local_mask is not None:
             from twig.seqlab.local_homology import _masked_rows

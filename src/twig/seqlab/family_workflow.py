@@ -118,6 +118,7 @@ def _align_steps(
     cache=None,
     core_policy=None,
     adaptive_policy=None,
+    taxon_map=None,
     limits=None,
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
@@ -254,6 +255,8 @@ def _align_steps(
         operation = getattr(
             import_module(f".{module_name}", __package__), f"run_{module_name}"
         )
+        if name == "align-post" and taxon_map and "--local-post" in options:
+            operation = partial(operation, taxon_map=taxon_map)
         if name == "align-cds" and guide:
             operation = partial(operation, guide=guide)
         status = stages[name] = {}
@@ -276,6 +279,8 @@ def _align_steps(
             and status["status"] == "completed"
         ):
             products = [expected, post.with_suffix(".aa.fa")]
+            if "--local-post" in options:
+                products.append(post.with_suffix(".local-post.json"))
             if "--min-taxa-map" in options:
                 products.append(post.with_suffix(".coverage.json"))
             if all(path.is_file() for path in products):

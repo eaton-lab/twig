@@ -74,6 +74,7 @@ _OPTIONS = {
             "trimal-res-overlap",
             "trimal-seq-overlap",
             "skip-trimal",
+            "local-post",
             "min-pair-overlap",
             "min-retained-seqs",
             "min-retained-nt-length",
@@ -170,6 +171,9 @@ def _resolve(stages, *, preset="macse"):
     ):
         # Only homolog-blocks uses the preset's reviewed fragment policy.
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
+    post = result["align-post"]
+    if post["local-post"] and post["skip-trimal"]:
+        raise TwigError("Choose local-post or skip-trimal, not both")
     # Preserve historical fingerprints when no recovery options are enabled.
     align = result["align-cds"]
     _validate_trim(pre)
@@ -185,6 +189,7 @@ def _resolve(stages, *, preset="macse"):
         align.pop("backbone-strategy")
     for stage, key in (
         ("align-post", "edge-index-fallback"),
+        ("align-post", "local-post"),
         ("align-cds", "fallback-on-enrichment-error"),
         ("align-cds", "enrichment-heap-gb"),
     ):

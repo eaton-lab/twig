@@ -1793,7 +1793,13 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="ID",
         help="Select one zero-based batch from the prepared eligible work list.",
     )
-    scientific.add_argument(
+    filtering = scientific.add_mutually_exclusive_group()
+    filtering.add_argument(
+        "--local-post",
+        action="store_true",
+        help="Experimental. Screen weak codon blocks after edge trimming, protecting supported lineages. Skip trimAl.",
+    )
+    filtering.add_argument(
         "--adaptive-post",
         action="store_true",
         help="Compare configured trimAl with skipping it per family. Rank by coverage, shared codons and occupancy.",
@@ -2570,6 +2576,7 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
             | This method takes a CDS alignment from `twig align-cds`, first
             | runs MACSE trimAlignment to trim gappy edges, then runs trimal
             | to trim internal gappy columns (default algorithm: automated1).
+            | Use --local-post to test local conservation in place of trimAl.
             | A pairwise overlap filter can further remove low-overlap samples.
             | Final cleaned alignments are exported to NT and AA and remain in
             | coding frame.
@@ -2581,6 +2588,7 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
             $ twig align-post -i CDS -o PATH/PRE
             $ twig align-post -i CDS -o PATH/PRE -ec 0.5 -ew 7
             $ twig align-post -i CDS -o PATH/PRE --skip-trimal
+            $ twig align-post -i CDS -o PATH/PRE --local-post
             $ twig align-post -i CDS -o PATH/PRE -t TREE.nwk -ms 8
         """),
     )
@@ -2698,7 +2706,13 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
         default=0.25,
         help="minimum kept-site proportion required per sequence [%(default)s]",
     )
-    trimal.add_argument(
+    filtering = trimal.add_mutually_exclusive_group()
+    filtering.add_argument(
+        "--local-post",
+        action="store_true",
+        help="Experimental. Replace trimAl with local homology checks. Save PREFIX.local-post.json.",
+    )
+    filtering.add_argument(
         "-tx",
         "--skip-trimal",
         action="store_true",

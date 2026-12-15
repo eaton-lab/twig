@@ -90,6 +90,7 @@ def _worker(path):
         settings=spec.get("settings"),
         core_policy=spec.get("core_policy"),
         adaptive_policy=spec.get("adaptive_policy"),
+        taxon_map=spec.get("local_taxa"),
         limits=spec.get("limits"),
         hit_cache=hit_cache,
         guide=spec.get("guide"),
@@ -172,6 +173,11 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            **(
+                {"local_taxa": policy.get("taxon_map")}
+                if (settings or {}).get("align-post", {}).get("local-post")
+                else {}
+            ),
             adaptive_policy=dict(
                 policy,
                 check_recovered_blocks=check_recovered_blocks,
@@ -294,6 +300,17 @@ def run_align(args: Namespace) -> None:
         If inputs or output directories cannot be accessed.
     """
     preview = getattr(args, "homology_preview", None)
+    local_post = getattr(args, "local_post", False)
+    if local_post and (
+        not args.prepared
+        or args.status
+        or args.retry_plan
+        or args.retry_from
+        or args.finalize
+    ):
+        raise TwigError(
+            "Set --local-post on the prepared run. Workers and retries inherit it."
+        )
     if (
         preview
         and preview not in TERMINAL_MODES
@@ -479,6 +496,16 @@ def run_align(args: Namespace) -> None:
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
     adaptive = getattr(args, "adaptive_post", False)
     compare_post = adaptive or getattr(args, "homology_preview", None) in TERMINAL_MODES
+    if local_post:
+        settings["align-post"]["local-post"] = True
+    if settings["align-post"].get("local-post"):
+        if compare_post or settings["align-post"].get("skip-trimal"):
+            raise TwigError(
+                "Local post-filtering cannot be combined with adaptive comparisons, terminal previews or skip-trimal."
+            )
+        logger.info(
+            "Screening weak codon blocks after edge trimming. Retaining supported lineages and recording local-post evidence."
+        )
     if compare_post:
         if settings["align-post"].get("skip-trimal"):
             raise TwigError("Post comparisons require a profile with trimAl enabled")

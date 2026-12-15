@@ -40,6 +40,7 @@ _POST_FILTERS = (
     "trimal_res_overlap",
     "trimal_seq_overlap",
     "skip_trimal",
+    "local_post",
     "min_pair_overlap",
     "min_retained_seqs",
     "min_retained_nt_length",

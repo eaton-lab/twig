@@ -132,7 +132,9 @@ def _load_settings(args):
     }
 
 
-def _trial(out, og, cds, parents, setting, settings, post_options, cache):
+def _trial(
+    out, og, cds, parents, setting, settings, post_options, cache, taxon_map=None
+):
     destination = out / og / setting
     destination.mkdir(parents=True)
     pre = destination / "pre.nt.fa"
@@ -156,6 +158,7 @@ def _trial(out, og, cds, parents, setting, settings, post_options, cache):
                 post_options,
                 settings=settings,
                 cache=cache,
+                taxon_map=taxon_map,
             )
     finally:
         # The last stage leaves Loguru bound to its stream, including in serial runs.
@@ -171,11 +174,11 @@ def _trial(out, og, cds, parents, setting, settings, post_options, cache):
     return result
 
 
-def _prefix_trials(task, *, out, post_options):
+def _prefix_trials(task, *, out, post_options, taxon_map=None):
     og, (cds, parents), profiles = task
     cache = {}
     return [
-        _trial(out, og, cds, parents, name, settings, post_options, cache)
+        _trial(out, og, cds, parents, name, settings, post_options, cache, taxon_map)
         for name, settings in profiles
     ]
 
@@ -439,7 +442,7 @@ def _setting_use(stage, key, profile, stages, engine):
         elif key == "max-refine-iter":
             active = mode == "macse"
     elif stage == "align-post" and key.startswith("trimal-"):
-        active = not options["skip-trimal"]
+        active = not (options["skip-trimal"] or options.get("local-post"))
     elif stage == "align-pre":
         if key == "fragment-policy":
             active = options["trim-method"] == "homolog-blocks"
@@ -906,7 +909,12 @@ def _run_trials(out, panel, post, receipt):
             logger.info("Trials recorded: {}/{}", len(indexed), total)
             quarter = current
 
-    trial = partial(_prefix_trials, out=out, post_options=post)
+    trial = partial(
+        _prefix_trials,
+        out=out,
+        post_options=post,
+        taxon_map=receipt["coverage_policy"].get("taxon_map"),
+    )
     if workers == 1:
         for task in tasks:
             collect(trial(task))

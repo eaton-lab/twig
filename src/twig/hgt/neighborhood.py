@@ -7,6 +7,7 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from twig.locus.annotation import _open
+from twig.locus.gene_parts import _OrderedGenes
 from twig.seqlab.isoform_map import _attributes
 from twig.utils import TwigError
 
@@ -21,6 +22,7 @@ class Gene(NamedTuple):
     id: str
     kind: str
     name: str
+    parts: tuple[tuple[int, int], ...] = ()
 
 
 def _maps(root, taxon):
@@ -32,10 +34,14 @@ def _maps(root, taxon):
     return choices[0] if choices else None
 
 
-def _genes(path):
+def _genes(path, *, reference=False):
+    """Give each ordered feature a single position while retaining its actual segments."""
     genes = defaultdict(list)
+    ordered = _OrderedGenes(path)
+    deferred = {}
+    seen = {}
     with _open(path) as stream:
-        for line in stream:
+        for number, line in enumerate(stream, 1):
             if line.startswith("##FASTA"):
                 break
             if line.startswith(("#", "track ", "browser ")) or not line.strip():
@@ -50,16 +56,41 @@ def _genes(path):
             # AUGUSTUS gene rows can contain just the parent ID; its CDS rows use full GTF attributes.
             if not ident and f[8] != "." and re.fullmatch(r"[\w.:-]+", f[8]):
                 ident = f[8]
+            part = ordered._add(f, a, number)
+            if reference and ident:
+                first = seen.setdefault(ident, number)
+                if first != number and not (part and ident in deferred):
+                    raise TwigError(
+                        f"{path}:{number}: repeated reference gene {ident!r} "
+                        f"(first declared at line {first}). Check for conflicting locus IDs "
+                        "or incomplete multipart annotations."
+                    )
+            try:
+                start, end = int(f[3]), int(f[4])
+            except ValueError as exc:
+                raise TwigError(f"{path}:{number}: invalid gene coordinates") from exc
+            if not 1 <= start <= end:
+                raise TwigError(f"{path}:{number}: invalid gene interval")
             gene = Gene(
                 f[0],
-                int(f[3]),
-                int(f[4]),
+                start,
+                end,
                 f[6],
                 ident,
                 f[2],
                 a.get("Name") or a.get("description", ""),
             )
-            genes[gene.contig].append(gene)
+            if part:
+                deferred.setdefault(ident, gene)
+            else:
+                genes[gene.contig].append(gene)
+    # Only the outer bounds enter the order index. Neither intervening genes
+    # nor bases between the segments become part of the coding model.
+    for contig, gid, _, intervals in ordered._intervals():
+        gene = deferred[gid]
+        genes[contig].append(
+            gene._replace(start=intervals[0][0], end=intervals[-1][1], parts=intervals)
+        )
     return genes
 
 

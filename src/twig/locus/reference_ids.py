@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 
 from loguru import logger
 
+from twig.hgt.neighborhood import _genes
 from twig.locus.annotation import (
     _IUPAC,
     _annotation,
@@ -193,6 +194,15 @@ def _reference_links(models, cds, pep, id_map, *, genome=None):
 
 def _check_reference_ids(files, name, manifest, output):
     """Write reference links, using genome and translation to verify prefix matches."""
+    # Reference links use unqualified gene IDs. Validate the ordering units
+    # before a compute job starts building genome indexes.
+    genes = _genes(files["gff"], reference=True)
+    multipart = sum(len(g.parts) > 1 for rows in genes.values() for g in rows)
+    del genes
+    if multipart:
+        logger.info(
+            "{}: recognized {:,} multipart genes for reference order", name, multipart
+        )
     models = _annotation(files["gff"])
     if not models:
         raise TwigError(f"{name}: no coding models in reference GFF {files['gff']}")
@@ -232,6 +242,7 @@ def _check_reference_ids(files, name, manifest, output):
         linked=linked,
         unresolved=len(pep) - linked,
         gff_models=len(models),
+        multipart_genes=multipart,
         cds_records=len(cds),
         by_status=dict(sorted(counts.items())),
         path=output.name,

@@ -53,6 +53,7 @@ def _code():
             "reference_map",
             "reference_index",
             "reference_graph",
+            "gene_parts",
             "reference_projection",
             "projection_calls",
             "transcript_review",
@@ -263,8 +264,9 @@ def _run(args):
             _publish(root, plan, pin)
 
         if args.finalize:
-            with _lock(root / ".map-check.lock"), invocation.record(
-                root / "finalize.json", history=True
+            with (
+                _lock(root / ".map-check.lock"),
+                invocation.record(root / "finalize.json", history=True),
             ):
                 _finalize(
                     root,

@@ -16,6 +16,7 @@ from urllib.parse import unquote
 
 from loguru import logger
 
+from twig.locus.gene_parts import _OrderedGenes
 from twig.utils.exceptions import TwigError
 
 PARENT_TABLE_COLUMNS = ("protein_id", "source_protein_id", "contig", "source_gene_id")
@@ -178,6 +179,7 @@ def _annotation_index(path, wanted):
     parents = defaultdict(set)
     aliases = defaultdict(set)
     coordinates = {}
+    ordered = _OrderedGenes(path)
     gtf_genes = set()
     with _open_text(path) as stream:
         for line_no, line in enumerate(stream, 1):
@@ -197,6 +199,8 @@ def _annotation_index(path, wanted):
             info = _attributes(text)
             gene = info.get("gene_id")
             if feature.endswith("gene"):
+                if ordered._add(fields, info, line_no):
+                    continue
                 if gid := info.get("ID") or gene:
                     key = (contig, gid)
                     try:
@@ -242,6 +246,12 @@ def _annotation_index(path, wanted):
                 for alias in target_aliases & wanted:
                     aliases[alias].add(key)
 
+    # An ordered feature is a single parent even when it has disjoint parts.
+    # Other repeated IDs still go through the existing ambiguity checks.
+    for contig, gid, strand, intervals in ordered._intervals():
+        if (contig, gid) in coordinates:
+            raise TwigError(f"{path}: mixed ordered and ordinary rows for gene {gid!r}")
+        coordinates[contig, gid] = (intervals[0][0], intervals[-1][1], strand)
     genes = coordinates.keys() | gtf_genes
     index = {}
     for alias, targets in aliases.items():
@@ -303,11 +313,13 @@ def _write_sample(sample, path, rows, output, unresolved):
     count = Counter(parent for parent, _, _ in decisions if parent)
     reasons = Counter()
     destination = output / f"{sample}.tsv.gz"
-    with destination.open("xb") as raw, gzip.GzipFile(
-        filename="", fileobj=raw, mode="wb", mtime=0, compresslevel=3
-    ) as compressed, io.TextIOWrapper(
-        compressed, encoding="utf-8", newline=""
-    ) as stream:
+    with (
+        destination.open("xb") as raw,
+        gzip.GzipFile(
+            filename="", fileobj=raw, mode="wb", mtime=0, compresslevel=3
+        ) as compressed,
+        io.TextIOWrapper(compressed, encoding="utf-8", newline="") as stream,
+    ):
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(PARENT_TABLE_COLUMNS)
         for (protein, source, cds, transcript, gene), (

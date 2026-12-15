@@ -222,6 +222,16 @@ and `protein_id` columns. Each row links one GFF coding model to its exact CDS
 and PEP FASTA IDs. You may supply just the exceptional links when the remaining
 records have automatic links. [Reference ID map format](locus-validation.md)
 
+Keep the original GFF3 for ordered genes such as those in *Striga asiatica*
+SGA v2.0. When several gene rows share an ID and each carries
+`is_ordered=true`, Twig checks for compatible locus attributes, a common
+contig and strand, and nonoverlapping segments. It counts the gene once in
+neighborhoods and preserves the original CDS segments for translation.
+The reference entry in `prepare.json` reports `id_links.multipart_genes`.
+For conflicting reference gene IDs, check the reported annotation lines
+before running `reference-map`. An ID map cannot repair conflicting gene
+coordinates.
+
 ```bash
 twig prepare \
   --samples samples.tsv \

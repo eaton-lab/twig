@@ -28,7 +28,7 @@ def _fixture(root):
     (root / "cds").write_text(fasta)
     (root / "pep").write_text(pep)
     (root / "parents").write_text(
-        "protein_id\tparent_id\n" + "".join(f"t{i}\tparent{i//2}\n" for i in range(4))
+        "protein_id\tparent_id\n" + "".join(f"t{i}\tparent{i // 2}\n" for i in range(4))
     )
     gff = ""
     bases = "A" * 150
@@ -49,7 +49,9 @@ def _fixture(root):
     )
     (root / "groups.tsv").write_text(
         "orthogroup\ttaxon\tprotein_id\n"
-        + "".join(f"OG{i//2+1}\t{t}\t{t}__t{i}\n" for t in "ABCDE" for i in range(4))
+        + "".join(
+            f"OG{i // 2 + 1}\t{t}\t{t}__t{i}\n" for t in "ABCDE" for i in range(4)
+        )
     )
 
 
@@ -416,3 +418,72 @@ def test_missing_first_anchor_in_real_map(tmp_path, monkeypatch):
     assert "empty_interval:M" in rows["A__t1"]["flags"]
     assert rows["A__t0"]["copy_loci"] == {"M": "g0", "R": "g0", "S": "g0"}
     assert all(r["protect"] for r in rows.values())
+
+
+def test_ordered_gene_preflight(tmp_path, monkeypatch):
+    """Reject an unsafe reference before building any downstream indexes."""
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    gene = "chr\tDDBJ\tgene\t151\t300\t.\t+\t.\tID=g0;is_ordered=true\n"
+    path = Path("gff")
+    path.write_text(
+        gene
+        + gene.replace("151\t300", "400\t666").replace("\t+\t", "\t-\t")
+        + path.read_text()
+    )
+    assert twig("prepare -i samples.tsv -e refs.tsv -o failed") == 1
+    assert not Path("failed/prepare.json").exists()
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond"]),
+    reason="needs minimap2 and DIAMOND",
+)
+def test_ordered_gene_real_map(tmp_path, monkeypatch):
+    """Keep disjoint CDS parts linked to one reference gene in the real index."""
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    path = Path("gff")
+    # Insert a genomic gap between codons, retaining the original coding sequence.
+    content = path.read_text().splitlines()
+    end = int(content[0].split("\t")[4])
+    for ix in range(len(content)):
+        row = content[ix].split("\t")
+        if ix >= 2:
+            row[3] = str(int(row[3]) + 100)
+        row[4] = str(int(row[4]) + 100)
+        content[ix] = "\t".join(row)
+    for ref in ("R", "S"):
+        f = Path(ref)
+        head, seq = f.read_text().splitlines()
+        f.write_text(
+            head + "\n" + seq[:300] + "GT" + "C" * 96 + "AG" + seq[300:] + "\n"
+        )
+    body = [
+        "chr\tDDBJ\tgene\t151\t300\t.\t+\t.\tID=g0;is_ordered=true",
+        f"chr\tDDBJ\tgene\t401\t{end + 100}\t.\t+\t.\tID=g0;is_ordered=true",
+        content[0],
+        "chr\tDDBJ\tCDS\t151\t300\t.\t+\t0\tID=c0;Parent=t0",
+        f"chr\tDDBJ\tCDS\t401\t{end + 100}\t.\t+\t0\tID=c0;Parent=t0",
+        *content[2:],
+    ]
+    path.write_text("\n".join(body) + "\n")
+    original = path.read_bytes()
+    assert (
+        twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv --batches 2 -o PREP")
+        == 0
+    )
+    refs = json.loads(Path("PREP/prepare.json").read_text())["reference_targets"]
+    assert all(
+        r["id_links"]["multipart_genes"] == 1 and r["id_links"]["linked"] == 4
+        for r in refs.values()
+    )
+    assert twig("reference-map -i PREP -o MAP") == 0
+    from twig.locus.reference_index import _models
+
+    for name in ("R", "S"):
+        models, _, exons, order = _models(Path("MAP/index") / name)
+        assert models["t0"]["status"] == "verified"
+        assert exons["t0"] == [[150, 300], [400, end + 100]]
+        assert len(order) == 4 and order["g0"] == ["chr", 0]
+    assert path.read_bytes() == original

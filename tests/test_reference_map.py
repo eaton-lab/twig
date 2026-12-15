@@ -349,3 +349,70 @@ def test_mixed_targets_calibration_and_integrity(tmp_path, monkeypatch):
     assert twig("align -i PREP --reference-map MAP --groups OG2 -o MISSING") == 1
     Path("MAP/families/OG1.json").write_text("{}")
     assert twig("align -i PREP --reference-map MAP --groups OG1 -o INVALID") == 1
+
+
+@pytest.mark.skipif(
+    not all(
+        shutil.which(name)
+        for name in ["minimap2", "diamond", "mafft", "macse", "trimal"]
+    ),
+    reason="requires mapping and alignment tools",
+)
+def test_core_first_project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert _prepare(tmp_path) == 0
+    assert twig("reference-map -i PREP --groups OG1 -o MAP") == 0
+    table = Path("MAP/index/relationships.tsv")
+    assert "reciprocal" in table.read_text()
+    command = "align -i PREP --groups OG1 --reference-map MAP --split-copies --core-first --workers 1 "
+    assert twig(command + "-o INVALID --add-after-core missing") == 1
+    assert twig(command + "-o TEST --add-after-core E") == 0
+    assert twig(command + "-o TEST --add-after-core E --resume") == 0
+    assert twig(command + "-o TEST --add-after-core D --resume") == 1
+    for g in ("OG1.1", "OG1.2"):
+        folder = Path("TEST/twig-align") / g
+        report = json.loads((folder / "aligned.nt.fa.engine.json").read_text())
+        assert report["core_taxa"] == 4
+        assert report["used"] == "core-first"
+        assert [
+            v["placed_by"]
+            for k, v in report["placements"].items()
+            if k.startswith("E__")
+        ] == ["addfragments"]
+    assert twig(command + "-o HELD --add-after-core C D E --slurm-init") == 0
+    assert twig("align -o HELD --batch 0 --workers 1") == 0
+    assert Path("HELD/families.tsv").read_text().count("rejected") == 2
+    table.write_text("modified")
+    assert twig(command + "-o BROKEN") == 1
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond"]),
+    reason="requires mapping tools",
+)
+def test_missing_first_anchor_in_real_map(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    # Remove the second gene from the new first anchor. Retain both
+    # flanking genes so annotation order identifies an empty interval.
+    for name in ("cds", "pep"):
+        lines = Path(name).read_text().splitlines(keepends=True)
+        Path("M." + name).write_text("".join(lines[:2] + lines[4:]))
+    Path("M.gff").write_text(
+        "".join(
+            line
+            for line in Path("gff").read_text().splitlines(keepends=True)
+            if "t1" not in line
+        )
+    )
+    Path("M").write_text(Path("R").read_text() + "GG")
+    with Path("refs.tsv").open("a") as stream:
+        stream.write("M\tM\tM.gff\tM.cds\tM.pep\tanchor\n")
+    assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
+    assert twig("reference-map -i PREP --groups OG1 -o MAP") == 0
+    rows = json.loads(Path("MAP/families/OG1.json").read_text())["records"]
+    assert rows["A__t1"]["copy_loci"] == {"R": "g1", "S": "g1"}
+    assert rows["A__t1"]["support"] == "anchors"
+    assert "empty_interval:M" in rows["A__t1"]["flags"]
+    assert rows["A__t0"]["copy_loci"] == {"M": "g0", "R": "g0", "S": "g0"}
+    assert all(r["protect"] for r in rows.values())

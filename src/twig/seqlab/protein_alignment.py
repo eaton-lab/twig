@@ -202,6 +202,12 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
         )
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
+    if guide and guide.get("method") == "core-first":
+        from twig.seqlab.core_alignment import _align_core
+
+        return _align_core(
+            args, records, flags, guide, settings, source_sha, evidence_sha
+        )
     method = settings.get("enrichment-method", "macse")
     policy = settings.get("insertion-policy", "all")
     private = {}

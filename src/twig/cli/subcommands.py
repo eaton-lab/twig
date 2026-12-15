@@ -1783,6 +1783,29 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         action="store_true",
         help="Align supported candidate copies separately using native neighborhoods or --reference-map. Default keeps the parent family.",
     )
+    scientific.add_argument(
+        "--core-first",
+        action="store_true",
+        help="With --split-copies, align supported representatives first and screen additions against the fixed core (experimental, default off).",
+    )
+    scientific.add_argument(
+        "--add-after-core",
+        nargs="+",
+        metavar="SAMPLE",
+        help="Hold these exact study sample IDs for --core-first profile addition (default: none).",
+    )
+    scientific.add_argument(
+        "--core-min-overlap",
+        type=float,
+        metavar="FRACTION",
+        help="Require this fraction of both the informative core and the query for additions (default: 0.5).",
+    )
+    scientific.add_argument(
+        "--core-min-identity",
+        type=float,
+        metavar="FRACTION",
+        help="Minimum amino acid identity to the shared core consensus for additions (default: 0.4).",
+    )
     selection = io.add_mutually_exclusive_group()
     selection.add_argument(
         "--groups",

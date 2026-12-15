@@ -11,8 +11,9 @@ from tempfile import TemporaryDirectory
 
 from loguru import logger
 
+from twig.locus.reference_graph import _bracket_score, _Flanks, _Links, _relationships
 from twig.locus.reference_projection import _catalog
-from twig.seqlab.family_context import _layout, _match
+from twig.seqlab.family_context import _layout
 from twig.seqlab.family_workflow import _locked_path
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -57,7 +58,7 @@ def _offsets(models, exons, gff):
     return result
 
 
-def _best_genes(path, query, target):
+def _near_genes(path, query, target):
     """Collapse reference isoforms before testing competition between genes."""
     scores = defaultdict(dict)
     with path.open() as stream:
@@ -78,29 +79,15 @@ def _best_genes(path, query, target):
     found = {}
     for gene, hits in scores.items():
         high = max(hits.values())
-        near = [g for g, v in hits.items() if v >= 0.95 * high]
-        if len(near) == 1 and near[0]:
-            found[gene] = near[0]
+        found[gene] = {g for g, v in hits.items() if v >= 0.95 * high}
     return found
 
 
 def _brackets(links, left, right):
     """Score reciprocal flanks within ten genes, including inverted intervals."""
-    order = {tuple(pos): gene for gene, pos in left.items()}
+    flanks = _Flanks(left, right, links)
     for gene, other in links.items():
-        chrom, i = left[gene]
-        contig, j = right[other]
-        a, b = {}, {}
-        for offset in range(-10, 11):
-            if not offset:
-                continue
-            neighbor = order.get((chrom, i + offset))
-            if neighbor not in links:
-                continue
-            c, k = right[links[neighbor]]
-            if c == contig and 0 < abs(k - j) <= 10:
-                a[neighbor], b[neighbor] = offset, k - j
-        yield gene, other, _match(a, b)
+        yield gene, other, _bracket_score(flanks._neighbors(gene), right[other])
 
 
 def _build(out, targets, args):
@@ -173,27 +160,37 @@ def _build(out, targets, args):
                 "6",
                 *"qseqid sseqid pident qstart qend qlen sstart send slen bitscore".split(),
             )
-            best = _best_genes(hits, genes[a], genes[b])
+            best = _near_genes(hits, genes[a], genes[b])
             hits.unlink()
             return best
 
-        with (out / "correspondence.tsv").open("w") as stream:
+        with (out / "correspondence.tsv").open("w") as stream, (
+            out / "relationships.tsv"
+        ).open("w") as audit:
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-            writer.writerow(
-                [
-                    "reference",
-                    "gene",
-                    "other_reference",
-                    "other_gene",
-                    "bracketing_markers",
-                ]
+            relationships = csv.writer(audit, delimiter="\t", lineterminator="\n")
+            columns = [
+                "reference",
+                "gene",
+                "other_reference",
+                "other_gene",
+                "bracketing_markers",
+            ]
+            writer.writerow(columns)
+            relationships.writerow(
+                [*columns, "status", "relationship", "layout", "other_layout"]
             )
             for a, b in combinations(sorted(targets), 2):
                 logger.info("Comparing reference genes and flanks in {} and {}", a, b)
                 forward, reverse = search(a, b), search(b, a)
-                mutual = {g: h for g, h in forward.items() if reverse.get(h) == g}
-                for g, h, score in _brackets(mutual, orders[a], orders[b]):
-                    writer.writerow([a, g, b, h, score])
+                for g, h, score, status, shape, left, right in _relationships(
+                    forward, reverse, orders[a], orders[b]
+                ):
+                    relationships.writerow(
+                        [a, g, b, h, score, status, shape, left, right]
+                    )
+                    if status in {"reciprocal", "synteny_resolved"}:
+                        writer.writerow([a, g, b, h, score])
 
 
 def _index(root, targets, args, pin):
@@ -217,7 +214,18 @@ def _index(root, targets, args, pin):
         raise TwigError("Reference indexes belong to a different mapping plan")
     for f, digest in metadata["files"].items():
         _locked_path(index / f, digest)
-    links = {}
+    links = _Links()
+    with (index / "relationships.tsv").open() as stream:
+        for r in csv.DictReader(stream, delimiter="\t"):
+            if r["status"] not in {"competing", "empty_interval"}:
+                continue
+            a, g = r["reference"], r["gene"]
+            b, h = r["other_reference"], r["other_gene"]
+            if r["status"] == "empty_interval":
+                links.gaps.add((a, g, b) if g else (b, h, a))
+            else:
+                links.alternatives[a, g, b].add(h)
+                links.alternatives[b, h, a].add(g)
     with (index / "correspondence.tsv").open() as stream:
         rows = csv.reader(stream, delimiter="\t")
         next(rows)

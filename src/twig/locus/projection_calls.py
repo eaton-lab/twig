@@ -53,7 +53,9 @@ def _placement(row, hits, coding, transcripts, exceptions, exons, orders):
     ):
         r["disposition"] = "multi_gene_span"
     elif (
-        r["transcript_genes"] and gene and gene not in r["transcript_genes"].split(",")
+        r["transcript_genes"]
+        and gene
+        and not (set(r["near_loci"].split(",")) & set(r["transcript_genes"].split(",")))
     ):
         r["disposition"] = "genome_protein_disagree"
     if r["disposition"] == "concordant_unique":
@@ -91,43 +93,88 @@ def _compatible(hit, gene):
     )
 
 
+def _specimen(ref, target):
+    metadata = ref.get("metadata", {})
+    identity = metadata.get("assembly_identity", {})
+    individual = identity.get("individual") or metadata.get("specimen_id")
+    return (identity.get("biological_taxon", ""), individual) if individual else target
+
+
+def _direct(nodes, links):
+    """Require a direct edge for every pair, even when a bridging gene exists."""
+    for a, b in combinations(sorted(nodes), 2):
+        if links.get((a, nodes[a], b), (None,))[0] != nodes[b]:
+            return False
+        if links.get((b, nodes[b], a), (None,))[0] != nodes[a]:
+            return False
+    return True
+
+
+def _panel(candidates, anchors, links):
+    """Extend a directly supported set only through mutually consistent edges."""
+    if not _direct(candidates, links):
+        return {}
+    panel = dict(candidates)
+    for target in anchors:
+        if target in candidates:
+            continue
+        # A third genome can be absent. An incomplete triangle cannot establish
+        # a shared copy through just one of the two projected loci.
+        neighbors = {
+            links.get((a, g, target), (None,))[0] for a, g in candidates.items()
+        }
+        # Differential loss can make a reciprocal pair point to two
+        # different genes in an intact third reference, even if the query
+        # itself has no placement there. That is a real contradiction.
+        if len(neighbors - {None}) > 1:
+            return {}
+        if len(neighbors) == 1 and None not in neighbors:
+            panel[target] = neighbors.pop()
+    if not _direct(panel, links):
+        return {}
+    return dict(sorted(panel.items()))
+
+
+def _copy_label(panel, anchors):
+    """Keep legacy display labels for complete panels and disambiguate partial panels."""
+    first = min(panel)
+    label = f"{first}:{panel[first]}"
+    if len(panel) == len(anchors):
+        return label
+    # Two overlapping, incomplete triangles may share the same first gene.
+    # Never merge the sets simply because that gene sorts first.
+    import hashlib
+    import json
+
+    key = json.dumps(sorted(panel.items())).encode()
+    return f"{label}@{hashlib.sha256(key).hexdigest()[:16]}"
+
+
 def _call(row, targets, links):
-    """Require direct reciprocal agreement. A bridge through a third reference is insufficient."""
+    """Assign candidate copies using independent specimens and direct edges."""
     places = row["placements"]
     anchors = sorted(t for t, ref in targets.items() if ref["role"] == "anchor")
-    first = anchors[0]
-
-    # Phased assemblies retain their coordinates, but two haplotypes of the
-    # same specimen cannot independently corroborate a projection.
-    def specimen(t):
-        metadata = targets[t].get("metadata", {})
-        identity = metadata.get("assembly_identity", {})
-        individual = identity.get("individual") or metadata.get("specimen_id")
-        return (identity.get("biological_taxon", ""), individual) if individual else t
-
-    votes = {
-        t: places[t]["gene"]
-        for t in anchors
-        if places[t]["disposition"] == "concordant_unique"
-    }
-    native = {
-        t: places[t]["gene"]
-        for t in anchors
-        if places[t]["disposition"] == "native_target"
-    }
-    issues = {
-        places[t]["disposition"]
-        for t in anchors
-        if places[t]["disposition"]
-        in {
-            "multi_gene_span",
-            "genome_protein_disagree",
-            "source_model_qc_issue",
-            "reference_extraction_exception",
-        }
-    }
-    if any(places[t].get("split_flag") for t in anchors):
-        issues.add("multi_gene_span")
+    specimens = {t: _specimen(ref, t) for t, ref in targets.items()}
+    votes, native, weak = {}, {}, {}
+    issues = set()
+    ambiguous, missing = [], []
+    for t in anchors:
+        p = places[t]
+        status = p["disposition"]
+        if status == "concordant_unique":
+            votes[t] = p["gene"]
+        elif status == "native_target":
+            native[t] = p["gene"]
+        elif status == "protein_only_or_ambiguous_genome":
+            weak[t] = p["gene"]
+        elif status == "competing_protein_loci":
+            ambiguous.append(t)
+        elif status in {"no_eligible_protein", "unresolved_native"}:
+            missing.append(t)
+        else:
+            issues.add(status)
+        if p.get("split_flag"):
+            issues.add("multi_gene_span")
     row.update(
         votes=votes,
         copy="",
@@ -135,95 +182,82 @@ def _call(row, targets, links):
         flags=sorted(issues),
         brackets={},
         rank=0,
+        copy_loci={},
+        missing_anchors=missing,
+        ambiguous_anchors=ambiguous,
+        supplemental_support=[],
     )
     if issues:
         row["support"] = "review"
         row["rank"] = -1 if issues & {"multi_gene_span", "source_model_qc_issue"} else 0
         return
-
-    # Only a unique gene in the first anchor can label a candidate. This keeps
-    # partial panels from assigning multiple IDs to one reciprocal pair.
     strong = {**native, **votes}
-    distinct_sources = {specimen(t) for t in strong}
-    candidates = dict(strong)
-    if len(distinct_sources) < 2:
-        for t in anchors:
-            if places[t]["disposition"] == "protein_only_or_ambiguous_genome":
-                candidates[t] = places[t]["gene"]
+    sources = {specimens[t] for t in strong}
+    # Weak hits can suggest a rescue, but cannot define an alternate label
+    # once two independent, directly corresponding loci are available.
+    candidates = strong if len(sources) >= 2 else {**strong, **weak}
     if not candidates:
-        if any(places[t]["disposition"] == "competing_protein_loci" for t in anchors):
+        if ambiguous:
             row.update(support="review", flags=["competing_protein_loci"])
         return
-    labels = {
-        g if a == first else links.get((a, g, first), ("", 0))[0]
-        for a, g in candidates.items()
-    }
-    if len(labels) != 1 or "" in labels:
-        row.update(
-            support="review",
-            flags=["anchor_conflict" if len(labels) > 1 else "unlinked_anchor"],
-        )
+    panel = _panel(candidates, anchors, links)
+    if not panel:
+        row.update(support="review", flags=["anchor_conflict"])
         return
-    label = labels.pop()
-    # For a supplemental rescue all anchors must be compatible, including
-    # otherwise ambiguous near-best hits. Missing evidence is never a vote.
-    expected = {
-        a: label if a == first else links.get((first, label, a), ("", 0))[0]
-        for a in anchors
-    }
-    for a, b in combinations(candidates, 2):
-        match = links.get((a, candidates[a], b))
-        if not match or match[0] != candidates[b]:
-            row.update(support="review", flags=["anchor_conflict"])
-            return
-        row["brackets"][f"{a}/{b}"] = match[1]
+    row["copy_loci"] = panel
+    for a, b in combinations(sorted(candidates), 2):
+        row["brackets"][f"{a}/{b}"] = links[a, candidates[a], b][1]
 
-    compatible = all(g and _compatible(places[a], g) for a, g in expected.items())
-    supplements = []
-    for t, p in places.items():
-        if t in anchors or p["disposition"] != "concordant_unique":
+    # An observed incompatible gene is different from no placement. A weak
+    # or tied hit cannot contradict the CDS evidence at the proposed gene.
+    for t in [*weak, *ambiguous]:
+        possible = {panel[t]} if t in panel else set()
+        if not possible and t in ambiguous and len(sources) >= 2:
+            # A duplicated target might have no one-to-one edge. The query
+            # still needs a compatible near hit shared by all strong anchors.
+            alternatives = getattr(links, "alternatives", {})
+            possible = set.intersection(
+                *(set(alternatives.get((a, g, t), ())) for a, g in strong.items())
+            )
+        if not any(_compatible(places[t], g) for g in possible):
+            row.update(support="review", flags=["anchor_conflict", f"incompatible:{t}"])
+            return
+    gaps = getattr(links, "gaps", set())
+    for t in missing:
+        row["flags"].append(f"missing_anchor:{t}")
+        if t not in panel and any((a, g, t) in gaps for a, g in strong.items()):
+            row["flags"].append(f"empty_interval:{t}")
+    row["flags"].extend(f"compatible_ambiguity:{t}" for t in ambiguous)
+    supplements = row["supplemental_support"]
+    for t in sorted(places.keys() - set(anchors)):
+        p = places[t]
+        if p["disposition"] != "concordant_unique":
             continue
-        pairs = [links.get((a, g, t)) for a, g in expected.items()]
-        if all(link and link[0] == p["gene"] for link in pairs) and _compatible(
-            p, p["gene"]
-        ):
-            if specimen(t) not in {specimen(a) for a in anchors}:
+        if _direct({**panel, t: p["gene"]}, links) and _compatible(p, p["gene"]):
+            if specimens[t] not in {specimens[a] for a in anchors}:
                 supplements.append(t)
-            for a, link in zip(expected, pairs):
-                row["brackets"][f"{a}/{t}"] = link[1]
+            for a, g in panel.items():
+                row["brackets"][f"{a}/{t}"] = links[a, g, t][1]
         else:
             row["flags"].append(f"unlinked_supplement:{t}")
-    ambiguous = any(
-        places[t]["disposition"] == "competing_protein_loci" for t in anchors
-    )
-    # A third anchor with a contradictory unique protein-only assignment
-    # deserves review even when the first two agree. Absence carries no veto.
-    if any(
-        places[t]["disposition"] == "protein_only_or_ambiguous_genome"
-        and expected[t]
-        and not _compatible(places[t], expected[t])
-        for t in anchors
-    ):
-        row["flags"].append("anchor_conflict")
-        row["support"] = "review"
-        return
-    if len(distinct_sources) >= 2 and not ambiguous:
-        row.update(support="anchors" if not native else "native", rank=2)
+    if len(sources) >= 2:
+        row.update(support="native" if native else "anchors", rank=2)
     elif (
         supplements
-        and compatible
+        and not missing
+        and all(_compatible(places[t], panel[t]) for t in anchors)
         and (
             strong
             or (
                 len(candidates) == len(anchors)
-                and len({specimen(a) for a in anchors}) >= 2
+                and len({specimens[t] for t in candidates}) >= 2
             )
         )
     ):
         row.update(support="supplemented", rank=1)
     elif ambiguous:
         row["flags"].append("competing_protein_loci")
-        row.update(support="review")
+        row["support"] = "review"
         return
     elif native:
         row.update(support="native", rank=1)
@@ -231,7 +265,7 @@ def _call(row, targets, links):
         if votes:
             row.update(support="single_anchor", rank=1)
         return
-    row["copy"] = f"{first}:{label}"
+    row["copy"] = _copy_label(panel, anchors)
 
 
 def _protect(rows):

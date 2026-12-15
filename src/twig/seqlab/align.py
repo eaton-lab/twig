@@ -188,6 +188,11 @@ def _family(
         path = root / "locus-inputs" / group / "evidence.json"
         shutil.copyfile(_locked_path(path, locus["sha256"]), work / "locus.json")
         _locked_path(work / "locus.json", locus["sha256"])
+        evidence = json.loads((work / "locus.json").read_text())
+        if options := evidence.get("core_first"):
+            from twig.seqlab.core_alignment import _guide
+
+            guide = _guide(options, evidence["records"], policy)
     spec = work / "inputs.json"
     mask_policy = {"taxon_map": policy.get("taxon_map") or {}}
     if selection_copy_mask == "indels":
@@ -426,6 +431,9 @@ def run_align(args: Namespace) -> None:
         raise TwigError(
             "Supply post comparisons when starting or resuming a prepared project. Workers and retries inherit them."
         )
+    from twig.seqlab.core_alignment import _options as _core_options
+
+    core_first = _core_options(args)
     reference_map = getattr(args, "reference_map", None)
     split = getattr(args, "split_copies", False)
     if (reference_map or split) and (
@@ -641,6 +649,7 @@ def run_align(args: Namespace) -> None:
             **{**vars(args), "groups": _original_groups(prior, args.groups)}
         )
         split = prior["split"]
+        core_first = prior.get("core_first")
         if prior["reference_map"]:
             reference_map = Path(prior["reference_map"]["directory"])
             if _sha256(reference_map / "map.json") != prior["reference_map"]["sha256"]:
@@ -648,6 +657,15 @@ def run_align(args: Namespace) -> None:
     panel, policy, post_options, selection_sha256 = _load_panel(
         selection, all_eligible=True
     )
+    if core_first:
+        from twig.seqlab.core_alignment import _validate as _validate_core
+
+        _validate_core(core_first, settings, args.prepared)
+        logger.info(
+            "Using core-first copy alignment. Minimum overlap {} and identity {}.",
+            core_first["overlap"],
+            core_first["identity"],
+        )
     if split and (native or calibration):
         raise TwigError(
             "Use full-family alignment guides separately from --split-copies"
@@ -735,6 +753,7 @@ def run_align(args: Namespace) -> None:
                 reference_map,
                 split,
                 retry=retry_evidence,
+                core_first=core_first,
             )
         if slurm_init is not None and split:
             batches, slurm_options = schedule(panel, evidence)

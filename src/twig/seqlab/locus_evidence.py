@@ -26,7 +26,10 @@ def _read_map(directory, prepared, groups):
     ] != digest_file(prepared / "prepare.json"):
         raise TwigError("Reference map is incompatible with this prepared project")
     _locked_path(path.parent / "mapping-plan.json", data["plan_sha256"])
-    _locked_path(path.parent / "index/index.json", data["index"])
+    index = _locked_path(path.parent / "index/index.json", data["index"])
+    for name, sha in json.loads(index.read_text())["files"].items():
+        if name in {"correspondence.tsv", "relationships.tsv"}:
+            _locked_path(index.parent / name, sha)
     _locked_path(path.parent / "assignments.tsv", data["assignments"])
     if any(not GROUP_LABEL.fullmatch(g) for g in data["families"]):
         raise TwigError("Invalid family ID in reference map")
@@ -55,10 +58,9 @@ def _combine(records, native):
         r["native_group"] = locus or ""
         if r["parent_type"] == "gff" and r["parent"] and r["copy"]:
             parents[r["taxon"], r["contig"], r["parent"]].add(r["copy"])
-        if locus and r["copy"]:
-            links[locus].add(r["copy"])
-            inverse[r["copy"]].add(locus)
     for r in records.values():
+        # Two isoforms from a single verified native gene cannot establish
+        # distinct links between conserved neighborhoods and projected copies.
         locus = r["native_group"]
         if (
             r["parent_type"] == "gff"
@@ -66,7 +68,17 @@ def _combine(records, native):
         ):
             r["flags"].append("native_parent_conflict")
             r.update(copy="", support="review", rank=0)
-        elif locus:
+        elif locus and r["copy"]:
+            links[locus].add(r["copy"])
+            inverse[r["copy"]].add(locus)
+    for r in records.values():
+        locus = r["native_group"]
+        if "native_parent_conflict" in r["flags"]:
+            continue
+        if locus:
+            if {"source_model_qc_issue", "multi_gene_span"} & set(r["flags"]):
+                r.update(copy="", support="review", rank=-1)
+                continue
             if not links[locus]:
                 r["copy"] = "native/" + locus
             elif len(links[locus]) == 1 and len(inverse[next(iter(links[locus]))]) == 1:
@@ -104,7 +116,9 @@ def _native_rows(seqs, parents):
     return records
 
 
-def _freeze(root, prepared, panel, policy, directory, split, *, retry=None):
+def _freeze(
+    root, prepared, panel, policy, directory, split, *, retry=None, core_first=None
+):
     """Freeze family-specific evidence and candidate subsets without changing PREP."""
     prepared = prepared.resolve()
     meta = json.loads((prepared / "prepare.json").read_text())
@@ -124,6 +138,8 @@ def _freeze(root, prepared, panel, policy, directory, split, *, retry=None):
         split=split,
         groups={},
     )
+    if core_first:
+        data["core_first"] = core_first
     dest = root / "locus-inputs"
     with TemporaryDirectory(dir=root) as work:
         folder = Path(work) / "inputs"
@@ -177,7 +193,10 @@ def _freeze(root, prepared, panel, policy, directory, split, *, retry=None):
                     d = folder / child
                     d.mkdir()
                     path = d / "evidence.json"
-                    _atomic_json(path, dict(parent=g, records=members))
+                    body = dict(parent=g, records=members)
+                    if core_first:
+                        body["core_first"] = core_first
+                    _atomic_json(path, body)
                     entry = dict(parent=g, sha256=digest_file(path))
                     if split:
                         with (d / "input.cds.fa").open("w") as f:

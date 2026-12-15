@@ -107,6 +107,15 @@ def _markers(align, g, code, pins):
             )
     for rel, sha in info["files"].items():
         file = Path(rel)
+        if file.name == "aligned.nt.fa.engine.json" and ".provenance" not in rel:
+            receipt = _json(_pin(align / file, pins, sha))
+            if receipt.get("used") == "core-first":
+                for header, placement in receipt["placements"].items():
+                    data[header.split()[0]]["Core alignment"] = dict(
+                        placement=placement,
+                        settings=receipt["core_first"],
+                        flags=receipt["flags"][header],
+                    )
         if file.name.endswith(".trimmed.mask"):
             source = _pin(align / file, pins, sha)
             for header, seq in _unique_fasta(source):

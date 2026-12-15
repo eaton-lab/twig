@@ -52,6 +52,7 @@ def _code():
         for name in (
             "reference_map",
             "reference_index",
+            "reference_graph",
             "reference_projection",
             "projection_calls",
             "transcript_review",
@@ -164,6 +165,12 @@ def _verify_batch(root, plan, pin, batch):
 
 
 def _publish(root, plan, pin):
+    index = root / "index"
+    metadata = json.loads((index / "index.json").read_text())
+    if metadata["plan"] != pin or plan["code"] != _code():
+        raise TwigError("Mapping plan or code changed before publication")
+    for name in ("correspondence.tsv", "relationships.tsv"):
+        _locked_path(index / name, metadata["files"][name])
     _locked_path(Path(plan["prepared"]) / "prepare.json", plan["prepared_sha256"])
     files = {}
     with TemporaryDirectory(dir=root) as temp:
@@ -182,6 +189,10 @@ def _publish(root, plan, pin):
                     "support",
                     "protect",
                     "flags",
+                    "copy_loci",
+                    "missing_anchors",
+                    "ambiguous_anchors",
+                    "supplemental_support",
                 ]
             )
             for batch in plan["batches"]:
@@ -201,6 +212,10 @@ def _publish(root, plan, pin):
                                 r["support"],
                                 bool(r["protect"]),
                                 ",".join(r["flags"]),
+                                json.dumps(r["copy_loci"], sort_keys=True),
+                                ",".join(r["missing_anchors"]),
+                                ",".join(r["ambiguous_anchors"]),
+                                ",".join(r["supplemental_support"]),
                             ]
                         )
         table.replace(root / table.name)

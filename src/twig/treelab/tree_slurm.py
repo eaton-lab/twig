@@ -46,6 +46,13 @@ def _tree_batches(families, origins, signatures):
             }
         elif prepared and (Path(prepared) / "prepare.json").is_file():
             by_root[root] = _batch_assignments(Path(prepared))
+            if evidence := signature.get("locus_evidence"):
+                by_root[root].update(
+                    {
+                        g: by_root[root][entry["parent"]]
+                        for g, entry in evidence["groups"].items()
+                    }
+                )
 
     assigned = {
         g: by_root[origins[g]][g] for g in families if g in by_root.get(origins[g], {})

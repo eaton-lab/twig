@@ -6,7 +6,6 @@ from argparse import Namespace
 from pathlib import Path
 
 import pytest
-
 from twig.cli.subcommands import get_parser_tree_infer
 from twig.review.live import _LiveReview
 from twig.review.session import _history, _save
@@ -739,3 +738,105 @@ def test_native_fusion_evidence_visible_without_changing_gate(tmp_path):
         (2, False),
         (3, True),
     ]
+
+
+@pytest.mark.parametrize(
+    "mode", ["changed", "unchanged", "different_tips", "review_edited"]
+)
+def test_advisory_tree_preview_keeps_primary(tmp_path, mode):
+    args = _args(tmp_path)
+    root = args.align[0]
+    config = json.loads((root / "run.json").read_text())
+    config["signature"]["review_alignment_blocks"] = True
+    _atomic_json(root / "run.json", config)
+    primary = _completed(root, G1, n=5)
+    work = primary.parent
+    alt = work / "filtered.candidates/local/filtered.nt.fa"
+    alt.parent.mkdir(parents=True)
+    alt.write_text(
+        "".join(
+            f">{n}__copy\nGCT\n"
+            for n in ("ABCD" if mode == "different_tips" else "ABCDE")
+        )
+    )
+    report = work / "filtered.adaptive.json"
+    _atomic_json(
+        report,
+        dict(
+            selected="configured",
+            candidates={
+                "configured": {"nt_sha256": digest_file(primary)},
+                "local": dict(
+                    status="completed", coverage="eligible", nt_sha256=digest_file(alt)
+                ),
+            },
+            local_homology=dict(
+                advisory=True,
+                preview="local",
+                initial="configured",
+                scope="combined",
+                masks={"A__copy": dict(intervals=[[1, 1]])},
+                blocks=[dict(start=2, end=2, status="weak")],
+            ),
+        ),
+    )
+    receipt = work / "family.json"
+    doc = json.loads(receipt.read_text())
+    for f in [alt, report]:
+        doc["files"][str(f.relative_to(root))] = digest_file(f)
+    _atomic_json(receipt, doc)
+    live = _LiveReview(args)
+    queue = live._queue([])
+    item = next(a for a in queue["groups"] if a["id"] == G1)
+    assert item["decision"] == "baseline" and item["block_count"] == 1
+    if mode == "review_edited":
+        _decide(live, G1, "sample", "E", "exclude")
+    exe = tmp_path / "test-iqtree"
+    exe.write_text(
+        """#!/usr/bin/env python3
+from pathlib import Path
+import sys
+if "--version" in sys.argv:
+    print('v3')
+else:
+    tips=[s[1:] for s in Path("input.fa").read_text().splitlines() if s.startswith(">")]
+    if "sensitivity" in Path.cwd().parts and CHANGE:
+        tips[0],tips[2]=tips[2],tips[0]
+    Path("ml.treefile").write_text("((%s:1,%s:1):1,%s);"%(tips[0],tips[1],",".join(t+":1" for t in tips[2:])))
+""".replace("CHANGE", str(mode == "changed"))
+    )
+    exe.chmod(0o755)
+    out = tmp_path / "fit"
+    opts = get_parser_tree_infer().parse_args(
+        [
+            "-i",
+            str(root),
+            "-o",
+            str(out),
+            "--iqtree",
+            str(exe),
+            "--bootstrap",
+            "0",
+            "--block-sensitivity",
+        ]
+    )
+    run_tree_infer(opts)
+    with (out / "block-sensitivity.tsv").open() as fh:
+        row = next(csv.DictReader(fh, delimiter="\t"))
+    assert row["status"] == mode
+    if mode in {"changed", "unchanged"}:
+        assert int(row["rf"]) == (2 if mode == "changed" else 0)
+        assert row["primary_sha256"] == digest_file(primary)
+        args.trees = [out]
+        new = _LiveReview(args)
+        new._queue([])
+        data, _, _ = new._context(G1, [])
+        advisory = data["families"][G1]["block_advisory"]
+        assert advisory["comparison"]["status"] == mode
+        assert advisory["masks"] == {"A__copy": [[1, 1]]}
+        assert advisory["mode"] == "combined"
+    alt.write_text("stale")
+    opts.output = tmp_path / "retry"
+    if mode != "review_edited":
+        with pytest.raises(TwigError, match="invalid block preview"):
+            run_tree_infer(opts)

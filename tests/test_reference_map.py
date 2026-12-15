@@ -1,0 +1,351 @@
+"""Exercise multi-reference workflows with short synthetic locus panels."""
+
+import json
+import random
+import shutil
+from itertools import product
+from pathlib import Path
+
+import pytest
+from twig.cli.main import main as twig
+from twig.locus.annotation import _translate
+from twig.locus.projection_calls import _call, _protect
+from twig.locus.reference_index import _brackets
+from twig.seqlab.homolog_blocks import _protect_mapped_codons
+from twig.seqlab.locus_evidence import _combine
+
+
+def _fixture(root):
+    rng = random.Random(223)
+    codons = [
+        "".join(x)
+        for x in product("ACGT", repeat=3)
+        if "".join(x) not in {"TAG", "TGA", "TAA"}
+    ]
+    seqs = ["ATG" + "".join(rng.choices(codons, k=170)) + "TAA" for _ in range(4)]
+    fasta = "".join(f">t{i}\n{s}\n" for i, s in enumerate(seqs))
+    pep = "".join(f">t{i}\n{_translate(s)[:-1]}\n" for i, s in enumerate(seqs))
+    (root / "cds").write_text(fasta)
+    (root / "pep").write_text(pep)
+    (root / "parents").write_text(
+        "protein_id\tparent_id\n" + "".join(f"t{i}\tparent{i//2}\n" for i in range(4))
+    )
+    gff = ""
+    bases = "A" * 150
+    for i, seq in enumerate(seqs):
+        start = len(bases) + 1
+        bases += seq
+        gff += f"chr\t.\tmRNA\t{start}\t{len(bases)}\t.\t+\t.\tID=t{i};Parent=g{i}\nchr\t.\tCDS\t{start}\t{len(bases)}\t.\t+\t0\tParent=t{i}\n"
+        bases += "A" * 150
+    (root / "gff").write_text(gff)
+    (root / "R").write_text(">chr\n" + bases + "\n")
+    (root / "S").write_text(">chr\n" + bases + "CC\n")
+    (root / "refs.tsv").write_text(
+        "taxon\tgenome\tgff\tcds\tpep\treference_role\nR\tR\tgff\tcds\tpep\tanchor\nS\tS\tgff\tcds\tpep\tanchor\n"
+    )
+    (root / "samples.tsv").write_text(
+        "taxon\tcds\tpep\tassembler_parent_map\tsource_kind\n"
+        + "".join(f"{t}\tcds\tpep\tparents\ttranscriptome\n" for t in "ABCDE")
+    )
+    (root / "groups.tsv").write_text(
+        "orthogroup\ttaxon\tprotein_id\n"
+        + "".join(f"OG{i//2+1}\t{t}\t{t}__t{i}\n" for t in "ABCDE" for i in range(4))
+    )
+
+
+def _prepare(root):
+    _fixture(root)
+    return twig(
+        f"prepare -i {root}/samples.tsv -e {root}/refs.tsv -g {root}/groups.tsv --batches 2 -o {root}/PREP"
+    )
+
+
+def test_multi_prepare(tmp_path):
+    assert _prepare(tmp_path) == 0
+    data = json.loads((tmp_path / "PREP/prepare.json").read_text())
+    assert set(data["samples"]) == set("ABCDE")
+    assert "external_reference" not in data
+    assert set(data["reference_targets"]) == {"R", "S"}
+    assert all(r["id_links"]["linked"] == 4 for r in data["reference_targets"].values())
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond"]),
+    reason="needs minimap2 and DIAMOND",
+)
+def test_real_map(tmp_path):
+    assert _prepare(tmp_path) == 0
+    command = f"reference-map -i {tmp_path}/PREP -o {tmp_path}/REFS"
+    assert twig(command) == 0
+    files = tmp_path / "REFS/families"
+    rows = json.loads((files / "OG1.json").read_text())["records"]
+    assert {r["copy"] for r in rows.values()} == {"R:g0", "R:g1"}
+    assert all(r["protect"] for r in rows.values())
+    assert twig(command + " --resume") == 0
+    (files / "OG1.json").write_text("{}")
+    assert twig(command + " --resume") == 1
+
+
+def test_targets_and_invalid_manifests(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    refs = Path("refs.tsv")
+    samples = Path("samples.tsv")
+    original = refs.read_text()
+    refs.write_text(original.replace("anchor", "bad"))
+    assert twig("prepare -i samples.tsv -e refs.tsv -o invalid") == 1
+    refs.write_text(original.replace("S\tS", "S\tR"))
+    assert twig("prepare -i samples.tsv -e refs.tsv -o repeated") == 1
+    refs.write_text(original)
+    samples.write_text(
+        "taxon\tgenome\tgff\tcds\tpep\treference_role\tsource_kind\nR\tR\tgff\tcds\tpep\tanchor\tgenome\nA\t\t\tcds\tpep\t\ttranscriptome\n"
+    )
+    assert twig("prepare -i samples.tsv -e refs.tsv -o duplicate") == 1
+    assert twig("prepare -i samples.tsv -o mixed") == 0
+    meta = json.loads(Path("mixed/prepare.json").read_text())
+    assert meta["reference_targets"]["R"]["study"] and "R" in meta["samples"]
+    assert "external_reference" not in meta
+
+
+def test_conservative_calls_and_flanks():
+    targets = {t: dict(role="supplemental" if t == "C" else "anchor") for t in "ABC"}
+    links = {
+        (t, t.lower(), u): (u.lower(), 0) for t, u in product("ABC", repeat=2) if t != u
+    }
+
+    def call(
+        a="concordant_unique", b="concordant_unique", c="concordant_unique", gene="c"
+    ):
+        row = dict(
+            placements={
+                t: dict(disposition=status, gene=g)
+                for t, status, g in zip("ABC", [a, b, c], ["a", "b", gene])
+            }
+        )
+        _call(row, targets, links)
+        return row
+
+    assert call()["support"] == "anchors"
+    assert call(gene="wrong")["support"] == "anchors"
+    assert call(b="competing_protein_loci")["support"] == "supplemented"
+    assert call(b="no_eligible_protein")["copy"] == ""
+    assert call(a="native_target")["votes"] == {"B": "b"}
+    assert not call(a="multi_gene_span")["copy"]
+    assert not call(b="genome_protein_disagree")["copy"]
+    assert not call(a="competing_protein_loci", b="competing_protein_loci")["copy"]
+    assert (
+        call("protein_only_or_ambiguous_genome", "protein_only_or_ambiguous_genome")[
+            "support"
+        ]
+        == "supplemented"
+    )
+    for t in "AB":
+        targets[t]["metadata"] = {
+            "assembly_identity": dict(
+                biological_taxon="R", individual="one", haplotype=t
+            )
+        }
+    assert call(c="no_eligible_protein")["copy"] == ""
+    links["A", "a", "B"] = ("x", 0)
+    assert call()["support"] == "review"
+    left = {str(i): ["a", i] for i in range(3)}
+    right = {k: ["b", 2 - i] for i, k in enumerate(left)}
+    result = list(_brackets({k: k for k in left}, left, right))
+    assert result == [("0", "0", 0), ("1", "1", 2), ("2", "2", 0)]
+
+
+def test_protect_without_merging_or_weakening_masks():
+    def row(parent, gene):
+        return dict(
+            taxon="A",
+            parent_type="assembler",
+            contig="",
+            parent=parent,
+            flags=[],
+            votes={"R": gene},
+            copy="",
+            support="single_anchor",
+        )
+
+    rows = {"p": row("a", "g"), "q": row("a", "h"), "r": row("b", "g")}
+    _protect(rows)
+    assert rows["p"]["protect"] != rows["q"]["protect"]
+    assert not rows["r"]["protect"]
+    rows["p"]["placements"] = {"R": {"query_blocks": [[1, 4]]}}
+    report = dict(
+        masked=[(6, 12), (21, 30)],
+        fragment_review=[
+            dict(applied=True, proposed_mask=[6, 12], reason="independent_skips")
+        ],
+    )
+    _protect_mapped_codons(report, rows["p"], 33, 2)
+    assert report["masked"] == [(21, 30)]
+    assert not report["fragment_review"][0]["applied"]
+    assert "shared_target_across_parents" in rows["r"]["flags"]
+    for r in rows.values():
+        r.update(copy="R:g", parent_type="gff", parent="b", contig="chr")
+    _combine(rows, {"p": "one", "q": "two"})
+    assert rows["p"]["copy"] != rows["q"]["copy"]
+    assert rows["r"]["copy"] == ""
+
+
+def test_native_only_splitting(tmp_path):
+    import gzip
+
+    from twig.seqlab.locus_evidence import _freeze
+    from twig.utils.provenance_schema import digest_file
+
+    root = tmp_path / "neighborhoods"
+    root.mkdir()
+    fasta = tmp_path / "in.fa"
+    names = [f"{t}__g{i}" for i in (1, 2) for t in "ABC"] + ["D__g1"]
+    fasta.write_text("".join(f">{p}\nATG\n" for p in names))
+    with gzip.open(root / "loci.tsv.gz", "wt") as stream:
+        stream.write("taxon\tfamily\tproteins\n")
+        for pid in names:
+            stream.write(f"{pid[0]}\tOG1\t{pid}\n")
+    for file, pairs in [
+        ("conserved-pairs", [(1, 2), (1, 3), (4, 5), (4, 6)]),
+        ("candidate-paralogs", [(1, 5)]),
+    ]:
+        with gzip.open(root / f"{file}.tsv.gz", "wt") as stream:
+            stream.write("family\tleft_locus\tright_locus\n")
+            for a, b in pairs:
+                stream.write(f"OG1\t{a}\t{b}\n")
+    meta = {
+        "format": "twig-neighborhoods-v1",
+        "hashes": {p.name: digest_file(p) for p in root.iterdir()},
+    }
+    (tmp_path / "prepare.json").write_text(json.dumps(dict(neighborhoods=meta)))
+    (tmp_path / "aligned").mkdir()
+    inputs, receipt = _freeze(
+        tmp_path / "aligned", tmp_path, {"OG1": (fasta, None)}, {}, None, True
+    )
+    assert set(inputs) == {"OG1.1", "OG1.2"}
+    assert all("D__g1" not in p.read_text() for p, _ in inputs.values())
+    assert not receipt["reference_map"]
+    assert (
+        "D__g1" in (tmp_path / "aligned/locus-inputs/copy-assignments.tsv").read_text()
+    )
+
+
+@pytest.mark.skipif(
+    not all(
+        shutil.which(name)
+        for name in ["minimap2", "diamond", "mafft", "macse", "trimal"]
+    ),
+    reason="needs alignment tools",
+)
+def test_slurm_resume_split_review(tmp_path, monkeypatch):
+    from twig.review.live import _family
+
+    monkeypatch.chdir(tmp_path)
+    assert _prepare(tmp_path) == 0
+    assert twig("reference-map -i PREP -o MAP --slurm-init cpus-per-task=2") == 0
+    assert (tmp_path / "MAP/logs").is_dir()
+    assert "twig reference-map -o" in Path("MAP/reference-map.sbatch").read_text()
+    assert twig("reference-map -o MAP --batch 0") == 0
+    assert twig("reference-map -o MAP --finalize") == 1
+    assert not Path("MAP/map.json").exists()
+    assert twig("reference-map -o MAP --batch 0") == 0
+    assert twig("reference-map -o MAP --batch 1") == 0
+    assert Path("MAP/map.json").is_file()
+    assert twig("reference-map -o MAP --finalize") == 0
+    assert (
+        twig(
+            "align -i PREP --groups OG1 --reference-map MAP --split-copies -o COPIES --slurm-init"
+        )
+        == 0
+    )
+    assert twig("align -o COPIES --batch 0 --workers 2") == 0
+    assert twig("align -o COPIES --finalize") == 0
+    assert Path("COPIES/families.tsv").read_text().count("completed") == 2
+    record, _ = _family(
+        Path("COPIES").resolve(), "OG1.1", {"min_taxa": 1}, terminal_detail=True
+    )
+    assert record["locus_evidence"]["parent"] == "OG1"
+    assert len(record["seqs"]) == 5
+    assert (
+        twig("locus-revise --reference-baseline COPIES --reference-map MAP -o REVISED")
+        == 0
+    )
+    assert len(Path("REVISED/projected-placements.tsv").read_text().splitlines()) == 21
+    assert (
+        twig("align -i PREP --groups OG1 --reference-map MAP -o FULL --workers 1") == 0
+    )
+    assert (
+        twig(
+            "align -i PREP --groups OG1 --reference-map MAP -o FULL --workers 1 --resume"
+        )
+        == 0
+    )
+    assert "eligible\t10\t10" in Path("FULL/families.tsv").read_text()
+    assert twig("align -i PREP --groups OG1 -o FULL --workers 1 --resume") == 1
+    if shutil.which("iqtree2"):
+        assert (
+            twig(
+                "tree-infer -i COPIES -o TREES --model JC --bootstrap 0 --workers 1 --threads 1"
+            )
+            == 0
+        )
+        assert Path("TREES/trees.tsv").read_text().count("\tcompleted\t") == 2
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond", "mcl"]),
+    reason="needs DIAMOND, minimap2 and MCL",
+)
+def test_projected_refinement(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    assert twig("diamond-pw -i samples.tsv -o HITS --threads 1") == 0
+    assert twig("families -i HITS -o FAMS") == 0
+    assert (
+        twig(
+            "prepare -i samples.tsv -e refs.tsv -g FAMS/memberships.tsv --batches 1 -o PREP"
+        )
+        == 0
+    )
+    assert twig("reference-map -i PREP -o MAP") == 0
+    assert (
+        twig("families-refine -i PREP -o REPORT --reference-map MAP --inflation 1.4")
+        == 0
+    )
+    assert len(Path("REPORT/projected-copies.tsv").read_text().splitlines()) == 9
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond", "mafft", "trimal"]),
+    reason="needs mapping and alignment tools",
+)
+def test_mixed_targets_calibration_and_integrity(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    Path("samples.tsv").write_text(
+        "taxon\tcds\tpep\tgenome\tgff\treference_role\tsource_kind\tassembler_parent_map\n"
+        "A\tcds\tpep\tR\tgff\tanchor\tgenome\t\n"
+        + "".join(f"{s}\tcds\tpep\t\t\t\ttranscriptome\tparents\n" for s in "BCDE")
+    )
+    Path("refs.tsv").write_text(
+        "taxon\tcds\tpep\tgenome\tgff\treference_role\nZ\tcds\tpep\tS\tgff\tanchor\n"
+    )
+    assert (
+        twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv --batches 2 -o PREP")
+        == 0
+    )
+    assert twig("reference-map -i PREP -o MAP --group-range 1:1") == 0
+    rows = json.loads(Path("MAP/families/OG1.json").read_text())["records"]
+    assert rows["A__t1"]["placements"]["A"]["disposition"] == "native_target"
+    assert rows["A__t1"]["votes"] == {"Z": "g1"}
+    assert rows["A__t1"]["copy"] == rows["B__t1"]["copy"]
+    assert rows["B__t1"]["placements"]["Z"]["query_blocks"]
+    assert (
+        twig(
+            "align-calibrate -i PREP --groups OG1 -o CAL --reference-map MAP --workers 1 --vary align-pre.min-homology-coverage=2,3"
+        )
+        == 0
+    )
+    assert "locus_evidence" in json.loads(Path("CAL/calibration.json").read_text())
+    assert twig("align -i PREP --reference-map MAP --groups OG2 -o MISSING") == 1
+    Path("MAP/families/OG1.json").write_text("{}")
+    assert twig("align -i PREP --reference-map MAP --groups OG1 -o INVALID") == 1

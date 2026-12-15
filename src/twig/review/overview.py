@@ -138,6 +138,9 @@ def _overview(family, species_available):
         if r["warning"] in {"priority_review", "isolated_copy"}
     ]
     flagged = sorted(set(flagged) | {r["protein_id"] for r in rescue_flags})
+    if family.get("locus_flags"):
+        flagged = sorted(set(flagged) | set(family["locus_flags"]))
+        issues = sorted(set(issues) | {"locus_conflict"})
     if ends := family.get("terminal_intervals"):
         flagged = sorted(set(flagged) | ends.keys())
         issues = sorted(set(issues) | {"disputed_terminal_interval"})

@@ -90,11 +90,19 @@ def _publish_alignments(root, signature):
         )
 
 
-def _checked_panel(signature, groups):
+def _checked_panel(signature, groups, root=None):
+    from twig.seqlab.locus_evidence import _original_groups, _frozen_panel
+
     prepared = Path(signature["prepared"])
+    evidence = signature.get("locus_evidence")
     panel, policy, post_options, pin = _load_panel(
-        Namespace(prepared=prepared, groups=groups), all_eligible=True
+        Namespace(prepared=prepared, groups=_original_groups(evidence, groups)),
+        all_eligible=True,
     )
+    if evidence:
+        if digest_file(prepared / "prepare.json") != evidence["prepared_sha256"]:
+            raise TwigError("Prepared locus evidence changed after initialization")
+        panel = _frozen_panel(root, evidence, panel, groups)
     if pin != signature["selection_sha256"] or policy != signature["coverage"]:
         raise TwigError(
             "Prepared inputs or coverage changed after Slurm initialization"
@@ -182,7 +190,7 @@ def _align_batch(args):
         raise TwigError("Worker count must be positive")
     with _run_batch(root, plan, pin, args.batch) as lock_fd:
         if lock_fd is not None:
-            panel, policy, post = _checked_panel(sig, plan["batches"][batch])
+            panel, policy, post = _checked_panel(sig, plan["batches"][batch], root)
             guides = {}
             if pin_guide := sig.get("family_calibration"):
                 from twig.seqlab.alignment_groups import _load_guides
@@ -205,6 +213,16 @@ def _align_batch(args):
                 with _working(root, item[0]):
                     return _family(
                         item,
+                        **(
+                            {
+                                "locus": dict(
+                                    sig["locus_evidence"]["groups"][item[0]],
+                                    prepared=sig["prepared"],
+                                )
+                            }
+                            if sig.get("locus_evidence")
+                            else {}
+                        ),
                         root=root,
                         policy=policy,
                         post_options=post,

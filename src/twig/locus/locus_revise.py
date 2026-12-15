@@ -446,6 +446,21 @@ def run_locus_revise(args) -> Path:
         If the manifest or recorded JSON is invalid.
     """
     placements_only = getattr(args, "placements_only", False)
+    if getattr(args, "reference_map", None):
+        from twig.locus.mapped_review import _report_map
+
+        if (
+            not getattr(args, "reference_baseline", None)
+            or args.reference_prepared
+            or args.diamond
+            or args.minimap2
+            or args.macse
+            or args.trimal
+        ):
+            raise TwigError(
+                "Use --reference-map with --reference-baseline and no search or trial overrides"
+            )
+        return _report_map(args)
     if placements_only and not getattr(args, "reference_baseline", None):
         raise TwigError("--placements-only requires --reference-baseline")
     if getattr(args, "reference_prepared", None) and not placements_only:

@@ -65,7 +65,13 @@ def _read_samples(path):
                 raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
         metadata = {
             key: row[key]
-            for key in (*_LOCUS_FIELDS, "genetic_code", "proteins", "source_kind")
+            for key in (
+                *_LOCUS_FIELDS,
+                "genetic_code",
+                "proteins",
+                "source_kind",
+                "reference_role",
+            )
             if row.get(key)
         }
         if metadata.get("source_kind", "genome") not in {"genome", "transcriptome"}:
@@ -404,20 +410,32 @@ def _prepare(args):
     )
     if family_receipt:
         source_states[group_source] = _file_state(group_source)
-    reference = None
+    references = {}
+    targets = {
+        name: data for name, data in samples.items() if data[1].get("reference_role")
+    }
     if reference_path := getattr(args, "external_reference", None):
         reference_path = reference_path.resolve(strict=True)
         source_states[reference_path] = _file_state(reference_path)
         refs = _read_samples(reference_path)
-        if len(refs) != 1:
-            raise TwigError("--external-reference requires exactly one reference row")
-        name, (reference_files, metadata) = next(iter(refs.items()))
+        if shared := refs.keys() & samples.keys():
+            raise TwigError(
+                f"Use reference_role in samples.tsv for study targets: {sorted(shared)}"
+            )
+        targets.update(refs)
+    assemblies = {}
+    for name, (files, metadata) in targets.items():
+        study = name in samples
+        role = metadata.get("reference_role", "anchor")
+        if role not in {"anchor", "supplemental"}:
+            raise TwigError(f"{name}: reference_role must be anchor or supplemental")
+        reference_files = {k: v for k, v in files.items() if k in {*_INPUTS, "id_map"}}
         if (
             not set(_INPUTS) <= reference_files.keys()
             or metadata.get("source_kind", "genome") != "genome"
             or metadata.get("genetic_code", "1") != "1"
             or metadata.get("compartment", "nuclear") != "nuclear"
-            or reference_files.keys() - {*_INPUTS, "id_map"}
+            or (not study and files.keys() - reference_files.keys())
         ):
             raise TwigError(
                 "External review requires a nuclear code-1 genome, GFF, CDS and PEP; optional id_map"
@@ -425,13 +443,25 @@ def _prepare(args):
         source_states.update(
             {path: _file_state(path) for path in reference_files.values()}
         )
-        reference = dict(
+        manifest = sample_path if study else reference_path
+        pins = _pin_sample(reference_files, {})
+        genome = pins["genome"]["sha256"]
+        if genome in assemblies:
+            raise TwigError(
+                f"{name} and {assemblies[genome]} share a reference assembly. Register it once."
+            )
+        assemblies[genome] = name
+        references[name] = dict(
             taxon=name,
+            role=role,
+            study=study,
             metadata=metadata,
-            files=_pin_sample(reference_files, {}),
-            manifest=str(reference_path),
-            manifest_sha256=_sha256(reference_path),
+            files=pins,
+            manifest=str(manifest),
+            manifest_sha256=_sha256(manifest),
         )
+    if references and not any(ref["role"] == "anchor" for ref in references.values()):
+        raise TwigError("Provide at least one anchor reference")
     executor = (
         ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"))
         if args.workers > 1
@@ -444,9 +474,17 @@ def _prepare(args):
         execute = partial(_parallel_map, pool) if pool else map
         root = Path(work) / "prepared"
         root.mkdir()
-        if reference is not None:
+        for name, reference in references.items():
+            filename = (
+                "reference-id-links.tsv"
+                if len(references) == 1
+                else f"reference-id-links.{name}.tsv"
+            )
             reference["id_links"] = _check_reference_ids(
-                reference_files, name, reference_path, root / "reference-id-links.tsv"
+                {key: Path(pin["path"]) for key, pin in reference["files"].items()},
+                name,
+                Path(reference["manifest"]),
+                root / filename,
             )
         crosswalk, generated, inferred = None, None, {}
         if any(
@@ -505,6 +543,17 @@ def _prepare(args):
             taxon: root / "isoform-parents" / entry["map"]
             for taxon, entry in parent_info.items()
         }
+        for name, reference in references.items():
+            if reference["study"]:
+                continue
+            for sample, inputs in pins.items():
+                if (
+                    inputs.get("genome", {}).get("sha256")
+                    == reference["files"]["genome"]["sha256"]
+                ):
+                    raise TwigError(
+                        f"{name} duplicates study genome {sample}. Set reference_role on the study row."
+                    )
 
         for taxon, (files, metadata) in samples.items():
             if "assembler_parent_map" in files:
@@ -552,8 +601,11 @@ def _prepare(args):
             receipt["validated_coordinates"] = coordinates
         if family_receipt:
             receipt["family_inference_sha256"] = family_receipt
-        if reference is not None:
-            receipt["external_reference"] = reference
+        if references:
+            receipt["reference_targets"] = references
+            # The legacy single-reference path must never silently pick a panel member.
+            if len(references) == 1 and not next(iter(references.values()))["study"]:
+                receipt["external_reference"] = next(iter(references.values()))
         if generated:
             receipt["translation_qc"] = {
                 "path": "translation-qc.tsv",
@@ -678,6 +730,13 @@ def run_prepare(args: Namespace) -> None:
                 **(
                     {"reference_id_links": receipt["external_reference"]["id_links"]}
                     if "external_reference" in receipt
+                    else {
+                        "reference_id_links": {
+                            k: v["id_links"]
+                            for k, v in receipt["reference_targets"].items()
+                        }
+                    }
+                    if "reference_targets" in receipt
                     else {}
                 ),
                 "output": str(args.output.absolute()),

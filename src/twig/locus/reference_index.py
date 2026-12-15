@@ -1,0 +1,239 @@
+"""Build shared, immutable searches and gene-level links between reference assemblies."""
+
+import csv
+import gzip
+import json
+import subprocess
+from collections import defaultdict
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from loguru import logger
+
+from twig.locus.reference_projection import _catalog
+from twig.seqlab.family_context import _layout, _match
+from twig.seqlab.family_workflow import _locked_path
+from twig.utils import TwigError
+from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.slurm_plan import _lock
+
+
+def _targets(prep):
+    if targets := prep.get("reference_targets"):
+        return targets
+    if ref := prep.get("external_reference"):
+        return {ref["taxon"]: dict(ref, role="anchor", study=False)}
+    raise TwigError(
+        "Register reference genomes with prepare -e or reference_role in the study manifest"
+    )
+
+
+def _offsets(models, exons, gff):
+    """Index each gene once regardless of how many protein isoforms it has."""
+    by_contig = defaultdict(dict)
+    contigs = {}
+    for pid, row in models.items():
+        if row["status"] != "verified":
+            continue
+        gene, chrom = row["gene"], row["contig"]
+        if contigs.setdefault(gene, chrom) != chrom:
+            raise TwigError(f"Ambiguous reference gene {gene} on multiple contigs")
+        start = exons[pid][0][0]
+        by_contig[chrom][gene] = min(start, by_contig[chrom].get(gene, start))
+    # Preserve gaps in the annotation, including genes whose proteins could
+    # not be verified. Otherwise distant genes can look immediately adjacent.
+    layout, _ = _layout(gff)
+    result = {}
+    for chrom, genes in by_contig.items():
+        positions = [(start, g) for start, end, g in layout.get(chrom, ())]
+        known = {g for start, g in positions}
+        positions.extend((start + 1, g) for g, start in genes.items() if g not in known)
+        for i, (_, gene) in enumerate(sorted(positions)):
+            if gene in genes:
+                if gene in result:
+                    raise TwigError(f"Repeated reference gene {gene} in {chrom}")
+                result[gene] = [chrom, i]
+    return result
+
+
+def _best_genes(path, query, target):
+    """Collapse reference isoforms before testing competition between genes."""
+    scores = defaultdict(dict)
+    with path.open() as stream:
+        for q, s, ident, qa, qb, ql, sa, sb, sl, bits in csv.reader(
+            stream, delimiter="\t"
+        ):
+            if (
+                float(ident) < 40
+                or (int(qb) - int(qa) + 1) / int(ql) < 0.5
+                or (int(sb) - int(sa) + 1) / int(sl) < 0.5
+                or not query.get(q)
+            ):
+                continue
+            # An unresolved competitor must still block an apparently unique hit.
+            genes = scores[query[q]]
+            gene = target.get(s) or None
+            genes[gene] = max(genes.get(gene, 0), float(bits))
+    found = {}
+    for gene, hits in scores.items():
+        high = max(hits.values())
+        near = [g for g, v in hits.items() if v >= 0.95 * high]
+        if len(near) == 1 and near[0]:
+            found[gene] = near[0]
+    return found
+
+
+def _brackets(links, left, right):
+    """Score reciprocal flanks within ten genes, including inverted intervals."""
+    order = {tuple(pos): gene for gene, pos in left.items()}
+    for gene, other in links.items():
+        chrom, i = left[gene]
+        contig, j = right[other]
+        a, b = {}, {}
+        for offset in range(-10, 11):
+            if not offset:
+                continue
+            neighbor = order.get((chrom, i + offset))
+            if neighbor not in links:
+                continue
+            c, k = right[links[neighbor]]
+            if c == contig and 0 < abs(k - j) <= 10:
+                a[neighbor], b[neighbor] = offset, k - j
+        yield gene, other, _match(a, b)
+
+
+def _build(out, targets, args):
+    genes, orders, proteins = {}, {}, {}
+    with (out / "build.log").open("w") as log:
+
+        def invoke(*command):
+            print(*command, file=log, flush=True)
+            subprocess.run(list(map(str, command)), stdout=log, stderr=log, check=True)
+
+        for name, ref in targets.items():
+            logger.info("Indexing {} reference {}", ref["role"], name)
+            files = {
+                k: _locked_path(Path(pin["path"]), pin["sha256"])
+                for k, pin in ref["files"].items()
+            }
+            directory = out / name
+            directory.mkdir()
+            models, bins, exons = _catalog(files)
+            del bins
+            orders[name] = _offsets(models, exons, files["gff"])
+            genes[name] = {
+                p: r["gene"] for p, r in models.items() if r["status"] == "verified"
+            }
+            with gzip.open(directory / "models.json.gz", "wt") as stream:
+                json.dump([models, exons, orders[name]], stream)
+            proteins[name] = files["pep"]
+            invoke(
+                args.diamond,
+                "makedb",
+                "--in",
+                files["pep"],
+                "-d",
+                directory / "reference",
+                "--threads",
+                args.threads,
+            )
+            invoke(
+                args.minimap2,
+                "-x",
+                "splice",
+                "-t",
+                args.threads,
+                "-d",
+                directory / "reference.mmi",
+                files["genome"],
+            )
+
+        def search(a, b):
+            hits = out / "comparison.tsv"
+            invoke(
+                args.diamond,
+                "blastp",
+                "-q",
+                proteins[a],
+                "-d",
+                out / b / "reference",
+                "-o",
+                hits,
+                "--sensitive",
+                "--evalue",
+                "1e-8",
+                "--max-target-seqs",
+                "100",
+                "--max-hsps",
+                "1",
+                "--threads",
+                args.threads,
+                "--outfmt",
+                "6",
+                *"qseqid sseqid pident qstart qend qlen sstart send slen bitscore".split(),
+            )
+            best = _best_genes(hits, genes[a], genes[b])
+            hits.unlink()
+            return best
+
+        with (out / "correspondence.tsv").open("w") as stream:
+            writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            writer.writerow(
+                [
+                    "reference",
+                    "gene",
+                    "other_reference",
+                    "other_gene",
+                    "bracketing_markers",
+                ]
+            )
+            for a, b in combinations(sorted(targets), 2):
+                logger.info("Comparing reference genes and flanks in {} and {}", a, b)
+                forward, reverse = search(a, b), search(b, a)
+                mutual = {g: h for g, h in forward.items() if reverse.get(h) == g}
+                for g, h, score in _brackets(mutual, orders[a], orders[b]):
+                    writer.writerow([a, g, b, h, score])
+
+
+def _index(root, targets, args, pin):
+    """Only one array task builds the indexes. Never publish a partial set."""
+    index = root / "index"
+    with _lock(root / ".index.lock"):
+        if not index.exists():
+            with TemporaryDirectory(dir=root) as temp:
+                path = Path(temp) / "index"
+                path.mkdir()
+                _build(path, targets, args)
+                files = {
+                    str(p.relative_to(path)): digest_file(p)
+                    for p in path.rglob("*")
+                    if p.is_file()
+                }
+                _atomic_json(path / "index.json", dict(plan=pin, files=files))
+                path.rename(index)
+    metadata = json.loads((index / "index.json").read_text())
+    if metadata["plan"] != pin:
+        raise TwigError("Reference indexes belong to a different mapping plan")
+    for f, digest in metadata["files"].items():
+        _locked_path(index / f, digest)
+    links = {}
+    with (index / "correspondence.tsv").open() as stream:
+        rows = csv.reader(stream, delimiter="\t")
+        next(rows)
+        for a, g, b, h, n in rows:
+            links[a, g, b] = (h, int(n))
+            links[b, h, a] = (g, int(n))
+    return index, links
+
+
+def _models(directory):
+    with gzip.open(directory / "models.json.gz", "rt") as stream:
+        models, exons, orders = json.load(stream)
+    bins = defaultdict(set)
+    for pid, features in exons.items():
+        row = models[pid]
+        for a, b in features:
+            for k in range(a // 8192, (b - 1) // 8192 + 1):
+                bins[row["contig"], k].add((row["gene"], a, b, row["strand"]))
+    return models, bins, exons, orders

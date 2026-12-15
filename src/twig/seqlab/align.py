@@ -94,6 +94,7 @@ def _worker(path):
         limits=spec.get("limits"),
         hit_cache=hit_cache,
         guide=spec.get("guide"),
+        locus=spec.get("locus"),
         checkpoints=_Checkpoints(
             Path(spec["project"]), spec["group"], spec["identity"]
         ),
@@ -139,6 +140,7 @@ def _family(
     worker_fds=(),
     hit_cache=_PROJECT_HIT_CACHE,
     guide=None,
+    locus=None,
 ):
     group, (cds, parents) = item
     record = root / "twig-post" / group / "family.json"
@@ -147,6 +149,8 @@ def _family(
         "parent_sha256": _sha256(parents) if parents else None,
         "settings": settings,
     }
+    if locus:
+        stamp["locus_sha256"] = locus["sha256"]
     if record.exists():
         previous = json.loads(record.read_text())
         if previous["inputs"] != stamp:
@@ -178,6 +182,12 @@ def _family(
     for target in (pre, aligned, post):
         target.parent.mkdir(parents=True)
     work = post.parent
+    if locus:
+        from twig.seqlab.family_workflow import _locked_path
+
+        path = root / "locus-inputs" / group / "evidence.json"
+        shutil.copyfile(_locked_path(path, locus["sha256"]), work / "locus.json")
+        _locked_path(work / "locus.json", locus["sha256"])
     spec = work / "inputs.json"
     mask_policy = {"taxon_map": policy.get("taxon_map") or {}}
     if selection_copy_mask == "indels":
@@ -186,6 +196,15 @@ def _family(
         spec,
         dict(
             project=str(root),
+            **(
+                {
+                    "locus": dict(
+                        path=str(work / "locus.json"), prepared=locus["prepared"]
+                    )
+                }
+                if locus
+                else {}
+            ),
             **({"guide": guide} if guide else {}),
             identity={"run": run_digest, **stamp},
             group=group,
@@ -316,7 +335,16 @@ def _family(
         if path.is_file() and path.name != "family.json"
     }
     record.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_json(record, dict(inputs=stamp, family=family, copies=copies, files=files))
+    decision = dict(inputs=stamp, family=family, copies=copies, files=files)
+    if locus:
+        # The review queue can display conflicts without opening every placement.
+        evidence = json.loads((work / "locus.json").read_text())
+        decision["locus_flags"] = [
+            p
+            for p, r in evidence["records"].items()
+            if r["support"] == "review" or "native_projection_conflict" in r["flags"]
+        ]
+    _atomic_json(record, decision)
     return family, copies
 
 
@@ -397,6 +425,18 @@ def run_align(args: Namespace) -> None:
     ):
         raise TwigError(
             "Supply post comparisons when starting or resuming a prepared project. Workers and retries inherit them."
+        )
+    reference_map = getattr(args, "reference_map", None)
+    split = getattr(args, "split_copies", False)
+    if (reference_map or split) and (
+        not args.prepared
+        or args.status
+        or args.retry_plan
+        or args.retry_from
+        or args.finalize
+    ):
+        raise TwigError(
+            "Set --reference-map or --split-copies on the prepared run. Workers and retries inherit them."
         )
     calibration = getattr(args, "family_calibration", None)
     native = getattr(args, "neighborhood_anchors", False)
@@ -539,6 +579,20 @@ def run_align(args: Namespace) -> None:
             ]
     elif profile is not None and profile.is_dir():
         settings, calibration_profile = _calibration_profile(profile)
+        saved_map = (
+            json.loads((profile / "calibration.json").read_text())
+            .get("locus_evidence", {})
+            .get("reference_map")
+        )
+        if saved_map and (
+            not reference_map
+            or not (reference_map / "map.json").is_file()
+            or _sha256(reference_map / "map.json") != saved_map["sha256"]
+        ):
+            logger.warning(
+                "Calibration used a different reference map. Pass --reference-map {} to reproduce its locus decisions.",
+                saved_map["directory"],
+            )
         logger.info(
             "Using recommended calibration profile {}", calibration_profile["profile"]
         )
@@ -577,9 +631,27 @@ def run_align(args: Namespace) -> None:
         )
     logger.info("Verifying prepared family inputs")
     verification_started = monotonic()
+    selection = _select_align_groups(args)
+    retry_evidence = None
+    if prior := (retry or {}).get("locus_evidence"):
+        from twig.seqlab.locus_evidence import _original_groups
+
+        retry_evidence = {g: prior["groups"][g] for g in args.groups}
+        selection = Namespace(
+            **{**vars(args), "groups": _original_groups(prior, args.groups)}
+        )
+        split = prior["split"]
+        if prior["reference_map"]:
+            reference_map = Path(prior["reference_map"]["directory"])
+            if _sha256(reference_map / "map.json") != prior["reference_map"]["sha256"]:
+                raise TwigError("Reference map changed since the source alignment")
     panel, policy, post_options, selection_sha256 = _load_panel(
-        _select_align_groups(args), all_eligible=True
+        selection, all_eligible=True
     )
+    if split and (native or calibration):
+        raise TwigError(
+            "Use full-family alignment guides separately from --split-copies"
+        )
     guides = {}
     guide_pin = None
     inherited = (retry or {}).get("family_calibration")
@@ -606,21 +678,29 @@ def run_align(args: Namespace) -> None:
         len(panel),
         monotonic() - verification_started,
     )
-    if slurm_init is not None:
+
+    def schedule(panel, evidence):
         from twig.seqlab.align_retry import _repack
 
         if retry and (
             selection_sha256 != retry["selection_sha256"] or policy != retry["coverage"]
         ):
             raise TwigError("Prepared inputs or coverage changed since the prior run")
-        batches = (
-            _repack(panel, size)
-            if size
-            else _batches(panel, _batch_assignments(args.prepared.resolve()))
-        )
+        if not size:
+            assignments = _batch_assignments(args.prepared.resolve())
+            if evidence:
+                assignments = {
+                    g: assignments[row["parent"]]
+                    for g, row in evidence["groups"].items()
+                }
+        batches = _repack(panel, size) if size else _batches(panel, assignments)
         if size:
             args.workers = min(args.workers, max(map(len, batches.values())))
         slurm_options = _slurm_options(slurm_init, "align", batches, args.workers)
+        return batches, slurm_options
+
+    if slurm_init is not None and not split:
+        batches, slurm_options = schedule(panel, None)
     root = args.output.resolve()
     if (root / "calibration.json").is_file():
         raise TwigError(
@@ -638,6 +718,26 @@ def run_align(args: Namespace) -> None:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise TwigError(f"Another alignment run is using {root}") from error
+        run_file = root / "run.json"
+        if not run_file.exists() and any(
+            p.name != ".align.lock" for p in root.iterdir()
+        ):
+            raise TwigError(f"Cannot resume from an unrecognized directory: {root}")
+        evidence = None
+        if reference_map or split:
+            from twig.seqlab.locus_evidence import _freeze
+
+            panel, evidence = _freeze(
+                root,
+                args.prepared,
+                panel,
+                policy,
+                reference_map,
+                split,
+                retry=retry_evidence,
+            )
+        if slurm_init is not None and split:
+            batches, slurm_options = schedule(panel, evidence)
         # A half-finished prior run can be retried only with the same scientific inputs.
         # Execution concurrency and deadlines may change between attempts.
         source = Path(__file__).resolve().parents[1]
@@ -656,7 +756,7 @@ def run_align(args: Namespace) -> None:
                 ):
                     raise TwigError("Prepared validation coordinate index changed")
             ref = prepared_info.get("external_reference")
-            if ref:
+            if ref and not reference_map:
                 reference_pep = ref["files"]["pep"]
                 if _sha256(Path(reference_pep["path"])) != reference_pep["sha256"]:
                     raise TwigError("Prepared external protein checksum changed")
@@ -739,11 +839,8 @@ def run_align(args: Namespace) -> None:
                 )
         if core_warning:
             signature["shared_core_warning"] = True
-        run_file = root / "run.json"
-        if not run_file.exists() and any(
-            p.name != ".align.lock" for p in root.iterdir()
-        ):
-            raise TwigError(f"Cannot resume from an unrecognized directory: {root}")
+        if evidence:
+            signature["locus_evidence"] = evidence
         previous = json.loads(run_file.read_text()) if run_file.exists() else None
         if previous is not None:
             signature = _resume_signature(
@@ -819,6 +916,16 @@ def _run_panel(
         with _working(root, item[0]):
             return _family(
                 item,
+                **(
+                    {
+                        "locus": dict(
+                            signature["locus_evidence"]["groups"][item[0]],
+                            prepared=signature["prepared"],
+                        )
+                    }
+                    if signature.get("locus_evidence")
+                    else {}
+                ),
                 root=root,
                 policy=policy,
                 post_options=post_options,

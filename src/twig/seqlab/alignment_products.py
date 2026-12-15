@@ -48,7 +48,9 @@ def _signature(args, stage):
     if prepared:
         files["context"] = prepared / "prepare.json"
         context = json.loads(files["context"].read_text())
-        if ref := context.get("external_reference"):
+        if not getattr(args, "locus_evidence", None) and (
+            ref := context.get("external_reference")
+        ):
             files["reference"] = Path(ref["files"]["pep"]["path"])
         if coords := context.get("validated_coordinates"):
             files["coordinates"] = prepared / coords["path"]

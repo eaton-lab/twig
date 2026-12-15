@@ -179,7 +179,16 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
             reason = "fewer than four tips"
     core = None
     advisory = None
+    locus = None
     for relpath, digest in doc["files"].items():
+        if terminal_detail and Path(relpath).name == "locus.json":
+            if digest != doc["inputs"].get("locus_sha256"):
+                raise TwigError(f"{g}: locus evidence differs from alignment inputs")
+            locus = _json(_pin(_inside(root, relpath), pins, digest))
+            if locus["records"].keys() != rows.keys() or any(
+                r["taxon"] != rows[p]["taxon"] for p, r in locus["records"].items()
+            ):
+                raise TwigError(f"{g}: locus evidence disagrees with the copy roster")
         if source and Path(relpath).name == "filtered.adaptive.json":
             report = _json(_pin(_inside(root, relpath), pins, digest))
             check = report.get("local_homology", {})
@@ -223,6 +232,8 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
         seqs=seqs,
         shared_core=core,
         block_advisory=advisory,
+        locus_evidence=locus,
+        locus_flags=doc.get("locus_flags", []),
         terminal_intervals=_terminal_evidence(
             root, doc, rows, pins, detail=terminal_detail, junctions=junctions
         ),
@@ -274,6 +285,7 @@ def _family_summary(root, g, policy):
         has_preview=bool((item.get("block_advisory") or {}).get("preview_sha256")),
         preview_mode=(item.get("block_advisory") or {}).get("mode"),
         terminal_ids=set(item["terminal_intervals"] or ()),
+        locus_flags=set(item["locus_flags"]),
     )
 
 
@@ -705,6 +717,7 @@ class _LiveReview:
                 set(overview.get("flagged_ids", ()))
                 | {r["protein_id"] for r in flags}
                 | set(projected_flags)
+                | s.get("locus_flags", set())
                 | s.get("terminal_ids", set())
             )
             core = s.get("shared_core")
@@ -732,6 +745,7 @@ class _LiveReview:
                     flagged_ids=sorted(flagged),
                     issues=sorted(
                         ({"weak_shared_core"} if weak_core else set())
+                        | ({"locus_conflict"} if s.get("locus_flags") else set())
                         | ({"divergent_block"} if s.get("block_count") else set())
                         | (
                             {"disputed_terminal_interval"}

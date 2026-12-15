@@ -256,6 +256,10 @@ def _refine(args, out, tmp):
     pins, pairs, cases, contrasts = _evidence(
         args, out, members, pin, source, ids, lengths, samples, groups, base, clades
     )
+    if getattr(args, "reference_map", None):
+        from twig.seqlab.locus_evidence import _compare_partitions
+
+        pins["reference_map"] = _compare_partitions(args, out, valid, ids, groups)
     picks = _score(
         args,
         out,
@@ -331,6 +335,8 @@ def run_families_refine(args):
         args.search = Path(paths["search"])
         args.families = Path(paths["families"])
     lock = args.search / ".lock"
+    if getattr(args, "reference_map", None) and not args.prepared:
+        raise TwigError("Supply a matching prepared project with --reference-map")
     try:
         if path.exists() or path.is_symlink():
             raise TwigError(f"Choose a new output directory. {path} already exists.")

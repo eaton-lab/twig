@@ -425,6 +425,12 @@ Guide
         metavar="JSON",
     )
     targets.add_argument(
+        "--reference-map",
+        type=Path,
+        metavar="DIR",
+        help="Reuse all checked placements with --reference-baseline without new searches.",
+    )
+    targets.add_argument(
         "--placements-only",
         action="store_true",
         help="Map completed families from --reference-baseline without realignment",

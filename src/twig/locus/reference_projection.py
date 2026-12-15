@@ -57,6 +57,8 @@ def _catalog(files):
         row.update(
             transcript=tx,
             gene=gene,
+            contig=features[0]["contig"],
+            strand=features[0]["strand"],
             cds=cid,
             status="verified" if valid else "reference_qc_issue",
             extraction=qc["extraction_consistency"],
@@ -77,7 +79,7 @@ def _catalog(files):
 def _proteins(path, models):
     best = defaultdict(dict)
     with path.open() as f:
-        for q, s, ident, qa, qb, ql, sa, sb, sl, bits, e in csv.reader(
+        for q, s, ident, qa, qb, ql, sa, sb, sl, bits, e, *cigar in csv.reader(
             f, delimiter="\t"
         ):
             qa, qb, ql, sa, sb, sl = map(int, (qa, qb, ql, sa, sb, sl))
@@ -89,6 +91,8 @@ def _proteins(path, models):
                 gene=gene,
                 subject=s,
                 identity=float(ident),
+                query_start=qa - 1,
+                cigar=cigar[0] if cigar else None,
                 qcov=qcov,
                 scov=(sb - sa + 1) / sl,
                 start=sa - 1,
@@ -207,7 +211,7 @@ def _evaluate(q, hits, genome, full, exons, exceptions):
     overlap = over.get(gene, 0) / max(1, p.get("aligned", 0))
     strong = bool(
         good
-        and p["mapq"] >= 20
+        and 20 <= p["mapq"] < 255
         and len(near) == 1
         and supported == [gene]
         and prot not in exceptions

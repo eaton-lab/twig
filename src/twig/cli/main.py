@@ -37,6 +37,7 @@ DISPATCH = {
     "align-pre": "..seqlab",
     "isoform-map": "..seqlab",
     "prepare": "..seqlab",
+    "reference-map": "..locus",
     "align-calibrate": "..seqlab",
     "align-roles": "..seqlab",
     "review": "..review",
@@ -139,6 +140,8 @@ def main(cmd: str | None = None) -> int:
         "families",
         "families-refine",
         "prepare",
+        "reference-map",
+        "locus-revise",
         "review",
         "tree-infer",
     }:

@@ -505,6 +505,13 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         )
     proteins = {key: p for p, ids in targets.items() for key in ids} if reviewed else {}
     external = prepared.get("external_reference")
+    projections = {}
+    if locus := getattr(args, "locus_evidence", None):
+        projections = json.loads(locus.read_text())["records"]
+        if prepared.get("reference_targets") or any(
+            r["placements"] for r in projections.values()
+        ):
+            external = None
     with TemporaryDirectory(dir=prefix.parent) as scratch, ExitStack() as handles:
         index = None
         if coords := prepared.get("validated_coordinates"):
@@ -641,6 +648,9 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                         native=kind == "genome"
                         or (index is not None and taxon in coords["validation_runs"]),
                     )
+                if projections:
+                    row = projections[name.split()[0]]
+                    _protect_mapped_codons(report, row, len(seq), args.mem_length)
                 kept = np.ones(len(seq), dtype=bool)
                 for a, b in report["masked"]:
                     kept[a:b] = False
@@ -755,3 +765,45 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         coordinates=evidence["coordinates"],
     )
     return out, ranking
+
+
+def _protect_mapped_codons(report, row, length, minimum):
+    """Only veto independently proposed masks, without increasing the study quorum."""
+    report["locus_flags"] = row["flags"]
+    if row["support"] == "review":
+        return
+    protected = []
+    for target, placement in row["placements"].items():
+        if target not in row.get("votes", {}):
+            continue
+        for start, end in placement.get("query_blocks", []):
+            if 0 <= start < end and end * 3 <= length and end - start >= minimum:
+                protected.append([target, start * 3, end * 3])
+    if not protected:
+        return
+    report["projected_support"] = protected
+    support = np.zeros(length, dtype=bool)
+    for _, start, end in protected:
+        support[start:end] = True
+    report["reference_nt"] = int(support.sum())
+    report["reference"] = _ranges(support)
+    # Match the existing isolated-homolog policy without treating projected
+    # positions as peer taxa or increasing the independent coverage fraction.
+    report["retained"] = True
+    # Keep the complete proposed interval if the hit crosses its boundary.
+    # Subtracting individual codons could manufacture short unsupported masks.
+    report["masked"] = [
+        (a, b)
+        for a, b in report["masked"]
+        if not any(x < b and y > a for _, x, y in protected)
+    ]
+    for proposal in report.get("fragment_review", []):
+        if proposal["applied"]:
+            a, b = proposal["proposed_mask"]
+            if not any(x < b and y > a for x, y in report["masked"]):
+                proposal.update(
+                    original_reason=proposal["reason"],
+                    applied=False,
+                    decision="keep",
+                    reason="projected_protein_support",
+                )

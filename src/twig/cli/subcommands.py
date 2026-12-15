@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-from argparse import ArgumentParser
+from argparse import SUPPRESS, ArgumentParser
 from pathlib import Path
 from tempfile import gettempdir
 from textwrap import dedent
@@ -832,6 +832,7 @@ def get_parser_families_refine(
         metavar="DIR",
         help="Matching twig prepare output with native GFFs.",
     )
+    _reference_option(io)
     h = io.add_mutually_exclusive_group()
     h.add_argument(
         "--study-design",
@@ -1519,6 +1520,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         metavar="DIR",
         help="Optional sample and external reference evidence for homolog-blocks.",
     )
+    trim.add_argument("--locus-evidence", type=Path, help=SUPPRESS)
     trim.add_argument(
         "--fragment-policy",
         choices=["original", "reviewed", "reviewed-short"],
@@ -1774,6 +1776,12 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         required=True,
         help="Alignment project directory. Choose a new directory to start a run.",
         metavar="DIR",
+    )
+    _reference_option(io)
+    scientific.add_argument(
+        "--split-copies",
+        action="store_true",
+        help="Align supported candidate copies separately using native neighborhoods or --reference-map. Default keeps the parent family.",
     )
     selection = io.add_mutually_exclusive_group()
     selection.add_argument(
@@ -2051,6 +2059,7 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         metavar="DIR",
         help="New directory for trials and comparisons (required with --prepared).",
     )
+    _reference_option(trials)
     source.add_argument(
         "--rank-only",
         type=Path,
@@ -3882,6 +3891,110 @@ def get_parser_isoform_map(parser=None) -> ArgumentParser:
     return parser
 
 
+def _reference_option(io):
+    io.add_argument(
+        "--reference-map",
+        type=Path,
+        metavar="DIR",
+        help="Verified twig reference-map project for these prepared families (default: none).",
+    )
+
+
+def get_parser_reference_map(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Build the reusable locus projection command.
+
+    Args
+    ----
+    parser : ArgumentParser, optional
+        Twig subcommand registry.
+
+    Returns
+    -------
+    ArgumentParser
+        Parser for mapping, resuming or finalizing a project.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command was registered twice.
+    """
+    parser = command_parser(
+        parser,
+        "reference-map",
+        "Project candidate isoforms onto annotated genomes.",
+        usage="twig reference-map -i PREP -o DIR [options]",
+        epilog=dedent("""\
+            Examples
+            --------
+              twig reference-map -i PREP -o REFS --threads 8
+              twig reference-map -i PREP -o REFS --slurm-init cpus-per-task=8
+              twig align -i PREP -o COPIES --reference-map REFS --split-copies
+
+              https://eaton-lab.org/twig/reference-map/
+        """),
+    )
+    parser.description = _command_outline(
+        "reference-map: compare loci before isoform selection",
+        "Use DIAMOND protein searches and minimap2 spliced alignments on all candidate isoforms. Register external targets with prepare -e or mark study genomes with reference_role.",
+        "Pass the completed directory to align-calibrate, align, families-refine or locus-revise. Projections are hypotheses about locus identity.",
+    )
+    io = parser.add_argument_group("Input and output")
+    io.add_argument(
+        "-i",
+        "--prepared",
+        type=Path,
+        metavar="DIR",
+        help="Prepared project for a new or resumed run.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        required=True,
+        type=Path,
+        metavar="DIR",
+        help="Reference mapping project.",
+    )
+    selection = io.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--groups",
+        nargs="+",
+        metavar="ID",
+        help="Exact eligible groups (default: all).",
+    )
+    selection.add_argument(
+        "--group-range", metavar="START:END", help="Inclusive OG number range."
+    )
+    selection.add_argument(
+        "--batch", type=int, help="Prepared batch with -i, or Slurm worker without -i."
+    )
+    run = parser.add_argument_group("Execution")
+    run.add_argument(
+        "--threads", type=int, default=1, help="Threads per search (default: 1)."
+    )
+    run.add_argument(
+        "--diamond", type=Path, help="DIAMOND executable (default: diamond on PATH)."
+    )
+    run.add_argument(
+        "--minimap2", type=Path, help="Spliced aligner (default: minimap2 on PATH)."
+    )
+    mode = run.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--resume", action="store_true", help="Reuse verified batches of a local run."
+    )
+    mode.add_argument(
+        "--slurm-init",
+        nargs="*",
+        metavar="KEY=VALUE",
+        help="Write a Slurm array template without submitting jobs.",
+    )
+    mode.add_argument(
+        "--finalize",
+        action="store_true",
+        help="Check all Slurm batches and publish the map.",
+    )
+    return parser
+
+
 def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return the downstream handoff parser.
 
@@ -3926,6 +4039,8 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               Use source_kind=transcriptome for assemblies of expressed transcripts.
               Optional columns include transcripts and assembler_parent_map.
               A reference row takes taxon, genome, gff, cds, pep and optional id_map.
+              Use reference_role=anchor or supplemental for reference-map.
+              Mark study genomes directly in samples.tsv to keep them as study taxa.
               If GFF aliases do not link the reference FASTAs, supply an id_map TSV
               with transcript_id, cds_id and protein_id columns.
 
@@ -3972,7 +4087,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--external-reference",
         type=Path,
         metavar="TSV",
-        help="Single reference sample TSV. Check GFF, CDS and PEP ID links for locus review.",
+        help="Annotated reference genomes TSV. Optional reference_role is anchor (default) or supplemental.",
     )
     groups.add_argument(
         "-g",

@@ -123,16 +123,18 @@ def _align_steps(
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
     guide=None,
+    locus=None,
 ):
     """Execute the alignment stages for production, calibration, or locus revision."""
     settings = settings or {}
     pre_options = ["-i", cds, "-o", pre, *_argv(settings.get("align-pre", {}))]
+    if locus:
+        pre_options.extend(["--locus-evidence", locus["path"]])
     if settings.get("align-pre", {}).get("trim-method") == "homolog-blocks":
-        prepared = cds.parent.parent.parent
-        if (
-            cds.parent.parent.name == "orthogroups"
-            and (prepared / "prepare.json").is_file()
-        ):
+        prepared = Path(locus["prepared"]) if locus else cds.parent.parent.parent
+        if (locus or cds.parent.parent.name == "orthogroups") and (
+            prepared / "prepare.json"
+        ).is_file():
             pre_options.extend(
                 [
                     "--prepared",

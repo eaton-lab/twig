@@ -75,6 +75,7 @@ WORKFLOW_COMMANDS = (
     "diamond-pw",
     "families",
     "prepare",
+    "reference-map",
     "families-refine",
     "align-calibrate",
     "align",

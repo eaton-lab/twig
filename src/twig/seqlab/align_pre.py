@@ -13,6 +13,7 @@ Output
 """
 
 import csv
+import json
 import re
 import subprocess
 import sys
@@ -447,6 +448,7 @@ def filter_sequences(
     parent_map: Path | None = None,
     homolog_ranking: dict | None = None,
     clear_rejected_output: bool = False,
+    locus_records: dict | None = None,
 ) -> None:
     """Write retained sequences using the existing homology-based ranking.
 
@@ -484,6 +486,8 @@ def filter_sequences(
         Independent-taxon and external-reference supported bases for the experimental method.
     clear_rejected_output : bool
         Archive and clear an older output if a forced run rejects the family.
+    locus_records : dict, optional
+        Verified copy-level rankings and within-parent protection decisions.
 
     Returns
     -------
@@ -540,6 +544,26 @@ def filter_sequences(
     else:
         groups = get_groups_from_split(split, split_file, imap)
 
+    if locus_records:
+        # Subdivide each existing group independently. A shared reference hit
+        # cannot merge records from different native or assembler parents.
+        protected = {}
+        for key, members in groups.items():
+            for name in members:
+                row = locus_records[name.split()[0]]
+                part = json.dumps([key, row["protect"]]) if row["protect"] else key
+                protected.setdefault(part, []).append(name)
+                record_event(
+                    "locus_evidence",
+                    "metrics",
+                    sequence_id=name,
+                    support=row["support"],
+                    candidate_copy=row["copy"],
+                    flags=row["flags"],
+                    protected=bool(row["protect"]),
+                    rank=row["rank"],
+                )
+        groups = protected
     assigned = {name for members in groups.values() for name in members}
     for name in seqs.keys() - assigned:
         record_event(
@@ -560,6 +584,8 @@ def filter_sequences(
             sgroup,
             key=lambda x: (
                 x.passed,
+                len(seqs[x.name]) >= min_length if locus_records else True,
+                locus_records[x.name.split()[0]]["rank"] if locus_records else 0,
                 homolog_ranking[x.name] if homolog_ranking is not None else (),
                 x.effective_informative_homolog_bp,
                 x.homology_internal,
@@ -768,6 +794,12 @@ def run_align_pre(args):
     )
 
     record_stage(nt_fa, "user_selection")
+    locus_records = None
+    if path := getattr(args, "locus_evidence", None):
+        locus_records = json.loads(path.read_text())["records"]
+        if {h.split()[0] for h, _ in _unique_fasta(args.input)} != locus_records.keys():
+            raise TwigError("Locus decisions do not match align-pre inputs")
+        capture_artifact(path, "locus_evidence")
 
     # trim sequences
     ranking = None
@@ -826,6 +858,7 @@ def run_align_pre(args):
         naming_rules=naming_rules,
         parent_map=parent_map,
         homolog_ranking=ranking,
+        locus_records=locus_records,
         clear_rejected_output=args.force,
     )
 

@@ -133,7 +133,16 @@ def _load_settings(args):
 
 
 def _trial(
-    out, og, cds, parents, setting, settings, post_options, cache, taxon_map=None
+    out,
+    og,
+    cds,
+    parents,
+    setting,
+    settings,
+    post_options,
+    cache,
+    taxon_map=None,
+    locus=None,
 ):
     destination = out / og / setting
     destination.mkdir(parents=True)
@@ -158,6 +167,7 @@ def _trial(
                 post_options,
                 settings=settings,
                 cache=cache,
+                locus=locus,
                 taxon_map=taxon_map,
             )
     finally:
@@ -175,10 +185,29 @@ def _trial(
 
 
 def _prefix_trials(task, *, out, post_options, taxon_map=None):
-    og, (cds, parents), profiles = task
+    og, (cds, parents), profiles, evidence = task
+    locus = None
+    if evidence:
+        from twig.seqlab.family_workflow import _locked_path
+
+        path = _locked_path(
+            out / "locus-inputs" / og / "evidence.json", evidence["sha256"]
+        )
+        locus = dict(path=str(path), prepared=str(cds.parents[2]))
     cache = {}
     return [
-        _trial(out, og, cds, parents, name, settings, post_options, cache, taxon_map)
+        _trial(
+            out,
+            og,
+            cds,
+            parents,
+            name,
+            settings,
+            post_options,
+            cache,
+            **({"taxon_map": taxon_map} if taxon_map else {}),
+            **({"locus": locus} if locus else {}),
+        )
         for name, settings in profiles
     ]
 
@@ -705,6 +734,7 @@ def run_align_calibrate(args: Namespace) -> None:
     if rank_only:
         if (
             args.output
+            or getattr(args, "reference_map", None)
             or args.groups
             or args.sample_size
             or args.mem_lengths
@@ -766,6 +796,13 @@ def run_align_calibrate(args: Namespace) -> None:
     _atomic_json(path, receipt)
     status = "failed"
     try:
+        if directory := getattr(args, "reference_map", None):
+            from twig.seqlab.locus_evidence import _freeze
+
+            panel, receipt["locus_evidence"] = _freeze(
+                out, args.prepared, panel, policy, directory, False
+            )
+            _atomic_json(path, receipt)
         _run_trials(out, panel, post, receipt)
         status = "completed"
     except KeyboardInterrupt:
@@ -884,7 +921,12 @@ def _run_trials(out, panel, post, receipt):
     # Schedule larger families early while keeping all consumers of a pretrim
     # in one worker. Nothing is reused across families or calibration runs.
     tasks = [
-        (og, panel[og], profiles)
+        (
+            og,
+            panel[og],
+            profiles,
+            receipt.get("locus_evidence", {}).get("groups", {}).get(og),
+        )
         for og in sorted(panel, key=lambda g: panel[g][0].stat().st_size, reverse=True)
         for profiles in prefixes.values()
     ]
@@ -974,6 +1016,10 @@ def _run_trials(out, panel, post, receipt):
             f"Calibration contains incomplete trials. See {out / 'comparison.tsv'}"
         )
     if choice := recommendation["preferred_profile"]:
+        if evidence := receipt.get("locus_evidence"):
+            print(
+                f"Reuse these locus decisions with --reference-map {evidence['reference_map']['directory']}"
+            )
         print(
             f"Coverage-ranked profile: {out / choice}\n"
             "Pass that profile file to twig align --settings and use a new -o directory. "

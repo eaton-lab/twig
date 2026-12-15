@@ -85,6 +85,7 @@ function inventory() {
   return queue.groups.find(r => r.id === group);
 }
 const reasonNames = {
+  locus_conflict: "Conflicting locus evidence",
   disputed_terminal_interval: "Disputed coding end",
   divergent_block: "Divergent alignment block",
   weak_shared_core: "Weak shared alignment core",
@@ -126,6 +127,7 @@ let flagPage = 0;
 const openFlags = new Set();
 
 function flagHeadline(p, item, explained, rows) {
+  if (family.locus_flags?.includes(p)) return "Inspect conflicting locus evidence";
   if (screen()?.flags?.includes(p)) return "Inspect conflicting tree placement";
   if (item.reference_loci?.flags?.[p]) return "Inspect a rare reference locus";
   if (family.terminal_intervals?.[p]?.length) return "Check the coding ends";
@@ -179,7 +181,7 @@ function renderReasons() {
   for (const [id, pairs] of Object.entries(item.reference_loci?.corset_pairs || {})) {
     if (pairs.length && pairs.every(r => r.status === "distinct" && r.other_taxa && r.peer_other_taxa)
         && family.exceptions.filter(r => r.protein_id === id).every(r => r.trigger === "trinity_corset_disagreement")
-        && !family.terminal_intervals?.[id]?.length && !item.reference_loci.flags?.[id]
+        && !family.locus_flags?.includes(id) && !family.terminal_intervals?.[id]?.length && !item.reference_loci.flags?.[id]
         && !screen()?.flags?.includes(id) && !item.flags?.includes(id)
         && !family.rescue_screen?.some(r => r.protein_id === id && ["priority_review", "isolated_copy"].includes(r.warning)))
       explained.add(id);
@@ -294,7 +296,7 @@ function groupFlagCases(item, explained) {
     const rows = family.exceptions.filter(r => r.protein_id === p);
     const ends = family.terminal_intervals?.[p] || [];
     const triggers = rows.flatMap(r => r.trigger.split(";"));
-    const hasOtherWarning = triggers.some(t => t && t !== "disputed_terminal_interval") ||
+    const hasOtherWarning = family.locus_flags?.includes(p) || triggers.some(t => t && t !== "disputed_terminal_interval") ||
       item.reference_loci?.flags?.[p] || screen()?.flags?.includes(p) || item.flags?.includes(p) ||
       family.rescue_screen?.some(r => r.protein_id === p && ["priority_review", "isolated_copy"].includes(r.warning));
     const decision = family.state.full?.[p]?.value;
@@ -405,11 +407,12 @@ function renderCaseCopy(tr, p, item) {
   const sampleExcluded = family.state.sample?.[family.copies[p]?.taxon]?.value === "exclude";
   const excluded = saved?.value === "exclude";
   const placement = family.placements?.[p];
+  const locus = family.locus_evidence?.records[p];
   const ident = tr.insertCell();
-  ident.append(node("strong", label(p)), node("small", placement?.parent || "Parent unassessed"));
+  ident.append(node("strong", label(p)), node("small", placement?.parent || locus?.parent || "Parent unassessed"));
   const reference = tr.insertCell();
-  reference.append(node("span", [placement?.chrom, placement?.gene].filter(Boolean).join(" · ") || "—"),
-    node("small", readable(placement?.disposition) || "Unassessed"));
+  reference.append(node("span", [placement?.chrom, placement?.gene].filter(Boolean).join(" · ") || locus?.copy || "—"),
+    node("small", readable(placement?.disposition || locus?.support) || "Unassessed"));
   const terminals = tr.insertCell();
   terminals.textContent = (family.terminal_intervals?.[p] || []).map(t => (t.side === "left" ? "5′ " : "3′ ") + readable(t.decision)).join(" · ") || "—";
   const controls = tr.insertCell();
@@ -417,6 +420,11 @@ function renderCaseCopy(tr, p, item) {
   badge.className = "status " + (!hasRow ? "outside" : badge.textContent.toLowerCase());
   controls.append(badge);
   const reasons = node("ul"), peers = new Set();
+  if (locus) {
+    for (const flag of locus.flags) reasons.append(node("li", readable(flag)));
+    for (const [target, match] of Object.entries(locus.placements))
+      reasons.append(node("li", [target, match.gene, readable(match.disposition)].filter(Boolean).join(" · ")));
+  }
   const ends = family.terminal_intervals?.[p];
   if (ends?.length) {
     const button = node("button", "Inspect " + ends.map(e => e.side === "left" ? "5′" : "3′").join(" and ") + " coding end");
@@ -609,6 +617,35 @@ function memberTag(p) {
   return tag;
 }
 function renderPlacements() {
+  const locus = family.locus_evidence;
+  if (locus && !Object.keys(family.placements).length) {
+    const mode = $("placementSort").value;
+    const rows = Object.entries(locus.records).flatMap(([p, r]) => {
+      const pairs = Object.entries(r.placements);
+      return (pairs.length ? pairs : [["Native", {}]]).map(([target, hit]) => ({p, r, target, hit}));
+    });
+    const key = row => mode === "taxon" ? taxon(row.p) :
+      row.target + " " + (row.hit[mode] || "");
+    rows.sort((a, b) => mode === "coverage" ?
+      Number(b.hit.protein_scov || 0) - Number(a.hit.protein_scov || 0) :
+      key(a).localeCompare(key(b), undefined, {numeric: true}));
+    const table = node("table"), head = table.createTHead().insertRow(), body = table.createTBody();
+    for (const heading of ["Taxon / transcript", "Source parent", "Candidate copy", "Support", "Reference", "Chromosome", "Gene", "Coverage", "Placement", "Review"]) head.append(node("th", heading));
+    for (const {p, r, target, hit} of rows) {
+      const tr = body.insertRow(), button = node("button", pretty(p));
+      tr.dataset.copy = p;
+      tr.className = highlight(p);
+      button.className = "copy-label " + membership(p)[0];
+      button.onclick = () => choose(p);
+      tr.insertCell().append(button, memberTag(p));
+      for (const text of [[r.contig, r.parent].filter(Boolean).join(" · "), r.copy, readable(r.support),
+        target, hit.chrom, hit.gene, percent(hit.protein_scov), readable(hit.disposition),
+        [...r.flags.map(readable), ...(r.protect ? ["Protected from collapse"] : [])].join(" · ")])
+        tr.insertCell().textContent = text || "—";
+    }
+    $("placement").replaceChildren(table);
+    return;
+  }
   const mode = $("placementSort").value,
     records = family.placements;
   const val = p => mode === "taxon" ? taxon(p) : mode === "gene" ? records[p]?.genomic_genes : records[p]?.chrom;
@@ -739,6 +776,8 @@ function renderEvidence() {
   renderIsoformPair();
   renderTerminals(p);
   $("ref").textContent = (familyReference() || "Reference unspecified") + " · " + Object.keys(family.placements).length + " placement records for " + Object.keys(family.copies).length + " input transcripts";
+  const locus = family.locus_evidence;
+  if (locus) $("ref").textContent = "Parent family " + locus.parent + " · " + Object.keys(locus.records).length + " input sequences · Candidate copies require orthology assessment.";
   $("placementFocus").hidden = !hasSelection;
   $("sequenceFocus").hidden = !hasSelection;
   if (hasSelection) {
@@ -748,6 +787,15 @@ function renderEvidence() {
     const evidence = {
       ...family.markers[p]
     };
+    if (locus?.records[p]) {
+      const row = locus.records[p];
+      const records = Object.entries(row.placements).map(([reference, hit]) => ({reference, ...hit}));
+      if (records.length && !v) {
+        table($("coords"), records, ["reference", "chrom", "gstart", "gend", "strand", "mapq", "gene", "near_loci", "disposition"]);
+        table($("hits"), records, ["reference", "protein", "protein_identity", "protein_qcov", "protein_scov", "other_genes"]);
+      }
+      evidence["Locus evidence before alignment"] = row;
+    }
     if (family.exclusions?.[p]?.length) evidence["Baseline filtering events"] = family.exclusions[p];
     const decision = $("transcriptStatus");
     decision.replaceChildren(memberTag(p));

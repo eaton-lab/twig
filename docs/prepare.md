@@ -207,8 +207,8 @@ Pass the whole output directory to `twig align-calibrate --prepared` or
 
 ## Register a reference for later review
 
-For a reference used only for interpreting placements, put its files in a
-separate one-row manifest with columns `taxon`, `genome`, `gff`, `cds`, and
+For [reference mapping before alignment](reference-map.md), put one or more
+external genomes in a separate manifest with columns `taxon`, `genome`, `gff`, `cds`, and
 `pep`. Use a nuclear genome under genetic code 1. Twig checks each protein's
 FASTA ID against the coding models and aliases in the GFF and the IDs in the CDS
 FASTA. Matching releases usually supply enough information for this check.
@@ -231,7 +231,9 @@ twig prepare \
   -o prepared-with-reference/
 ```
 
-The reference supplies protein and genomic placements for later locus review.
+The optional `reference_role` column accepts `anchor` or `supplemental`. To use an annotated study genome as a target, set its role in the study manifest and leave it out of the external manifest. Each target has a checksummed ID table in `prepare.json` under `reference_targets`. Multiple targets use `reference-id-links.<taxon>.tsv`.
+
+The single external reference workflow also supports later locus review.
 If no protein links uniquely, `prepare` stops and prints example IDs from all
 three files. If some link, it warns about unresolved proteins and retains their
 status in `reference-id-links.tsv`. A successful run records the counts and

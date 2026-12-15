@@ -274,6 +274,22 @@ def _evidence(
     cases = []
     if args.prepared:
         pins["prepared"] = digest_file(args.prepared / "prepare.json")
+        if getattr(args, "reference_map", None):
+            from twig.seqlab.native_neighborhoods import _available
+
+            meta = json.loads((args.prepared / "prepare.json").read_text())
+            if not _available(meta) and not clades:
+                if meta.get("family_inference_sha256") != pin or meta["orthogroups"][
+                    "orthogroups_sha256"
+                ] != digest_file(members):
+                    raise TwigError(
+                        "Prepared projections do not match baseline families"
+                    )
+                # Transcript-coordinate GFFs cannot supply genomic controls.
+                if args.hgt_cases:
+                    pins["hgt_cases"] = digest_file(args.hgt_cases)
+                    cases = _read_cases(args.hgt_cases, index, samples)
+                return pins, pairs, cases, contrasts
         locus, pairs = _native(
             args, out, members, pin, ids, lengths, samples, groups, base, index
         )

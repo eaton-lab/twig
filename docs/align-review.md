@@ -1,5 +1,7 @@
 # Choose reviewed alignments for gene trees
 
+When the alignment used [reference mapping](reference-map.md) or native copy splitting, the reference table shows source parents, candidate groups, individual placements and review flags. Select a row to inspect coding coordinates and competing loci. These observations do not automatically exclude a copy.
+
 ## Worked example — 200 profile-05 alignments
 
 Start in the same project directory as the [standalone alignment run](align.md). Supply the alignment project root, which contains the family and copy receipts as well as the FASTAs. Run on brain:
@@ -58,6 +60,19 @@ Forward the port with the SSH command printed in the terminal, then open the pri
 4. **Resume.** Restart with `twig review -o project/review` and set `--reviewer NAME` when handing the session to another analyst. The session retains family holds, copy decisions, watched directories and publications.
 
 Use `--groups OG0016322 OG0000016` to limit the live queue. One or more `--align` paths can share a session when their selected families are disjoint and their coverage rules agree. Optional `--species-tree`, `--outgroup` and `--placements` attach available biological evidence at creation. The full-family tree publication and a copy's codon-selection eligibility are independent decisions.
+
+## Inspect divergent blocks
+
+For an [alignment with block review](align.md#review-uncertain-blocks-without-applying-cuts), choose **Show → Divergent blocks**.
+Select **Show codons** to inspect an interval alongside its flanks. Low
+identity can reflect rapid evolution. The primary alignment retains these
+codons and the warning alone never holds a family.
+
+Use **Attach an existing tree-infer run** to attach a
+[paired tree comparison](tree-infer.md#test-tree-sensitivity-to-divergent-blocks).
+Open **Compare changed splits** to see which tip groups changed. The comparison
+tests all proposed intervals together. Check the sequence and locus evidence
+before deciding whether to exclude an interval.
 
 ## Review many families from a machine-readable packet
 

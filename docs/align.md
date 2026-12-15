@@ -2,6 +2,8 @@
 
 Use `twig align` to turn each eligible family's CDS into a filtered nucleotide alignment and its corresponding amino-acid alignment. Twig trims poorly supported sequence and selects isoform representatives where it has parent evidence, aligns the retained CDS, and filters alignment columns. It then reapplies the taxon coverage rule from `prepare` to the surviving copies. Each submitted copy has a row in the final decision table.
 
+Use [reference mapping](reference-map.md) with `--reference-map REFS` to protect distinct projected loci during isoform selection. Use `--split-copies` in a separate output project for supported candidate copies from native neighborhoods or reference placements.
+
 See [Running Twig on HPC](hpc.md#align-on-slurm) for guidance on choosing
 prepared batches and requesting resources for an alignment array.
 

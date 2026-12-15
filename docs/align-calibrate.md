@@ -2,6 +2,8 @@
 
 Use `align-calibrate` after `prepare` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.
 
+For [reference-guided isoform selection](reference-map.md), pass the same `--reference-map REFS` to calibration and alignment. The calibration receipt records the pinned family evidence separately from the settings profiles.
+
 ## Compare engines or tune settings within an engine
 
 With no `--vary` options, Twig tests 12 combinations on the same families. All use reviewed homolog-blocks trimming and hybrid codon alignment. Each family runs pretrimming twice, once per homology quorum. For each quorum it tests two backbone lengths. The three post-filters share the resulting raw alignment, so comparing them costs only the post-filter step.

@@ -100,7 +100,19 @@ def _queries(prepared, prep, panel, records, work):
     for group, (cds, parents) in panel.items():
         parent_rows = {r["protein_id"]: r for r in _rows(parents)} if parents else {}
         groups[group] = []
-        for row in records[group]["copies"]:
+        sequences = _fasta(cds)
+        # Before alignment there are no exclusion decisions. Keep the complete
+        # verified input roster, including every alternative assembler parent.
+        baseline = records[group] if records is not None else {}
+        copies = (
+            baseline.get("copies")
+            if records is not None
+            else (
+                (group, p, p.partition("__")[0], "unassessed", "unassessed")
+                for p in sequences
+            )
+        )
+        for row in copies:
             _, pid, taxon, pre, post = row
             if pid in queries:
                 raise TwigError(f"Repeated family protein: {pid}")
@@ -113,11 +125,17 @@ def _queries(prepared, prep, panel, records, work):
                 parent_type=parent.get("parent_type", ""),
                 pre=pre,
                 post=post,
-                isoform_winner=records[group]["isoform_winners"].get(pid, ""),
+                isoform_winner=baseline.get("isoform_winners", {}).get(pid, ""),
             )
+            if records is None:
+                item.update(
+                    contig=parent.get("contig", ""),
+                    parent_type=parent.get("parent_type", "gff") if parent else "",
+                    placements={},
+                )
             groups[group].append(item)
             queries[pid] = item
-        cds_seqs.update(_fasta(cds))
+        cds_seqs.update(sequences)
     source = _locked_path(
         prepared / prep["protein_crosswalk"], prep["protein_crosswalk_sha256"]
     )
@@ -199,7 +217,7 @@ def _queries(prepared, prep, panel, records, work):
     return groups
 
 
-def _search(work, files, args):
+def _search(work, files, args, *, index=None):
     tools = {}
     commands = []
     for key in ["diamond", "minimap2"]:
@@ -220,18 +238,32 @@ def _search(work, files, args):
     diamond, mini = tools["diamond"], tools["minimap2"]
     invoke([diamond, "version"], "diamond.version")
     invoke([mini, "--version"], "minimap2.version")
-    invoke(
-        [
-            diamond,
-            "makedb",
-            "--in",
-            files["pep"],
-            "-d",
-            "reference",
-            "--threads",
-            args.threads,
-        ]
-    )
+    if index is None:
+        invoke(
+            [
+                diamond,
+                "makedb",
+                "--in",
+                files["pep"],
+                "-d",
+                "reference",
+                "--threads",
+                args.threads,
+            ]
+        )
+        invoke(
+            [
+                mini,
+                "-x",
+                "splice",
+                "-t",
+                args.threads,
+                "-d",
+                "reference.mmi",
+                files["genome"],
+            ]
+        )
+    database = index / "reference" if index else "reference"
     invoke(
         [
             diamond,
@@ -239,7 +271,7 @@ def _search(work, files, args):
             "-q",
             "peptides.fa",
             "-d",
-            "reference",
+            database,
             "-o",
             "hits.tsv",
             "--sensitive",
@@ -254,18 +286,7 @@ def _search(work, files, args):
             "--outfmt",
             "6",
             *"qseqid sseqid pident qstart qend qlen sstart send slen bitscore evalue".split(),
-        ]
-    )
-    invoke(
-        [
-            mini,
-            "-x",
-            "splice",
-            "-t",
-            args.threads,
-            "-d",
-            "reference.mmi",
-            files["genome"],
+            *(["cigar"] if index else []),
         ]
     )
     for kind in ["coding", "transcripts"]:
@@ -281,7 +302,7 @@ def _search(work, files, args):
                     "-c",
                     "-t",
                     args.threads,
-                    "reference.mmi",
+                    index / "reference.mmi" if index else "reference.mmi",
                     kind + ".fa",
                 ],
                 kind + ".paf",
@@ -506,7 +527,7 @@ def _review(args):
         _write_table(
             root / "reference-models.tsv",
             catalog.values(),
-            next(iter(catalog.values())).keys(),
+            list(dict.fromkeys(key for row in catalog.values() for key in row)),
         )
         groups = _queries(prepared, prep, panel, recs, root)
         print(

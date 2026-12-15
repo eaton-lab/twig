@@ -146,6 +146,10 @@ def _cases(group, item, state, receipt, version):
                 if item["terminal_intervals"]
                 else [],
                 placement=item["placements"].get(p) or "unassessed",
+                locus_evidence=(item.get("locus_evidence") or {})
+                .get("records", {})
+                .get(p)
+                or "unassessed",
                 hits=item["hits"].get(p, []),
                 markers=item["markers"].get(p) or "unassessed",
                 tree_flag=(

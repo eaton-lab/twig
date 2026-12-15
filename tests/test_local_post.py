@@ -75,3 +75,39 @@ def test_opt_in():
         parser.parse_args(["-i", "in.fa", "-o", "out", "--local-post", "--skip-trimal"])
     with pytest.raises(TwigError):
         _resolve({"align-post": {"local-post": True, "skip-trimal": True}})
+
+
+def test_limits_and_sparse_markers():
+    rows = _rows()
+    large = {f"T{i}__a": _BASE for i in range(257)}
+    assert _screen(large, {})["reason"] == "size_limit"
+    # A singleton inside a weak block must survive the column projection.
+    changed = {
+        n: s[:150] + ("AAA" if n == "T0__a" else "---") + s[150:]
+        for n, s in rows.items()
+    }
+    report = _screen(changed, {})
+    assert report["intervals"] == [[41, 50], [52, 64]]
+    result = _masked_rows(changed, {**report, "sha256": "a"}, "a")
+    assert result["T0__a"][120:123] == "AAA"
+
+
+def test_profile_usage(tmp_path):
+    from twig.seqlab.align_calibrate import _write_usage
+
+    profiles = {
+        "old": _resolve({}),
+        "new": _resolve({"align-post": {"local-post": True}}),
+    }
+    items = [
+        dict(
+            orthogroup="OG1", setting=k, stages={"align-post": {"status": "completed"}}
+        )
+        for k in profiles
+    ]
+    _write_usage(tmp_path, items, profiles)
+    log = (tmp_path / "setting-usage.tsv").read_text()
+    assert "old\talign-post.local-post\tFalse\t1\t0\t0" in log
+    assert "new\talign-post.local-post\tTrue\t1\t0\t0" in log
+    assert "new\talign-post.trimal-algorithm\tautomated1\t0\t1\t0" in log
+    assert "local-post" not in profiles["old"]["align-post"]

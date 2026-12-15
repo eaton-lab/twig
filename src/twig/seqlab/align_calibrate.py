@@ -470,6 +470,11 @@ def _write_usage(out, results, profiles):
             name: {**p, "align-cds": {"insertion-policy": "all", **p["align-cds"]}}
             for name, p in profiles.items()
         }
+    if any("local-post" in p["align-post"] for p in profiles.values()):
+        profiles = {
+            name: {**p, "align-post": {"local-post": False, **p["align-post"]}}
+            for name, p in profiles.items()
+        }
     counts = Counter()
     for trial in results:
         name = trial["setting"]

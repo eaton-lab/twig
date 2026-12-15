@@ -43,8 +43,30 @@ def _write(path, rows):
     path.write_text("".join(f">{name}\n{seq}\n" for name, seq in sorted(rows.items())))
 
 
-def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
+def _draw(
+    seed,
+    group,
+    regime,
+    rep,
+    profiles=PROFILES,
+    *,
+    design=None,
+    focal=None,
+    challenge=None,
+):
     """Simulate a two-class codon process with inherited, ordered site numbers."""
+    if focal is not None and (design or not 51 <= focal[0] <= 88 or focal[1] < 1):
+        raise ValueError("Use an internal focal insertion on the standard tree")
+    if challenge is not None:
+        allowed = {"unequal", "divergent", "adjacent"}
+        if focal is None or challenge not in allowed:
+            raise ValueError("A boundary challenge requires a focal insertion")
+        if (challenge == "unequal" and rep % 2 == 0) or (
+            challenge == "divergent" and rep % 2
+        ):
+            raise ValueError(
+                "Unequal requires independent and divergent requires shared inserts"
+            )
     rng = _rng(seed, "selection-v1", group)
     length = design["length"] if design else 132
     ancestral = rng.choices(SENSE, k=length)
@@ -57,6 +79,16 @@ def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
     k, low, high = profiles[regime]
     collision = rep % 2 == 1
     fragmented = rep % 4 >= 2
+    # Use a separate stream so assignment of challenges never depends on
+    # substitutions or observed alignment quality.
+    settings = _rng(seed, "boundary-v1", group)
+    branch = settings.choice(("F12", "F34"))
+    extra = settings.randint(2, 4) if challenge == "unequal" else 0
+    deletion = []
+    if challenge == "adjacent":
+        size = settings.randint(1, 3)
+        first = focal[0] + settings.choice((1 - size, 1))
+        deletion = list(range(first, first + size))
 
     def evolve(pair, parent, foreground):
         nonlocal marker
@@ -76,16 +108,27 @@ def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
                 starts.append(length // 2)
         elif label in ("F12", "F34", "A12", "B12", "Ref"):
             starts = [rng.randrange(22, 50), rng.randrange(90, 117)]
-            if collision and label in ("F12", "F34"):
+            if focal is None and collision and label in ("F12", "F34"):
                 starts.append(70)
         else:
             starts = []
+        # The same tips carry the same number of extra codons under both
+        # hypotheses. Only the ancestral event IDs distinguish the histories.
+        if focal is not None:
+            origins = ("F12", "F34") if collision else ("Fore",)
+            if label in origins:
+                starts.append(focal[0])
         if starts:
             for start in starts:
                 marker += 1
-                width = (
-                    4 if start == (length // 2 if design else 70) else rng.randint(2, 7)
-                )
+                if focal is not None and start == focal[0]:
+                    width = focal[1] + (extra if label == branch else 0)
+                else:
+                    width = (
+                        4
+                        if start == (length // 2 if design else 70)
+                        else rng.randint(2, 7)
+                    )
                 for pos in range(width):
                     key = (start, marker, pos)
                     child[key] = rng.choice(SENSE)
@@ -94,7 +137,11 @@ def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
         if rng.random() < 0.55:
             start = rng.randrange(15, length - 15 if design else 115)
             for j in range(start, start + rng.randint(1, 4)):
-                child.pop((j, 0, 0), None)
+                if j not in deletion:
+                    child.pop((j, 0, 0), None)
+        if label == branch:
+            for j in deletion:
+                child.pop((j, 0, 0))
         duration = rng.uniform(0.31, 0.58)
         if design:
             duration *= design["scale"][label]
@@ -110,6 +157,15 @@ def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
             )
             rate = max(1.0, omega)
             t = duration
+            # Speed up both synonymous and nonsynonymous changes in the two
+            # daughter lineages while retaining the generator's selection class.
+            if (
+                challenge == "divergent"
+                and label in ("F12", "F34")
+                and site[0] == focal[0]
+                and site[1]
+            ):
+                t *= 6
             while True:
                 t -= rng.expovariate(rate)
                 if t < 0:
@@ -161,6 +217,21 @@ def _draw(seed, group, regime, rep, profiles=PROFILES, *, design=None):
         sites={n: [ids[j] for j in sorted(row)] for n, row in rows.items()},
         oracle_order=[ids[j] for j in kept],
     )
+    if focal is not None:
+        truth["focal"] = dict(
+            breakpoint=focal[0],
+            width=focal[1],
+            origin="independent" if collision else "shared",
+            sites=[ids[s] for s in order if s[0] == focal[0] and s[1] > 0],
+        )
+        if challenge:
+            truth["focal"].update(
+                challenge=challenge,
+                branch=branch if extra or deletion else None,
+                extra=extra,
+                deleted=deletion,
+                rate_multiplier=6 if challenge == "divergent" else 1,
+            )
     return observed, oracle, truth
 
 

@@ -56,14 +56,723 @@ In OG0010936, `families.tsv` reports 52 submitted copies and 49 retained. All th
 | `families.tsv` | Read execution status and coverage separately. A completed alignment can fall below the required coverage. The selected alignment path and checksum identify the tree input. |
 | `copies.tsv` | Compare each protein's pretrim and final status. An unassessed copy came from an unfinished assessment. Sequence exclusion by itself does not establish gene loss. |
 | `twig-pre/<family>/pre.nt.fa` and `twig-align/<family>/aligned.nt.fa` | Compare the sequences entering codon alignment with its output before column filtering. |
-| `twig-post/<family>/filtered.nt.fa` and `filtered.aa.fa` | Inspect the final codons and corresponding residues together. Read `stages.json` and `execution.log` from the attempt for diagnostics. |
+| `twig-post/<family>/phylogeny.nt.fa` and `phylogeny.aa.fa` | Inspect the primary codons and corresponding residues together. These relative links point to the original `filtered.*.fa` files, which also work for older runs. |
+| `twig-post/<family>/selection.nt.fa` and `selection.aa.fa` | Inspect the optional selection alignment. For copy masking, read `selection.copy-mask.json`. For the column preview, read `filtered.adaptive.json`. |
 | `gene-trees/input-manifest.tsv` | Lists alignments passing the coverage rule with their SHA-256 digests. The family and copy tables also retain excluded and incomplete cases. |
+
+## Test a local post-filter
+
+Use the experimental `--local-post` option to replace trimAl with a check of
+local amino-acid conservation. Start with a few families that you can inspect.
+The default workflow still uses trimAl.
+
+```bash
+twig align \
+  -i prepared/ \
+  --groups OG00001 OG00011 OG00021 \
+  --local-post \
+  --workers 3 \
+  -o aligned-local/
+```
+
+For an existing codon alignment, run just the post-filter.
+
+```bash
+twig align-post \
+  -i aligned/twig-align/OG00011/aligned.nt.fa \
+  --local-post \
+  -o comparisons/OG00011/filtered
+```
+
+After MACSE trims the edges, Twig screens windows of 12 codon columns with
+callable residues from at least three taxa. Each taxon has one vote even
+when it has multiple copies. A weak window has little amino-acid agreement
+above that expected from the taxa's amino-acid frequencies. For each weak
+region, Twig matches copies between taxa using the surrounding alignment.
+A supported pair within a lineage can protect the region. A cut requires
+evidence from at least two pairs with no taxa in common.
+
+The filter removes whole codon columns. It preserves sparsely occupied sites
+and columns with explicit stop or frameshift markers during this step. The
+usual overlap, length, coverage and final export rules still apply. The
+original alignment retains the markers for review. Standalone inputs should
+use `Sample__copy` identifiers so copies of a sample count together. A
+prepared run also uses its biological taxon map.
+
+Check `twig-post/<family>/filtered.local-post.json` for the input checksums,
+the taxon assigned to each row and the evidence for each block. The
+`intervals` field gives the exact cuts in **one-based, inclusive codons of
+the edge-trimmed alignment**. A block can span protected positions. If a
+scan exceeds its size budget or would remove more than one quarter of
+assessable columns, Twig leaves the edge alignment intact and records
+`unassessed` and a reason. An unchanged alignment can still contain short
+misalignments, isolated extensions or unsupported copies.
+
+Use `--vary align-post.local-post=false,true` with `twig align-calibrate`
+to compare both settings. Use separate runs for `--adaptive-post` and
+terminal previews. The local option cannot be combined with those modes or
+with `--skip-trimal`. Use the same setting when resuming. Calibration ranks
+coverage and occupancy. A higher score does not establish that a family is
+suitable for codon selection tests.
+
+## Compare post filters within each family
+
+Use `--adaptive-post` to test whether trimAl discards useful shared sequence.
+Twig runs pretrimming and codon alignment once per family. It then runs two
+post-filter passes on the same alignment. One applies the configured trimAl
+method and one skips trimAl. Both apply edge trimming, minimum length, sequence
+overlap, final masking and the prepared project's coverage requirements.
+
+```bash
+twig align \
+  -i prepared/ \
+  --settings calibration-hybrid-grid/ \
+  --adaptive-post \
+  --workers 12 \
+  -o aligned-adaptive/
+```
+
+This experiment is optional. Choose a profile with trimAl enabled. For a Slurm
+run, set the flag at initialization. Use the same flag for a local resume.
+
+Twig prefers exports that pass the coverage rule. Among those it uses the
+[calibration score](align-calibrate.md) with equal weights.
+
+- **Shared codons** count columns with a complete A/C/G/T codon in at least
+  half the original family taxa, with a minimum of two. Divide by the largest
+  shared count among eligible alternatives, using one as the minimum divisor.
+- **Occupancy** is the fraction of taxon-by-codon cells with a complete codon.
+  A taxon counts once per column regardless of copy number. The denominator
+  includes the original taxa even if all their copies were filtered out.
+
+The configured method wins ties. If neither export qualifies, the family
+stays out of tree inference. A tool failure requires a retry.
+
+Open `post-filter.tsv` and compare the `final_export` rows for each family.
+The `selected` column marks the chosen pass. Inspect `coverage` before using
+that export. The `lost_*` columns measure losses from the preceding recorded
+step. The half-loss flag compares final callable bases with the edge-trimmed
+alignment, including loss of entire copies. Families that stopped before
+post-filtering appear in `families.tsv`.
+
+For an eligible family, follow `selected_alignment` in `families.tsv`. Beside
+that FASTA, `filtered.adaptive.json` records the scores, timings, and hashes.
+`filtered.candidates/` retains both sets of exports and provenance.
+Budget for a second post-filter pass and the extra disk space.
+
+**Inspect unusually large gains.** Many taxa can share an occupied column
+even when their residues have unrelated origins. The score measures coverage
+and cannot establish positional homology. Check the added blocks in
+[Twig review](align-review.md) before interpreting a changed tree.
+
+### Check the blocks recovered by adaptive filtering
+
+Add `--check-recovered-blocks` to inspect the extra codons before accepting a
+skip-trimAl result. Both flags are opt-in.
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --check-recovered-blocks \
+  -o aligned-checked/
+```
+
+When both exports pass coverage and skipping trimAl wins, Twig compares the
+columns on shared copies. For each contiguous stretch found only in the
+expanded alignment, Twig measures amino-acid identity between taxa. Multiple
+copies divide their taxon's vote. The background match probability uses each
+taxon's amino-acid frequencies in that block and the taxa observed in each
+column.
+
+A block needs at least 12 columns with standard amino acids in at least
+three taxa per column. Twig calls a block weak when identity exceeds the
+background by less than five percentage points. Ambiguous column mappings,
+insufficient data and backgrounds of 95% or higher remain unassessed.
+Unassessed blocks alone never change the choice. The check cannot detect
+errors shared by both exports or establish orthology.
+
+When a weak block is found, a third pass removes just the weak intervals
+from the edge-trimmed alignment. It rechecks length, overlap, sequence count
+and taxon coverage and repeats final masking. A rejected or ineligible
+local pass falls back to the eligible configured export. A tool failure
+requires a retry.
+
+Look for `local_check` and the block counts in `post-filter.tsv`. In
+`filtered.adaptive.json`, `local_homology.blocks` gives one-based inclusive
+codon coordinates in the **skip-trimAl** alignment, before any local cuts.
+`trimmed` means the local export passed, and `veto` means Twig fell back to
+configured filtering. The third pass has no separate ranking score.
+All candidate alignments remain in `filtered.candidates/` for comparison.
+
+### Scan the entire selected alignment
+
+Use this experimental mode when an unrelated segment might survive **both**
+post filters. Choose either `--check-alignment-blocks` or
+`--check-recovered-blocks`. Both require `--adaptive-post`.
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --check-alignment-blocks \
+  -o aligned-whole-check/
+```
+
+Twig scans the eligible winner with 12-codon windows every three codons,
+including a window ending at the last codon. It merges touching weak
+windows and scores the merged intervals again using the identity test above.
+
+**Rapidly evolving homologs can look unrelated.** To check for shared
+signal among close relatives, Twig pairs single-copy taxa by similarity
+outside each suspect interval. It considers up to 96 flanking amino acids
+on each side, requires at least 30 comparable residues and 50% identity,
+and greedily pairs the most similar taxa without reusing a taxon. Each pair
+needs at least 12 comparable codons inside the interval. At least three
+pairs must qualify. A mean identity advantage of five percentage points
+over the composition background for either amino acids or nucleotides
+protects the interval. The nucleotide comparison controls for codon position.
+
+Twig leaves intervals unassessed when pair evidence is insufficient, when
+there are more than 128 single-copy taxa, or when proposed cuts would
+remove more than a quarter of the alignment. Weak intervals that pass
+these safeguards are removed from a new candidate. Twig repeats the
+remaining post checks, keeps previously excluded copies out and falls back
+to the original winner if the new candidate fails eligibility.
+
+Use `check_scope` and `protected_blocks` in `post-filter.tsv` to find
+families for inspection. In `filtered.adaptive.json`, look under
+`local_homology` for the initial winner, window counts and merged blocks.
+Inspect `flank_pairs.comparisons` for the pairs and scores behind each
+decision. Coordinates are one-based inclusive codons in the initial
+winner, before local trimming. Compare that candidate with `local/` under
+`filtered.candidates/`. For deeply divergent genes, compare tree sensitivity
+to both alignments before accepting a cut. Weak local identity alone cannot
+establish unrelated ancestry.
+
+### Review uncertain blocks without applying cuts
+
+Use this experimental option to investigate weak similarity across the whole
+adaptive alignment while keeping the primary NT and AA files unchanged.
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --review-alignment-blocks \
+  -o aligned-review/
+```
+
+Choose one block check per run. The review mode starts from the whole-alignment
+scan above. It can shorten or withdraw an interval that would have been cut.
+It looks for two adjacent low-identity codons at each edge and rechecks the
+shortened interval for support from close relatives. Protected intervals stay
+protected. If weak intervals cover more than a quarter of the alignment,
+Twig leaves them unassessed.
+
+Inspect `twig-post/<family>/filtered.adaptive.json` for one-based inclusive
+codon coordinates in the primary alignment, scores and reasons. When eligible,
+`filtered.candidates/local/` contains a separate preview omitting all proposed
+intervals together. [Inspect the highlights](align-review.md#inspect-divergent-blocks)
+or [test tree sensitivity](tree-infer.md#test-tree-sensitivity-to-divergent-blocks).
+
+### Preview insertions, divergent blocks and individual copy masks
+
+Use a preview when a sparse interval may be a shared insertion or a bad
+segment may be confined to one sequence. Start with `insertions` for a
+conservative comparison. The primary NT and AA files and the list of
+sequences sent to tree inference stay unchanged.
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --homology-preview insertions \
+  -o aligned-preview/
+```
+
+Choose one experimental mode per project. This option takes the place of
+the other block checks. Both terminal modes also work without `--adaptive-post`.
+
+| Mode | Change tested in the alternative alignment |
+| --- | --- |
+| `insertions` | Restore internal columns omitted by trimAl when the two exports have identical tips, unambiguous coordinates and matching sequence on both flanks. At least two single-copy taxa must support the insertion. |
+| `terminals` | Test restoring supported ends of the configured alignment. Check each copy against other taxa and mask unsupported residues in the alternative. |
+| `paralog-terminals` | Check each end within a group of mutually matching copies. Preserve the configured interior and all primary copies. |
+| `blocks` | Test omitting weak blocks after checking short intervals for replicated similarity among close pairs. |
+| `paralog-insertions` | Extend insertion recovery to carriers from at least two multicopy taxa when competing copies can be distinguished on both flanks. |
+| `connected-insertions` | Apply the paralog checks and require similarity inside the insertion to connect all carriers. Skip intervals supported by separate pairs with no link between them. |
+| `codon-confidence` | Compare local placements with pairwise codon alignments. Preview a mask of individual unsupported codons as `NNN` and `X`. |
+| `local-realign` | Reposition codons between conserved anchors if a new alignment reduces pairwise disagreement. Keep all ungapped sequences identical. |
+| `selection-mask` | Try local realignment first, then omit entire codon columns with residual placement conflicts. |
+| `paralog-blocks` | Protect a proposed block cut if a pair matched across competing copies retains strong local similarity. This can only reduce the set of cuts. |
+| `copies` | Mask local outliers with `NNN` and `X` in individual sequences. Rapid evolution can trigger false positives. |
+| `combined` | Combine the original `insertions`, `blocks` and `copies` previews. The paralog modes remain separate. |
+
+The paralog modes use the alignment and taxon assignments. They do not
+require an inferred tree or genome coordinates. Twig compares candidate
+copies against alternatives using up to 48 codons on each side of the
+interval. Each side requires at least 12 jointly callable codons. Ties and
+insufficient coverage provide no positive evidence. The insertion preview
+allows only one carrier per taxon in each restored interval. Inspect the
+recorded `flank_matches` or `paralog_pair` in the family report.
+
+With `connected-insertions`, two carriers are linked when they share at
+least 65% amino acid identity and 72% nucleotide identity within the
+insertion. A single codon requires an exact match. A chain of such links
+can connect more divergent carriers. Check `disconnected` in the preview
+report for intervals left out by this extra check.
+
+For selection analyses, check whether the restored codons are homologous
+across all carriers. Matching flanks can surround independent insertions.
+The similarity requirements can also favor conserved sites. A stable tree
+alone cannot establish that a preview is suitable for codon models.
+
+Previews require at least four taxa. The usual limit is 128 sequences.
+The multicopy terminal mode has separate limits described below. Twig checks
+length and overlap again. A family with no eligible edit has no alternative
+FASTA. In the family's post-filter output, inspect `filtered.adaptive.json`
+under `local_homology` for the reason, evidence and source of each output
+column. Coordinates start at 1 and include both endpoints. Mask and cut
+coordinates refer to the primary alignment. For insertions, `after` refers
+to a primary codon and `start` and `end` refer to the skip-trimAl export.
+
+### Check whether trimAl dropped a supported end
+
+Use this optional comparison to investigate possible overtrimming. The
+following command keeps the configured result for tree inference and runs a
+second post-filter pass without trimAl on the same raw alignment.
+
+```bash
+twig align \
+  -i prepared/ \
+  --homology-preview terminals \
+  --workers 2 \
+  -o aligned-ends/
+```
+
+For `terminals`, both exports must pass coverage and contain the same copies. Twig locates
+the configured codons unambiguously in the second export. It can only
+recover codons still present after edge trimming. It cannot recover bases
+lost during pretrimming, or extend an input transcript.
+
+1. Check up to 12 retained codons at each boundary. Require at least eight
+   codons in both the anchor and the omitted stretch.
+2. Compare each copy with other taxa in outward windows. Each other taxon
+   has at most one vote per site. Conflicting copies abstain. The most common
+   residue needs two independent votes and a unique lead.
+3. Require agreement above the background expected from the local amino-acid
+   frequencies and matches at three or more distinct residues. Stop at a
+   weak window or a four-codon stretch with mean between-taxon identity
+   below 15%. Each added column needs supported copies from at least three
+   taxa and at least 60% of the retained taxa.
+
+Start with `post-filter.tsv`. Open
+`twig-post/<family>/filtered.adaptive.json` and look under
+`local_homology.terminals.left` and `.right`. Compare `omitted` and
+`restored`, then read the reason and the per-copy window evidence.
+`unassessed` means a prerequisite failed. For example, different tip sets
+prevent a direct comparison. `unchanged` can mean no terminal loss, weak
+support, or an identical result.
+
+When the preview differs, inspect the paired files in
+`filtered.candidates/local/` next to the report. Existing gaps stay gaps.
+Unsupported residues in a supported extension become `NNN` and `X` in these
+files only. `terminal_masks` uses one-based skip-trimAl positions.
+`columns` identifies the source export and codon of every preview column.
+
+With `--adaptive-post`, Twig still chooses the primary export by the usual
+score. A winning skip-trimAl export may already include the supported ends.
+The preview then checks for unsupported cells while preserving its internal
+columns. The `restored` count always measures support relative to the
+configured boundaries. It is not necessarily a gain over the adaptive winner.
+
+In a six-family simulated CLI check, each family included nine complete
+copies and one fragment. Twig proposed 28 codons at the left and 32 at
+the right in each family. Adaptive filtering already retained those ends.
+Highly divergent and repetitive homologs can fail these checks. Inspect
+the evidence before using a preview for a biological inference.
+
+### Inspect an end in a multicopy family
+
+```bash
+twig align \
+  -i prepared/ \
+  --groups OG31 \
+  --homology-preview paralog-terminals \
+  -o aligned-multicopy/
+```
+
+This experimental preview tests each boundary independently. Both post-filter
+exports must pass coverage. Twig uses shared copies to locate the ends, so
+a repeated interior codon need not block both ends. A boundary with more
+than one possible position stays unresolved. A taxon whose copy list differs
+between exports cannot vote.
+
+Twig compares up to 32 retained amino acids at the end before examining
+any omitted codons. Reciprocal best matches must agree at 65% of all
+anchor positions and beat the next copy in the same taxon by at least
+two matches. A group needs at least four taxa whose copies all match one
+another and have the same set of reciprocal matches including themselves.
+Only gaps shared by the entire group are skipped. Each restored position
+requires support from at least four taxa and 60% of the group. If two
+groups support extensions on the same end, Twig leaves that end alone.
+
+Read `local_homology.roster` for voting exclusions, then check
+`terminals.left.cohorts` and `terminals.right.cohorts` under
+`local_homology`. Each group lists its copies and exact one-based
+`supported_columns` in the skip-trimAl export. A preview can restore
+sites for just a few copies. Other residues at those sites are masked.
+All configured internal columns stay unchanged. If the adaptive winner
+already skipped trimAl, Twig records `already_present` and leaves it intact.
+
+The comparison allows up to 1,024 copies and 30,000 codons per export,
+with at most four million codon cells across the two exports. Larger
+comparisons report `terminal_resource_limit`. These limits affect only
+the optional preview. A retained endpoint by itself gives no guarantee
+that a column is homologous across paralogs.
+
+### Test sensitivity to codon placement
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --homology-preview local-realign \
+  -o align-realignment-test/
+```
+
+The three codon placement previews above assess up to 72 sequences
+from at least four taxa. They examine internal runs of 2–36 codons
+between columns where at least 70% of all copies share an amino acid.
+They leave unanchored ends, intervals with disrupted or ambiguous codons,
+and intervals missing a participating copy's anchors unchanged.
+
+Each copy gets at most one placement vote from each of five other taxa,
+starting with its closest matches by protein identity. A weak placement
+requires at least three votes and fewer than half supporting the aligned
+position. The per-copy mask leaves a column unchanged when every callable
+copy would be masked. Realignment uses a local codon profile and requires
+at least three fewer pairwise disagreements and a reduction of at least
+10%. The selection mask omits a column if any weak placement remains.
+
+To request both products in a new run, use
+
+```bash
+twig align \
+  -i prepared/ \
+  --adaptive-post \
+  --homology-preview selection-mask \
+  -o aligned/
+```
+
+Use `phylogeny.nt.fa` for tree inference. For selection analyses, inspect
+`selection.nt.fa` alongside it. When the check leaves the alignment
+unchanged, both names point to the same file. If Twig cannot assess the
+family or the candidate fails coverage, the selection links are absent.
+When copying individual files out of the project, follow the links so
+the destination contains the sequences.
+
+Compare the primary alignment with `filtered.candidates/local/filtered.nt.fa`
+and its paired protein file when an alternative passes coverage checks.
+In `filtered.adaptive.json`, inspect `local_homology.windows` for moved
+intervals and weak positions. `primary_by_copy` maps each output codon to
+its one-based primary column for that copy, with null for a gap. Within
+each window, risk offsets start at one before omitting columns. The
+support counts describe agreement with pairwise alignments. They are
+not calibrated probabilities of homology. Compare selection results
+across plausible alignments before interpreting sensitive calls.
+
+In `twig review`, choose **Homology previews** to find available alternatives.
+Look for a consistent reading frame and homologous flanks before interpreting
+a difference. The preview files are in `filtered.candidates/local/`. Use
+[tree sensitivity](tree-infer.md#test-tree-sensitivity-to-divergent-blocks)
+to compare topologies. A different topology alone cannot validate an edit.
+
+## Check whether an insertion aligns across lineages
+
+Two lineages can acquire different insertions between the same flanking
+codons. A multiple alignment may then pair residues that have no shared
+ancestral position. To test how this affects a selection analysis, run
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions \
+  -o aligned-insertions/
+```
+
+This experimental option writes `selection.insertions.nt.fa`,
+`selection.insertions.aa.fa` and `selection.insertions.json` beside the
+primary alignment in `twig-post/<family>/`. The tree handoff still uses
+`phylogeny.nt.fa`. If you also specify `--selection-copy-mask indels`,
+Twig evaluates insertions on the original codons and applies the column
+changes to the masked selection pair.
+
+The separation modes look for the same internal gap of 4–24 codons
+in at least two taxa. With the bare flag, each of 4–32 carriers must represent a distinct
+taxon and span the entire interval with callable codons. Twig compares up to 32 codons
+on either side, requiring at least 10 comparable codons on each side for
+every carrier pair. It proposes two groups of at least two carriers each
+using only the flanks. Both flanks must favor that grouping. These groups
+are local hypotheses inferred from sequence similarity.
+
+When the insertion is conserved within groups but shows little agreement
+between them, Twig gives each group its own adjacent set of columns. Gaps
+occupy the other group's columns. All residues stay in their original order.
+For example, a four-codon interval shared by two groups becomes eight columns,
+with four occupied by each group. Downstream coordinates shift. Use
+`start`, `end` and `output_intervals` in the JSON for the one-based codon
+coordinates. `groups` lists the corresponding copies in output order.
+
+### Protect neighboring codons
+
+Use `boundaries` when insertions differ in length or a deletion may
+extend the gap into a conserved flank.
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions boundaries \
+  -o aligned-boundaries/
+```
+
+Twig first finds a single continuous span shared by all carriers. It
+infers the two groups outside the original gap and checks the whole
+overlap for contrast. It then scores each codon for agreement within
+groups and disagreement between them. Conserved edge codons can stay
+aligned across all copies. Twig separates only a uniquely supported
+interval of at least four codons that also passes the contrast check.
+Ties, discontinuous overlaps and competing overlapping proposals leave
+the original columns together.
+
+In `selection.insertions.json`, `gap_start` and `gap_end` mark the
+original gap. When present, `overlap` gives the common span and
+`scores` lists its codons in order. A score of 1 favors separation,
+0 is neutral and −1 counts against it. Only entries with `split: true`
+change the output. For example, if two groups share the first codon of
+a five-codon interval, only the last four may need separate columns.
+An `uncertain_boundary` entry means the flanks and overlap passed the
+first checks while the codons gave insufficient evidence for a split.
+
+### Check interrupted insertions
+
+A gap in one carrier can break an insertion into two or more runs.
+To test each run separately while keeping the tree alignment intact, use
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-copy-mask indels \
+  --selection-insertions discontinuous \
+  -o aligned-discontinuous/
+```
+
+The mask is optional. Twig keeps the carrier set fixed across the
+original gap. Each run must have callable codons in every carrier
+and satisfy the same length, contrast and boundary checks on its own.
+Grouping always uses the flanks outside the original gap. Twig keeps
+the intervening columns intact. A stop, partial codon or ambiguous
+base in the block prevents separation of the entire block.
+
+For example, one simulated gap spanned codons 87–98. In
+`selection.insertions.json`, the two entries share `gap_start` and
+`gap_end`. The fields `piece` and `pieces` identify the run and the
+number of runs. All input positions are one-based inclusive codons.
+
+| Piece | Common span | Decision |
+| --- | --- | --- |
+| 1 of 2 | 87–92 | Separate 88–91. Columns 87 and 92 remain shared. |
+| 2 of 2 | 97–98 | Keep together. Two codons fall below the four-codon minimum. |
+
+Two short runs cannot pool their lengths. With no common codon, the
+reason is `no_common_overlap`. Even continuous, well-supported splits
+can separate rapidly diverging homologs. Use this as a sensitivity
+analysis and inspect the original codons before interpreting a change
+in the selection result.
+
+An `unchanged` result means the check found no interval meeting all criteria.
+It cannot establish shared ancestry. A size limit of 256 rows or four
+million codon cells yields `unassessed`. Compare selection results on
+the original and alternative alignments using the same tree, branches
+and model. Report discordant calls as sensitive to alignment.
+
+### Test an alternative gap placement
+
+An insertion can be real even when its alignment displaces a conserved
+codon at one end. To test short gap placements in a separate pair of
+selection FASTAs, run
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions shift \
+  -o aligned-shift/
+```
+
+This experimental mode slides an internal gap of **1–7 codons** by up
+to three codons in either direction. It keeps the alignment width,
+the ungapped sequence of every copy and the tree inputs unchanged.
+It runs independently of the insertion separation modes. Adding
+`--selection-copy-mask indels` moves existing masks with their codons.
+The placement test always reads the unmasked primary alignment.
+
+Twig requires at least two taxa sharing the gap and two spanning it.
+A taxon in both groups, an overlapping partial gap or an uncertain
+residue in the move prevents it. Copies of a taxon share one vote.
+Twig averages nucleotide and amino-acid identity with equal weights
+and compares the same residues before and after each possible slide.
+It requires a total gain of at least 0.24 and a lead of 0.12 over the
+next alternative. At least 75% of the weight on each side must favor
+the move. No copy may lose more than 0.10. On each flank, at least
+four of the nearest ten columns must be callable across all copies,
+with a mean score of at least 0.52. Competing overlapping moves are skipped.
+
+In `selection.insertions.json`, look for `status: shifted`. A positive
+`shift` moves the gap right in the listed `copies`. For example, a shift
+of +1 at `gap_start` 57 and `gap_end` 59 moves the gap to 58–60 and the
+codon at 60 to 57. Coordinates are one-based and inclusive. Each tested
+interval records the reason for its disposition. In `candidates`, the
+`gain` sums changes over moved codons, `identity` gives the new mean
+score and `support` gives the smaller supporting fraction across groups.
+
+Use `selection.insertions.nt.fa` as a sensitivity check alongside the
+original. A better local match can still pair unrelated residues. Keep
+the same model and tree for both fits and report differences without
+choosing a placement based on the resulting p-value.
+
+### Allow a local alignment to grow
+
+When one lineage has an insertion beside a deletion, sliding a gap
+can still leave unrelated codons paired. To allow extra columns in
+a separate selection alignment, use
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions realign \
+  -o aligned-realign/
+```
+
+The `realign` mode tests **only expansions**. It does not run the
+fixed-width `shift` check. It also differs from the older
+`--homology-preview local-realign` comparison. It allows adjacent
+gaps in opposite rows and requires support under both scoring rules.
+The optional `--selection-copy-mask indels` moves existing masks with
+the codons. The primary alignment and tree handoff stay unchanged.
+
+Twig searches between two conserved, gap-free anchors. At least four
+taxa must be present and at least 85% of the taxon weight must agree
+on the amino acid at each anchor. Each copy must span both anchors or
+be absent across the entire window. An internal gap must have at least
+two taxa on each side of the presence/absence comparison. Twig skips
+windows with ambiguous bases, stops or frameshift markers.
+
+The experimental realignment uses similarity in the flanks to group
+copies, then aligns their codon profiles. Each proposed column needs
+support from at least two taxa. Twig compares original and proposed
+residue pairs against separate pairwise alignments, with and without
+the cheaper transition between opposite gaps. For each scoring rule,
+at least three taxon pairs must favor the change, with at least three
+votes in favor for every vote against. Disagreements must decrease by
+at least eight after averaging copy pairs within each taxon pair.
+
+Look in `twig-post/<family>/selection.insertions.json` for
+`status: realigned`. Each changed interval records the primary
+`start` and `end`, the new `output_start` and `output_end`, and the
+two vote summaries. Its `source_columns` lists the original one-based
+codon position for each output column by copy. A null entry means a
+gap. Positions outside these intervals retain their order and shift
+by the cumulative number of added columns.
+
+This check supports up to 32 copies, windows up to 28 codons and at
+most 12 extra columns per window. If the family exceeds the copy or
+computation limit, the result is `unassessed` and no edits are applied.
+Use `selection.insertions.nt.fa` and `selection.insertions.aa.fa` to
+inspect gains and losses. A wider alignment can also separate genuine
+homologs. Use the same tree and model when comparing selection results.
+
+### Check conserved edges and windows without gaps
+
+Two optional comparisons help diagnose why a local realignment changes
+an inference. Both write the separate selection files described above.
+The tree input, primary NT and AA alignments and filtering defaults stay
+unchanged. Use a different output directory for each comparison.
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions guarded \
+  -o aligned-guarded/
+
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-insertions scan \
+  -o aligned-scan/
+```
+
+**Guarded.** The first or last column inside a window may contain a
+conserved match even when it falls short of the anchor threshold. Twig
+checks fully occupied edge columns among the copies spanning the window.
+If an expansion breaks a cross-taxon pair supported by both pairwise
+alignments and at least three taxa share its amino acid, Twig pins that
+column and retries the interior once. The retry must pass the original
+tests and preserve the other edge's supported pairs. Check `protected`,
+`unconstrained` and `reason` in `selection.insertions.json` to see what
+happened. Only `realigned: true` indicates an applied change.
+
+**Scan.** This extends the guarded check to all eligible windows
+between consecutive anchors, including windows with sparse gaps or
+no gaps. It can expand a window even if there was no gap to start with.
+The same size, flank and support limits apply. `unbounded` lists terminal
+spans outside the anchors. Skipped windows report their reason.
+
+For assessed windows, `suspects` lists copies and **one-based primary
+codon columns** whose partners are disputed by both pairwise scoring
+rules. At least three other taxa and at least two thirds of the other
+taxa represented in that column must disagree. Multiple copies from
+one taxon must agree to count against the placement. An empty list
+means no flags passed the threshold. A missing list means the window
+was unassessed. These flags alone never trigger masking or removal.
+Use `source_columns` to follow a flag into an expanded window.
+
+In a 192-family simulation, both modes gave the same BUSTED calls as
+`realign` at the 0.05 threshold. The guard sometimes blocked a useful
+correction. Treat the flags as locations to inspect before drawing a
+selection conclusion. A flag anywhere in a family is a poor reason to
+discard the family.
 
 ## Test individual codons near gaps and sequence ends
 
 Use this experimental option to ask whether a selection result depends
 on a few uncertain placements. The same option works with the default
 post-filter, `--adaptive-post` or `--local-post`.
+
+To restrict masking to placements within four codon columns of an internal
+gap in any copy, run
+
+```bash
+twig align \
+  -i prepared/ \
+  --local-post \
+  --selection-copy-mask indels \
+  -o aligned-indel-check/
+```
+
+Leading and trailing gaps from partial sequences do not count as internal
+gaps. A codon near a sequence end can still qualify if an internal gap is
+nearby. Only copies that disagree with the majority can be masked. The
+audit records `indels_only: true` and the positions of all affected codons.
+
+The bare flag also tests placements near sequence ends. This example
+combines it with adaptive post-filtering.
 
 ```bash
 twig align \
@@ -81,11 +790,12 @@ each biological taxon votes for one placement in the second alignment.
 A taxon with disagreeing copies abstains. At least three voting taxa
 and a strict majority are required.
 
-Twig masks dissenting codons within four positions of an internal gap
-in the family or among the first or last four alignment positions of
-that copy's callable span. A proposed run longer than 11 codons is left
-alone. Twig also abstains for a copy if more than a quarter of its callable
-codons would be masked. Ambiguities, stops and frameshift markers do not vote
+The bare flag adds the first and last four positions of each copy's
+callable span to the gap neighborhoods. In either mode, Twig checks
+the eligible codons before applying two safeguards. A proposed run
+longer than 11 codons is left alone. Twig also abstains for a copy if more
+than a quarter of its callable codons would be masked. Ambiguities,
+stops and frameshift markers do not vote
 and remain unchanged. Disagreement indicates sensitivity to the alignment
 method. It cannot establish the true reading frame, endpoint or homology.
 
@@ -280,45 +990,6 @@ optional settings `align-cds.fallback-on-enrichment-error` and
 `align-post.edge-index-fallback` enable recovery at the point of backend
 failure. Identity and sequence validation errors still stop processing.
 See [incremental tree inference](tree-infer.md#extend-a-slurm-snapshot).
-
-### Inspect an end in a multicopy family
-
-```bash
-twig align \
-  -i prepared/ \
-  --groups OG31 \
-  --homology-preview paralog-terminals \
-  -o aligned-multicopy/
-```
-
-This experimental preview tests each boundary independently. Both post-filter
-exports must pass coverage. Twig uses shared copies to locate the ends, so
-a repeated interior codon need not block both ends. A boundary with more
-than one possible position stays unresolved. A taxon whose copy list differs
-between exports cannot vote.
-
-Twig compares up to 32 retained amino acids at the end before examining
-any omitted codons. Reciprocal best matches must agree at 65% of all
-anchor positions and beat the next copy in the same taxon by at least
-two matches. A group needs at least four taxa whose copies all match one
-another and have the same set of reciprocal matches including themselves.
-Only gaps shared by the entire group are skipped. Each restored position
-requires support from at least four taxa and 60% of the group. If two
-groups support extensions on the same end, Twig leaves that end alone.
-
-Read `local_homology.roster` for voting exclusions, then check
-`terminals.left.cohorts` and `terminals.right.cohorts` under
-`local_homology`. Each group lists its copies and exact one-based
-`supported_columns` in the skip-trimAl export. A preview can restore
-sites for just a few copies. Other residues at those sites are masked.
-All configured internal columns stay unchanged. If the adaptive winner
-already skipped trimAl, Twig records `already_present` and leaves it intact.
-
-The comparison allows up to 1,024 copies and 30,000 codons per export,
-with at most four million codon cells across the two exports. Larger
-comparisons report `terminal_resource_limit`. These limits affect only
-the optional preview. A retained endpoint by itself gives no guarantee
-that a column is homologous across paralogs.
 
 ## Continue to review or resume
 

@@ -107,6 +107,13 @@ def _worker(path):
         from twig.seqlab.selection_copy_mask import _write_copy_mask
 
         _write_copy_mask(post, spec["mask_policy"])
+    if (
+        "insertion_policy" in spec
+        and stages.get("align-post", {}).get("status") == "completed"
+    ):
+        from twig.seqlab.insertion_homology import _write_insertions
+
+        _write_insertions(post, spec["insertion_policy"], masked="mask_policy" in spec)
     (path.parent / "stages.json").write_text(json.dumps(stages, indent=2) + "\n")
 
 
@@ -121,6 +128,7 @@ def _family(
     core_warning=False,
     adaptive_post=False,
     selection_copy_mask=False,
+    selection_insertions=False,
     check_recovered_blocks=False,
     check_alignment_blocks=False,
     review_alignment_blocks=False,
@@ -171,6 +179,9 @@ def _family(
         target.parent.mkdir(parents=True)
     work = post.parent
     spec = work / "inputs.json"
+    mask_policy = {"taxon_map": policy.get("taxon_map") or {}}
+    if selection_copy_mask == "indels":
+        mask_policy["indels_only"] = True
     _atomic_json(
         spec,
         dict(
@@ -183,9 +194,24 @@ def _family(
             attempt_root=str(attempt),
             post_options=post_options,
             core_policy=policy if core_warning else None,
+            **({"mask_policy": mask_policy} if selection_copy_mask else {}),
             **(
-                {"mask_policy": {"taxon_map": policy.get("taxon_map") or {}}}
-                if selection_copy_mask
+                {
+                    "insertion_policy": {
+                        "taxon_map": mask_policy["taxon_map"],
+                        "boundaries": selection_insertions
+                        in ("boundaries", "discontinuous"),
+                        "discontinuous": selection_insertions == "discontinuous",
+                        "shift": selection_insertions == "shift",
+                        "realign": selection_insertions == "realign",
+                        **(
+                            {selection_insertions: True}
+                            if selection_insertions in ("guarded", "scan")
+                            else {}
+                        ),
+                    }
+                }
+                if selection_insertions
                 else {}
             ),
             **(
@@ -315,7 +341,9 @@ def run_align(args: Namespace) -> None:
         If inputs or output directories cannot be accessed.
     """
     preview = getattr(args, "homology_preview", None)
-    if getattr(args, "selection_copy_mask", False):
+    if getattr(args, "selection_copy_mask", False) or getattr(
+        args, "selection_insertions", False
+    ):
         if (
             not args.prepared
             or args.status
@@ -324,12 +352,12 @@ def run_align(args: Namespace) -> None:
             or args.finalize
         ):
             raise TwigError(
-                "Set --selection-copy-mask on the prepared run. Workers and retries inherit it."
+                "Set --selection-copy-mask or --selection-insertions on the prepared run. Workers and retries inherit them."
             )
         if preview == "selection-mask":
             raise TwigError(
-                "Choose one selection export. --homology-preview selection-mask and "
-                "--selection-copy-mask would write the same files."
+                "Choose one selection export. Run --homology-preview selection-mask "
+                "separately from --selection-copy-mask and --selection-insertions."
             )
     local_post = getattr(args, "local_post", False)
     if local_post and (
@@ -527,6 +555,7 @@ def run_align(args: Namespace) -> None:
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
     adaptive = getattr(args, "adaptive_post", False)
     copy_mask = getattr(args, "selection_copy_mask", False)
+    insertions = getattr(args, "selection_insertions", False)
     compare_post = adaptive or getattr(args, "homology_preview", None) in TERMINAL_MODES
     if local_post:
         settings["align-post"]["local-post"] = True
@@ -655,10 +684,29 @@ def run_align(args: Namespace) -> None:
             settings=settings,
         )
         if copy_mask:
-            signature["selection_copy_mask"] = True
+            signature["selection_copy_mask"] = copy_mask
             logger.info(
-                "Checking codon placement with reverse MAFFT. Writing selection.nt.fa, "
-                "selection.aa.fa and selection.copy-mask.json alongside the primary alignment."
+                "Checking codon placement near {} with reverse MAFFT. Writing selection.nt.fa, "
+                "selection.aa.fa and selection.copy-mask.json alongside the primary alignment.",
+                "internal gaps only"
+                if copy_mask == "indels"
+                else "internal gaps or sequence ends",
+            )
+        if insertions:
+            signature["selection_insertions"] = insertions
+            logger.info(
+                "Checking insertion homology on primary codons ({}). Writing separate "
+                "selection.insertions FASTAs and JSON from {}.",
+                {
+                    True: "whole gaps",
+                    "boundaries": "supported boundaries",
+                    "discontinuous": "independent runs within gaps",
+                    "shift": "short gap placements between conserved flanks",
+                    "realign": "local expansion between conserved codons",
+                    "guarded": "local expansion with conserved edge protection",
+                    "scan": "guarded expansion and copy checks including ungapped windows",
+                }[insertions],
+                "masked copies" if copy_mask else "primary copies",
             )
         if guide_pin:
             signature["family_calibration"] = guide_pin
@@ -782,6 +830,7 @@ def _run_panel(
                 core_warning=getattr(args, "shared_core_warning", False),
                 adaptive_post=getattr(args, "adaptive_post", False),
                 selection_copy_mask=getattr(args, "selection_copy_mask", False),
+                selection_insertions=getattr(args, "selection_insertions", False),
                 check_recovered_blocks=getattr(args, "check_recovered_blocks", False),
                 check_alignment_blocks=getattr(args, "check_alignment_blocks", False),
                 review_alignment_blocks=getattr(args, "review_alignment_blocks", False),

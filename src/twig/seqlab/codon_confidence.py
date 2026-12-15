@@ -7,6 +7,7 @@ from statistics import mean
 
 from twig.locus.annotation import _TABLE
 
+_SWITCH_COST = 2.0
 MODES = ("codon-confidence", "local-realign", "selection-mask")
 
 
@@ -17,7 +18,7 @@ def _score(a, b):
     return (3 if _TABLE[a] == _TABLE[b] else -2) + sum(x == y for x, y in zip(a, b)) - 1
 
 
-def _path(left, right):
+def _path(left, right, *, adjacent=False):
     """Trace an affine-gap alignment of two lists of nonempty codon profiles."""
     n, m = len(left), len(right)
     # Three states correspond to pairing, gap on right and gap on left.
@@ -42,6 +43,12 @@ def _path(left, right):
                 extend = prev[state] - 0.8
                 values[i][j][state] = max(start, extend)
                 trace[i][j][state] = state if extend > start else 0
+                # Allow one compound indel to switch gap direction without
+                # forcing a match. A switch costs more than an extension
+                # but less than a new opening. Conventional paths win ties.
+                if adjacent and prev[3 - state] - _SWITCH_COST > values[i][j][state]:
+                    values[i][j][state] = prev[3 - state] - _SWITCH_COST
+                    trace[i][j][state] = 3 - state
     i, j = n, m
     state = values[i][j].index(max(values[i][j]))
     path = []
@@ -61,9 +68,9 @@ def _profiles(block, codons):
     ]
 
 
-def _merge(x, y, codons):
+def _merge(x, y, codons, *, adjacent=False):
     """Merge two profiles while carrying each copy's primary positions."""
-    path = _path(_profiles(x, codons), _profiles(y, codons))
+    path = _path(_profiles(x, codons), _profiles(y, codons), adjacent=adjacent)
     return {
         n: [None if step[k] is None else row[step[k]] for step in path]
         for k, block in enumerate((x, y))
@@ -71,11 +78,15 @@ def _merge(x, y, codons):
     }
 
 
-def _comparisons(pieces, codons):
+def _comparisons(pieces, codons, *, adjacent=False):
     paired = {}
     for a, b in combinations(sorted(pieces), 2):
         left, right = pieces[a], pieces[b]
-        path = _path(_profiles({a: left}, codons), _profiles({b: right}, codons))
+        path = _path(
+            _profiles({a: left}, codons),
+            _profiles({b: right}, codons),
+            adjacent=adjacent,
+        )
         paired[a, b] = {
             (left[i], right[j]) for i, j in path if i is not None and j is not None
         }
@@ -96,9 +107,9 @@ def _cost(block, paired):
     )
 
 
-def _propose(pieces, codons, identity):
-    # Average-link the most similar copies first, using the entire family
-    # to avoid estimating close relationships from a tiny disputed interval.
+def _propose(pieces, codons, identity, *, adjacent=False):
+    # Average-link the most similar copies first. Callers compute guide
+    # identities outside this function to avoid using just the disputed sites.
     blocks = [{n: pieces[n]} for n in sorted(pieces) if pieces[n]]
     while len(blocks) > 1:
         i, j = max(
@@ -107,7 +118,7 @@ def _propose(pieces, codons, identity):
                 identity[a, b] for a in blocks[pair[0]] for b in blocks[pair[1]]
             ),
         )
-        blocks[i] = _merge(blocks[i], blocks.pop(j), codons)
+        blocks[i] = _merge(blocks[i], blocks.pop(j), codons, adjacent=adjacent)
     result = blocks[0]
     size = len(next(iter(result.values())))
     return {n: result.get(n, [None] * size) for n in pieces}

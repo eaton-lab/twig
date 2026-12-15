@@ -59,6 +59,7 @@ def _retry_inputs(args):
     args.prepared = Path(sig["prepared"])
     args.adaptive_post = sig.get("adaptive_post", False)
     args.selection_copy_mask = sig.get("selection_copy_mask", False)
+    args.selection_insertions = sig.get("selection_insertions", False)
     args.check_recovered_blocks = sig.get("check_recovered_blocks", False)
     args.check_alignment_blocks = sig.get("check_alignment_blocks", False)
     args.homology_preview = sig.get("homology_preview")

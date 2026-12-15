@@ -67,6 +67,47 @@ def test_short_terminal_mask_preserves_full_headers_and_phylogeny(
         assert select.read_text().startswith(">A__t notes\n")
 
 
+@pytest.mark.parametrize("width", [3, 20])
+def test_indels_only_rejects_end_only_disagreement(monkeypatch, width):
+    rows = {n: "GCT" * width for n in "ABCD"}
+    _shift(monkeypatch, 1, 1)
+    taxa = {k: k for k in rows}
+    if width >= 4:
+        assert mask._screen(rows, taxa)["masked"] == 1
+    result = mask._screen(rows, taxa, indels_only=True)
+    assert result["indels_only"] and result["status"] == "unchanged"
+    assert result["abstentions"] == {"outside_context_cells": 1}
+
+
+def test_partial_end_is_not_an_indel(monkeypatch):
+    rows = _rows()
+    rows["E"] = "---" * 3 + "GCT" * 17
+    taxa = {k: k for k in rows}
+    monkeypatch.setattr(
+        mask,
+        "_reversed_msa",
+        lambda *a, **k: {
+            "A": "-A" + "A" * 19,
+            "E": "----" + "A" * 17,
+            **{n: "A-" + "A" * 19 for n in "BCD"},
+        },
+    )
+    assert mask._screen(rows, taxa, indels_only=True)["changes"] == []
+    # A terminal codon can still disagree next to a genuine internal gap.
+    rows["E"] = "GCT" + "---" * 3 + "GCT" * 16
+    monkeypatch.setattr(
+        mask,
+        "_reversed_msa",
+        lambda *a, **k: {
+            "A": "-A" + "A" * 19,
+            "E": "A----" + "A" * 16,
+            **{n: "A-" + "A" * 19 for n in "BCD"},
+        },
+    )
+    (change,) = mask._screen(rows, taxa, indels_only=True)["changes"]
+    assert change["near_end"] and change["near_gap"] and change["copy"] == "A"
+
+
 def test_internal_indel_and_abstention(monkeypatch):
     _shift(monkeypatch, 9, 2)
     rows = _rows()
@@ -90,6 +131,22 @@ def test_internal_indel_and_abstention(monkeypatch):
         ("A", 11),
     ]
     assert all(r["near_gap"] and not r["near_end"] for r in result["changes"])
+    assert mask._screen(rows, taxa, indels_only=True)["changes"] == result["changes"]
+
+
+def test_indels_only_applies_radius_before_copy_limit(monkeypatch):
+    rows = _rows()
+    taxa = {n: n for n in rows}
+    # A six-codon disagreement would exceed the 25% limit. Only four
+    # proposals are within range of the internal deletion at column 7.
+    _shift(monkeypatch, 0, 6)
+    monkeypatch.setattr(
+        mask, "_gap_distance", lambda _: {j: abs(j - 7) for j in range(1, 21)}
+    )
+    assert mask._screen(rows, taxa)["abstentions"] == {"extensive_cells": 6}
+    audit = mask._screen(rows, taxa, indels_only=True)
+    assert [r["codon"] for r in audit["changes"]] == [3, 4, 5, 6]
+    assert audit["abstentions"] == {"outside_context_cells": 2}
 
 
 def test_stop_unknown_and_frameshift_cannot_vote_or_be_masked(monkeypatch):

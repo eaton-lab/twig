@@ -28,8 +28,8 @@ def _votes(placements, taxa):
     return winner, count, total
 
 
-def _screen(rows, taxa):
-    """Only mask short, discordant placements with a nearby indel or sequence end."""
+def _screen(rows, taxa, *, indels_only=False):
+    """Restrict short, discordant placements to the requested alignment context."""
     widths = {len(row) for row in rows.values()}
     if (
         len(widths) != 1
@@ -51,6 +51,8 @@ def _screen(rows, taxa):
         changes=[],
         abstentions={},
     )
+    if indels_only:
+        audit["indels_only"] = True
     if len(rows) > _MAX_COPIES or len(rows) * width > _MAX_CELLS:
         return dict(audit, reason="size_limit")
     # Replace disruptions with a single unknown residue for the comparison only.
@@ -90,8 +92,10 @@ def _screen(rows, taxa):
                 continue
             left, right, _ = bounds[n]
             end = min(i - left, right - i) < _RADIUS
-            indel = gaps[i + 1] <= _RADIUS
-            if not (end or indel):
+            # width + 1 means no internal gap, even for very short alignments.
+            indel = gaps[i + 1] <= min(_RADIUS, width)
+            # Restrict proposals before the per-copy and run-length safeguards.
+            if not (indel or (end and not indels_only)):
                 skipped["outside_context_cells"] += 1
                 continue
             proposals[n][i] = dict(
@@ -135,7 +139,7 @@ def _write_copy_mask(post, policy):
     if nt.keys() != aa.keys() or any(len(nt[n]) != 3 * len(aa[n]) for n in nt):
         raise TwigError("Selection mask needs matching NT and AA products")
     taxa = {n: _sample_taxon(n, policy) for n in nt}
-    audit = _screen(nt, taxa)
+    audit = _screen(nt, taxa, indels_only=policy.get("indels_only", False))
     masked = defaultdict(set)
     for item in audit["changes"]:
         masked[item["copy"]].add(item["codon"] - 1)

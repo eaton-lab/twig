@@ -70,6 +70,36 @@ The alignment tutorial followed OG0010936 from 52 submitted copies to 49 aligned
 
 OG0011855 illustrates the other outcome. Look up its row in `trees.tsv` for the reviewer's reason and its rows in `copies.tsv` for the aligned copies withheld from inference. The original alignment remains available in `aligned-profile-05/twig-post/OG0011855/`.
 
+## Test tree sensitivity to divergent blocks
+
+Use the [alignment project with block review](align.md#review-uncertain-blocks-without-applying-cuts)
+directly. A project created with
+[`--homology-preview`](align.md#preview-insertions-divergent-blocks-and-individual-copy-masks)
+also works here. Use its alignment directory as the input to compare
+restored insertions, copy masks or block exclusions. This example skips
+bootstrapping for a quick topology comparison.
+
+```bash
+twig tree-infer \
+  -i aligned-review/ \
+  --block-sensitivity \
+  --bootstrap 0 \
+  -o trees-review/
+```
+
+Twig fits the primary alignment and any eligible preview with identical tips
+using the same inference settings. The normal tree handoff keeps the primary
+tree. See `block-sensitivity.tsv` for each family's status and unrooted
+Robinson–Foulds distance (`rf`). A value of 2 means two splits differ in total,
+typically one lost and one gained. See `families/<family>/block-sensitivity.json`
+for the changed sides and tested codons.
+
+Only `changed` and `unchanged` indicate two fitted trees. For example,
+`no_preview` means there was no alternative to test, `different_tips` prevents
+an unmatched comparison, and `review_edited` protects a saved edit. Tree
+changes identify sensitive relationships without ranking the two trees.
+For Slurm, initialize a fresh project for this comparison.
+
 ## Distribute tree inference on Slurm
 
 Initialize from the completed loci you want to include. Twig freezes their

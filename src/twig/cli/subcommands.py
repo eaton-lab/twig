@@ -1795,8 +1795,25 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     )
     scientific.add_argument(
         "--selection-copy-mask",
-        action="store_true",
-        help="Write separate selection FASTAs masking unstable codons near gaps or ends. Requires MAFFT.",
+        nargs="?",
+        const=True,
+        default=False,
+        choices=("indels",),
+        metavar="indels",
+        help="Mask unstable codons in separate selection FASTAs. Use 'indels' for internal gaps only. Bare flag includes ends.",
+    )
+    scientific.add_argument(
+        "--selection-insertions",
+        nargs="?",
+        const=True,
+        default=False,
+        choices=("boundaries", "discontinuous", "shift", "realign", "guarded", "scan"),
+        metavar="MODE",
+        help=(
+            "Test a separate selection alignment. Expand windows (realign), protect conserved edges "
+            "(guarded), or also check ungapped windows (scan). Other modes shift gaps (shift) or "
+            "separate insertions by span (boundaries), run (discontinuous) or whole gap (bare flag)."
+        ),
     )
     filtering = scientific.add_mutually_exclusive_group()
     filtering.add_argument(

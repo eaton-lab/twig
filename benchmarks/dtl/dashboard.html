@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twig · Testing transfer calls</title>
+<style>
+body{background:#f5f6f2;color:#122c34;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:3%}
+h1,h2{font-family:Georgia,serif;line-height:1.18;font-weight:500}h1{font-size:clamp(32px,5vw,52px);margin:12px 0}h2{font-size:28px;margin:36px 0 10px}p{max-width:830px;margin:10px 0 18px}header{border-bottom:1px solid #bac8c4;padding-bottom:18px}b,summary{color:#006b62}small{font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#08675d}
+section{display:flex;gap:16px;flex-wrap:wrap;align-items:end}label{font-size:14px;font-weight:600}select,input{display:block;border:1px solid #acbdb9;border-radius:5px;padding:8px;background:white;font:15px system-ui;color:#123039;margin-top:4px;max-width:86vw}
+div{overflow:auto;border:1px solid #d4dad7;border-radius:7px;background:white;margin:14px 0;max-height:525px}table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:9px 13px;white-space:nowrap;border-bottom:1px solid #e7ece9}th{background:#e2ece8;position:sticky;top:0;font-size:13px}td:first-child,th:first-child{text-align:left}tr:hover{background:#f0f6ee}.warn{color:#9e380c}.ok{color:#007063}.focus{background:#e2ede6}summary{cursor:pointer}a{color:#006b62}article{background:#e6ede9;padding:15px 20px;border-left:4px solid #007063;margin:15px 0}button{border:1px solid #09675d;background:#09675d;color:white;padding:8px 12px;font:15px system-ui;border-radius:5px;cursor:pointer}
+</style><main><header><small>Twig &nbsp; / &nbsp; simulated benchmark 02 &nbsp; / &nbsp; AleRax 1.5.0</small>
+<h1>Can we recover the right transfer?</h1>
+<p>A hit requires both the recipient branch and every surviving descendant of the transferred copy. The donor is recorded in the truth table and does not affect this score.</p>
+<article><strong>A caution about timing.</strong> In H0G00019 the acquisition of X0020 happened in the R3–R4 ancestor. With the exact generating rates, 93 of 100 reconciliations instead place it on R3, where the only copy survived. <button onclick="example()">Inspect this event</button></article>
+<section><label>Generating scenario<select id="panel"><option value="H">Clade shift in duplication and loss</option><option value="U">Uniform rates</option><option value="L">Clade shift, tenfold rarer transfer</option></select></label>
+<label>Families used to fit rates<select id="size"><option>100</option><option>250</option><option>500</option><option selected>1000</option><option>2500</option><option>5000</option></select></label></section></header>
+<h2>Held-out event recovery</h2>
+<p id="context"></p><div id="perf"></div>
+<p>Each fitted row averages three independent training sets tested on the same panel. The known-rate row uses one run. The cutoff is 80 of 100 sampled reconciliations. Scores are conditional on the input tree and model.</p>
+<h2>What changes as we add families?</h2><div id="grid"></div>
+<p>Errors are the largest absolute percentage errors observed across the three repeats. A pooled model has no single true duplication or loss rate under a clade shift. Δ log likelihood compares the clade model with GLOBAL on the same held-out families. Positive values favor the clade model.</p>
+<details><summary>Inspect the individual rate estimates</summary><div id="rates"></div></details>
+<h2 id="events">Inspect individual candidates</h2>
+<section><label>Show<select id="view"><option value="all">All true or nominated events</option><option value="false">False calls at this size</option><option value="miss">Missed by both in all repeats</option><option value="split">Any difference in calls</option><option value="ancestral">Ancestral, one taxon left</option></select></label>
+<label>Family, branch or copy<input type="search" id="search" placeholder="H0G00019"></label></section>
+<p id="count"></p><div id="rows"></div>
+<p>Each number is a vote count out of 100. The three counts follow training repeats 1–3. Green marks agreement with simulated history at the cutoff. A false call may be a real transfer assigned to the wrong branch. A copy ID is local to its family.</p>
+<h2>When the input genealogy is misleading</h2>
+<p>These stress tests use the clade-shift rates. The first changes one split per tree in the same 400 families. The two incomplete lineage sorting (ILS) panels contain zero transfers. Their frequencies are experimental conditions and do not estimate the frequency of ILS in plants.</p>
+<div id="stress"></div>
+<p>Agreement requires both fitted models to call the same event using 5,000 families from training repeat 1. Both models see the same gene tree.</p>
+<details><summary>Simulation design and limits</summary>
+<p>Sixteen abstract species, known species tree, root origination, at least three represented taxa. Only one unrooted gene topology per family. Duplication, loss and transfer weights are 0.025, 0.065 and 0.015 relative to a speciation weight of 1. The R clade shifts to 0.075 and 0.16 for duplication and loss. Rare transfer uses 0.0015. The model is undated. Sizes are nested, and the three training replicates share the same test families. The small number of repeats limits the precision of any sample-size recommendation.</p></details>
+<p><a href="summary.tsv">Summary</a> · <a href="rates.tsv">All fits</a> · <a href="heldout.tsv">50, 80 and 95 vote cutoffs</a> · <a href="candidates.tsv">Copy evidence</a> · <a href="stability.tsv">Cross-model calls</a></p>
+</main>
+<script>
+const data=/*PAYLOAD*/;
+const el=id=>document.getElementById(id),fmt=x=>(+x).toFixed(1),table=(id,cols,rows)=>el(id).innerHTML='<table><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+function render(){
+ const p=el('panel').value,n=el('size').value,summary=data.summary.filter(r=>r.panel===p),base=data.heldout.find(r=>r.panel===p&&r.fit===p+'-oracle'&&r.threshold==80);
+ el('context').textContent=base.truth+' acquisitions left surviving descendants in '+base.families+' test families. '+base.negative+' families had no surviving transfer.';
+ const rows=summary.filter(x=>x.n==n).map(x=>[x.model==='G'?'GLOBAL':'Clade D/L, shared T',fmt(x.mean_hits),fmt(x.mean_wrong),fmt(x.precision)+'%',fmt(x.recall)+'%']);
+ rows.push(['Known rates',base.hits,base.wrong,fmt(base.precision)+'%',fmt(base.recall)+'%']);
+ table('perf',['Rates','Correct','False calls','Precision','Recall'],rows);
+ table('grid',['Families','GLOBAL max error','Clade max error','T error G / C','Recall G / C','Δ log likelihood'],summary.filter(x=>x.model==='G').map(x=>{let c=summary.find(z=>z.model==='C'&&z.n==x.n);return [x.n===n?'<b>'+n+'</b>':x.n,x.worst_all?fmt(x.worst_all)+'%':'—',fmt(c.worst_all)+'%',fmt(x.worst_T)+' / '+fmt(c.worst_T)+'%',fmt(x.recall)+' / '+fmt(c.recall)+'%',fmt(c.mean_ll-x.mean_ll)]}));
+ table('rates',['Fit','D','L','Shared T','R clade D','R clade L'],data.rates.filter(x=>x.design===p&&x.n===n).map(x=>[x.fit,x.D,x.L,x.T,x.D_R,x.L_R]));
+ const query=el('search').value.toUpperCase(),view=el('view').value,result=[];
+ for(const r of data.candidates.filter(r=>r.panel===p)){
+ let good=r.simulated==='1',g=r['G_'+n].split(','),c=r['C_'+n].split(','),v=g.concat(c),hit=v.some(x=>x>=80);
+ if(![r.family,r.recipient,r.copies].join(' ').includes(query))continue;
+ if(view==='false'&&(good||!hit)||view==='miss'&&(!good||hit)||view==='split'&&(!hit||v.every(x=>x>=80))||view==='ancestral'&&!(r.age==='ancestral'&&r.occupied_descendant_taxa==='1'))continue;
+ const votes=a=>a.map(x=>'<span class="'+((x>=80)===good?'ok':'warn')+'">'+x+'</span>').join(' / ');
+ result.push([r.family,r.recipient,r.copies,good?r.age:'false',votes([r.true_rate_votes]),votes(g),votes(c)]);
+ }
+ el('count').textContent=result.length+' rows at '+n+' training families';table('rows',['Family','Recipient','Copies','Truth','Known rates','GLOBAL','Clade D/L'],result);
+}
+function example(){el('panel').value='H';el('view').value='all';el('search').value='H0G00019';render();el('events').scrollIntoView()}
+table('stress',['Stress test','Cases','Correct at known rates','False at known rates','False in both fits','Negative families flagged at known rates'],data.heldout.filter(x=>x.fit==='H-oracle'&&x.threshold==80&&x.panel!=='H').map(x=>[x.panel,x.families,x.hits,x.wrong,data.stability.find(y=>y.threshold==80&&y.model==='both'&&y.panel===x.panel).wrong,x.false_families+' / '+x.negative]));
+document.querySelectorAll('input,select').forEach(x=>x.oninput=render);render();
+</script></html>

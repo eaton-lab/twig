@@ -30,6 +30,46 @@ python -m benchmarks.transfer.selection_grid "$trial"
 * `transitions.tsv` records gains, losses and paired 95% bootstrap intervals on changes in call fraction. The unit is the family. `by-seed.tsv` reports results by batch. Each held-out cutoff is the fifth-highest negative statistic in the other batch. Strict exceedance permits at most four of 96 training negatives. Always report the observed held-out false calls alongside weak detections. With only two batches this is an exploratory comparison.
 * The development target for the masked, expanded input is at most 25 false calls among 192 negatives and retention of at least 23 of the 26 weak positives detected with true homology by the baseline. Inspect the same model's power on the oracle as a separate check.
 
+## Model results on the two development panels
+
+**No method met both screening targets.** The error component sharply reduced false positives. It also suppressed weak positives even when every codon was aligned correctly. Adding site rate variation to the error component left exactly the same false-positive families on each estimated alignment and took about three times as long.
+
+At nominal p < 0.05, all twelve cells below detected all 96 strong positives. Each row contains 128 strict negatives, 64 relaxed negatives and 96 weak positives. Shared weak counts refer to the same 26 families called by baseline BUSTED on true homology. Ranking is the probability that a weak positive has a higher likelihood-ratio statistic than a matched negative, with half credit for ties.
+
+| Alignment | Model | Strict /128 | Relaxed /64 | All false /192 | Weak /96 | Shared weak /26 | Ranking |
+|---|---|---:|---:|---:|---:|---:|---:|
+| True ancestry | BUSTED | 4 | 2 | 6 | 26 | 26 | 83.2% |
+| True ancestry | BUSTED + SRV | 4 | 2 | 6 | 22 | 22 | 81.1% |
+| True ancestry | BUSTED-E | 0 | 0 | 0 | 13 | 12 | 83.5% |
+| True ancestry | BUSTED-E + SRV | 0 | 0 | 0 | 9 | 9 | 78.8% |
+| Primary | BUSTED | 50 | 27 | 77 | 67 | 25 | 69.7% |
+| Primary | BUSTED + SRV | 43 | 16 | 59 | 59 | 25 | 68.2% |
+| Primary | BUSTED-E | 7 | 1 | 8 | 31 | 17 | 73.2% |
+| Primary | BUSTED-E + SRV | 7 | 1 | 8 | 24 | 15 | 72.6% |
+| Mask plus expansion | BUSTED | 32 | 19 | 51 | 56 | 23 | 69.7% |
+| Mask plus expansion | BUSTED + SRV | 28 | 13 | 41 | 46 | 21 | 70.4% |
+| Mask plus expansion | BUSTED-E | 3 | 0 | 3 | 20 | 12 | 75.2% |
+| Mask plus expansion | BUSTED-E + SRV | 3 | 0 | 3 | 19 | 12 | 74.0% |
+
+On masked, expanded inputs BUSTED-E eliminated 48 false calls and introduced none. The paired change in false-positive rate was −25.0 percentage points (95% bootstrap interval −31.3 to −19.3). It also lost 36 weak calls, a change of −37.5 points (−46.9 to −28.1). On true homology the reduction from 26 weak positives to 13 confirms a sensitivity cost independent of alignment error. Extra detections on estimated alignments can include artifacts.
+
+### Does the ranking remain useful?
+
+With a cutoff learned only from the other batch, the primary BUSTED-E test called 9/192 negatives and 29/96 weak positives. On the masked, expanded input, standard BUSTED called 9 negatives and 18 weak positives, BUSTED-E called 15 and 32, and BUSTED-E with SRV called 9 and 25. For masked BUSTED-E the negative counts were 4/96 and 11/96. These are realized rates in two batches with the same topology. The cutoffs are too variable to recommend for empirical data.
+
+For prospective testing, prioritize BUSTED-E on the primary matrix with the masked, expanded matrix as a prespecified sensitivity check. Compare weak power at matched specificity. Preserve the baseline comparator and all original alignments. Do not choose a result or a cutoff after seeing a family's p-value.
+
+### Fit audit and cost
+
+All 1,150 archived fits and 3,450 new fits passed final checks. Reusing two identical treatment pairs restored 4,608 family-by-alignment-by-model rows. In the new grid, 360 fits triggered an automatic HyPhy retry after a negative likelihood-ratio statistic. Two required a second retry. Another 14 fits retried in the 384-family column-splitting trial. None of the retried fits produced a significant call. The final audit found no unresolved numerical warnings.
+
+| Host | Matrices per new model | BUSTED + SRV | BUSTED-E | BUSTED-E + SRV |
+|---|---:|---:|---:|---:|
+| Brain | 638 | 198 s | 116 s | 359 s |
+| Burg | 512 | 69 s | 44 s | 127 s |
+
+Times are median wall seconds per single-worker fit, excluding queue time. The same three model variants ran on each matrix on its assigned host. The two hosts had different workloads. The new fits and column trial used 192.52 summed worker-hours. `runtime.tsv` and `optimizer-audit.tsv` record the timing and log checks for this run.
+
 ## Inspect homology without using selection results
 
 Run joint codon alignment with `twig align-cds --engine macse`. For a second view, rebuild the remaining protein backbone with MAFFT and add a withheld clade back in one operation. Repeat separately for each of the four clades per family. The placement software sees the supplied CDSs and clade membership. Only the scorer reads simulated site identities. Neither uses HyPhy outcomes.

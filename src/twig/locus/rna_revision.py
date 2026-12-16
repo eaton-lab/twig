@@ -374,7 +374,13 @@ def _trial(root, args, sig, group, inputs, rec, post, changes):
             seqs[pid], row["mask_codons"] = result
             receipt["masks"][pid] = {
                 key: row[key]
-                for key in ("mask_codons", "mask_sites", "mask_anchors", "mask_support")
+                for key in (
+                    "mask_codons",
+                    "mask_sites",
+                    "mask_anchors",
+                    "mask_support",
+                    "mask_internal_differences",
+                )
             }
         dest = trial / "masked.nt.fa"
         _save_fasta(dest, seqs)
@@ -471,7 +477,7 @@ def _run(args):
             root / "libraries.tsv",
             observations,
             "taxon library protein_id pairs r1 r2 r1_sha256 r2_sha256 counts starts weak_links".split()
-            + (["mask_spans", "mask_starts"] if mask else []),
+            + (["mask_spans", "mask_starts", "mask_haplotypes"] if mask else []),
         )
         by_target = defaultdict(list)
         for obs in observations:
@@ -490,7 +496,7 @@ def _run(args):
         fields = "parent orthogroup protein_id taxon assigned_copy action left_copy right_copy sites left_alleles right_alleles left_links right_links assembled_links reciprocal_links exact_spans assessment supported_alternatives replacement trial equivalent_alternatives weak_links".split()
         if mask:
             fields.extend(
-                "mask_status mask_sites mask_anchors mask_support mask_codons".split()
+                "mask_status mask_sites mask_anchors mask_support mask_internal_differences mask_codons".split()
             )
         _write_table(root / "junctions.tsv", flags, fields)
         proposals = []

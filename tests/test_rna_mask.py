@@ -8,7 +8,7 @@ import pytest
 
 from twig.cli.main import main as twig
 from twig.locus.rna_evidence import _case, _scan
-from twig.locus.rna_mask import _candidate, _project, _spans
+from twig.locus.rna_mask import _candidate, _project, _span
 from twig.locus.rna_revision import _assess, _trial
 from twig.locus.transcript_review import _fasta, _save_fasta
 from twig.seqlab.align_review import _rescue
@@ -116,8 +116,8 @@ def test_no_projection():
     ]:
         assert _project(bad, mask) is None
     word = mask["expected"]
-    assert not _spans(mask, [(1, 581, word, b"I" * 50 + b"!" + b"I" * 50)], 20)
-    assert not _spans(
+    assert not _span(mask, [(1, 581, word, b"I" * 50 + b"!" + b"I" * 50)], 20)
+    assert not _span(
         mask, [(1, 581, word[:60], b"I" * 60), (-1, 641, word[60:], b"I" * 41)], 20
     )
 
@@ -158,7 +158,7 @@ def test_mask_gates(action, starts, other, mixed, status):
         counts={"LL": 10, "RR": 10, "LR": mixed},
         starts={"LL": 8, "RR": 8, _PID: 0, "alt": other},
         library="leaf",
-        mask_starts=starts,
+        mask_haplotypes={"AT": starts},
     )
     # Spans from a tissue lacking one control cannot satisfy the threshold.
     flower = dict(
@@ -166,7 +166,7 @@ def test_mask_gates(action, starts, other, mixed, status):
         library="flower",
         starts={"LL": 10, "RR": 0, _PID: 0},
         counts={"LL": 10},
-        mask_starts=10,
+        mask_haplotypes={"AT": 10},
     )
     _assess(row, [obs, flower], _de476()[-1]["mask"])
     assert row["mask_status"] == status and "_mask" not in row
@@ -174,3 +174,35 @@ def test_mask_gates(action, starts, other, mixed, status):
 
 def test_requires_libraries(tmp_path):
     assert twig(f"locus-revise --rna-mask -i {tmp_path} -o {tmp_path}/out") == 1
+
+
+def test_de157_internal_difference(tmp_path):
+    """A supported SNP inside the hidden interval need not match the assembly."""
+    _, own, other, case = _de476()
+    variant = own[:629] + ("C" if own[629] != "C" else "A") + own[630:]
+    mask = case["mask"]
+    obs = _scan(("DE476", _libraries(tmp_path, [variant, other]), {_PID: case}))
+    row = dict(protein_id=_PID, action="review")
+    _assess(row, obs, mask)
+    assert row["mask_status"] == "supported"
+    assert row["mask_internal_differences"] == [630]
+    assert row["mask_support"] == {"leaf": 12}
+    for paths, status in [
+        ({"AT": 2, "AG": 2}, "insufficient_spans"),
+        ({"AT": 3, "AG": 3}, "conflicting_spans"),
+    ]:
+        row = dict(protein_id=_PID, action="review")
+        _assess(row, [dict(obs[0], mask_haplotypes=paths)], mask)
+        assert row["mask_status"] == status and "_mask" not in row
+
+
+def test_mask_requires_exact_flanks_and_diagnostics():
+    mask = _de476()[-1]["mask"]
+    word = mask["expected"]
+    read = (1, 581, word, b"I" * len(word))
+    for site in (582, 604, 628, 631, 639, 651, 682):
+        i = site - 582
+        bad = bytearray(word)
+        bad[i] = 65 if bad[i] != 65 else 67
+        assert not _span(mask, [(1, 581, bytes(bad), read[3])], 20)
+    assert not _span(mask, [read, (-1, 629, b"NCCC", b"IIII")], 20)

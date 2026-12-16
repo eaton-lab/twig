@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from itertools import zip_longest
 
-from twig.locus.rna_mask import _candidate, _spans
+from twig.locus.rna_mask import _candidate, _span
 from twig.utils import TwigError
 
 _SEED = 13
@@ -420,7 +420,7 @@ def _scan(task):
         weak = Counter()
         starts = defaultdict(set)
         spans = Counter()
-        span_starts = defaultdict(set)
+        span_starts = defaultdict(lambda: defaultdict(set))
         n = 0
         try:
             with _fastq(r1) as (one, d1), _fastq(r2) as (two, d2):
@@ -445,13 +445,11 @@ def _scan(task):
                         # Do not let masking evidence alter the original
                         # linkage test, weak-context veto or isoform ranking.
                         mask = cases[pid].get("mask")
-                        if (
-                            mask
-                            and mask.get("path") == observed[0]
-                            and _spans(mask, mapped, _PHRED)
-                        ):
-                            spans[pid] += 1
-                            span_starts[pid].add(fragment)
+                        if mask and mask.get("path") == observed[0]:
+                            hap = _span(mask, mapped, _PHRED)
+                            if hap:
+                                spans[pid] += 1
+                                span_starts[pid][hap].add(fragment)
         except (OSError, EOFError) as exc:
             raise TwigError(
                 f"Cannot read RNA library {taxon}/{library}: {exc}"
@@ -475,7 +473,8 @@ def _scan(task):
                     r2_sha256=d2.hexdigest(),
                     counts=values,
                     mask_spans=spans[pid],
-                    mask_starts=len(span_starts[pid]),
+                    mask_starts=len(set().union(*span_starts[pid].values())),
+                    mask_haplotypes={h: len(v) for h, v in span_starts[pid].items()},
                     weak_links={
                         path: weak[pid, path] for path in ("LL", "RR", "LR", "RL")
                     },

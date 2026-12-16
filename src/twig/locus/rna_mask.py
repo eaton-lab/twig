@@ -11,6 +11,7 @@ def _mask_policy():
         min_callable_fraction_retained=_MIN_RETAINED,
         min_spanning_starts=_MIN_STARTS,
         assigned_markers_per_flank=2,
+        spanning_path="unique_haplotype_exact_flanks_and_diagnostics",
     )
 
 
@@ -64,18 +65,41 @@ def _candidate(seq, diagnostics, own, block):
     )
 
 
-def _spans(mask, mapped, phred):
-    """Require one continuous high-quality mate across both flanks and the tract."""
+def _span(mask, mapped, phred):
+    """Return the observed core only for a continuous, consistent fragment.
+
+    Non-diagnostic bases between the first and last disputed sites will be
+    hidden. Require an observed haplotype there, not an imputed consensus.
+    """
     word = mask["expected"]
+    start = mask["start"]
+    lo = mask["sites"][0] - 1 - start
+    hi = mask["sites"][-1] - start
     for _, offset, seq, qual in mapped:
-        i = mask["start"] - offset
+        i = start - offset
+        read = seq[i : i + len(word)]
         if (
-            i >= 0
-            and seq[i : i + len(word)] == word
-            and min(qual[i : i + len(word)]) >= 33 + phred
+            i < 0
+            or len(read) != len(word)
+            or min(qual[i : i + len(word)]) < 33 + phred
+            or read[:lo] != word[:lo]
+            or read[hi:] != word[hi:]
+            or read[lo:hi].strip(b"ACGT")
+            or any(read[j - start - 1] != word[j - start - 1] for j in mask["sites"])
         ):
-            return True
-    return False
+            continue
+        # One mate must bridge the entire interval. The other mate can
+        # veto a conflicting high-quality call anywhere in the overlap.
+        for _, x, s, q in mapped:
+            if any(
+                q[j - x] >= 33 + phred
+                and s[j - x] != 78
+                and s[j - x] != read[j - start]
+                for j in range(max(x, start), min(x + len(s), start + len(word)))
+            ):
+                return None
+        return read[lo:hi].decode()
+    return None
 
 
 def _select_mask(row, mask, controls):
@@ -88,13 +112,23 @@ def _select_mask(row, mask, controls):
         return mask["status"]
     row["mask_sites"] = mask["sites"]
     row["mask_anchors"] = mask["anchors"]
-    row["mask_support"] = {
-        o["library"]: o["mask_starts"]
-        for o in controls
-        if o["mask_starts"] >= _MIN_STARTS
-    }
-    if not row["mask_support"]:
+    # Several partial matches, pooled tissues or conflicting paths must
+    # never manufacture three independent starts for one haplotype.
+    supported = {}
+    for obs in controls:
+        for hap, n in obs["mask_haplotypes"].items():
+            if n >= _MIN_STARTS:
+                supported.setdefault(hap, {})[obs["library"]] = n
+    if not supported:
         return "insufficient_spans"
+    if len(supported) > 1:
+        return "conflicting_spans"
+    hap, row["mask_support"] = next(iter(supported.items()))
+    first = mask["sites"][0]
+    i = first - 1 - mask["start"]
+    row["mask_internal_differences"] = [
+        first + j for j, c in enumerate(hap.encode()) if c != mask["expected"][i + j]
+    ]
     row["_mask"] = mask
     return "supported"
 

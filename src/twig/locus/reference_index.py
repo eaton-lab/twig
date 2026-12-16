@@ -18,6 +18,7 @@ from twig.seqlab.family_workflow import _locked_path
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.slurm_plan import _lock
+from twig.utils.scratch import diamond_tmpdir
 
 
 def _targets(prep):
@@ -154,6 +155,7 @@ def _build(out, targets, args):
                 "100",
                 "--max-hsps",
                 "1",
+                *diamond_tmpdir(),
                 "--threads",
                 args.threads,
                 "--outfmt",

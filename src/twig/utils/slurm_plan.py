@@ -29,6 +29,8 @@ _OPTIONS = {
     "qos",
     "time",
 }
+# Twig keys accepted by --slurm-init that are not Slurm headers.
+_TWIG_KEYS = {"tmpdir"}
 
 
 def _batch_assignments(prepared):
@@ -78,7 +80,7 @@ def _slurm_resources(tokens, command, cpus):
         key, sep, value = token.partition("=")
         if (
             not sep
-            or key not in _OPTIONS
+            or key not in _OPTIONS | _TWIG_KEYS
             or key in options
             or not re.fullmatch(r"[A-Za-z0-9_.:,/%&|+-]+", value)
         ):
@@ -91,6 +93,32 @@ def _slurm_resources(tokens, command, cpus):
     if {"mem", "mem-per-cpu"} <= options.keys():
         raise TwigError("Choose either Slurm mem or mem-per-cpu")
     return options
+
+
+def _sbatch_headers(options, skip=()):
+    """Return #SBATCH lines for Slurm options, leaving out Twig-only keys."""
+    return [
+        f"#SBATCH --{key}={value}"
+        for key, value in options.items()
+        if key not in _TWIG_KEYS and key not in skip
+    ]
+
+
+def _scratch_export(options):
+    """Return the TWIG_TMPDIR export line for a ``tmpdir=`` option, if any.
+
+    ``%j`` expands to the job ID and ``%u`` to the user at run time, so a
+    per-job node-local directory such as ``/local/slurm-job-%j`` can be named.
+    """
+    value = options.get("tmpdir")
+    if not value:
+        return []
+    if not value.startswith("/"):
+        raise TwigError(f"Slurm tmpdir must be an absolute path: {value}")
+    expanded = value.replace("%j", "${SLURM_JOB_ID}").replace("%u", "${USER}")
+    if "%" in expanded:
+        raise TwigError(f"Slurm tmpdir supports only %j and %u: {value}")
+    return [f'export TWIG_TMPDIR="{expanded}"']
 
 
 def _slurm_options(tokens, command, batches, cpus):
@@ -133,7 +161,7 @@ def _initialize(
         writer.writerow(("batch", unit))
         writer.writerows((batch, len(groups)) for batch, groups in batches.items())
     script = root / f"{command}.sbatch"
-    headers = [f"#SBATCH --{key}={value}" for key, value in options.items()]
+    headers = _sbatch_headers(options)
     if "account" not in options:
         headers.append("##SBATCH --account=YOUR_ACCOUNT")
     lines = [
@@ -148,6 +176,7 @@ def _initialize(
         "",
         "set -euo pipefail",
         "",
+        *_scratch_export(options),
         f'exec twig {command} -o ./ --batch "$SLURM_ARRAY_TASK_ID" {runtime}'.rstrip(),
     ]
     script.write_text("\n".join(lines) + "\n")

@@ -19,6 +19,7 @@ from twig.locus.miniprot import _parse_miniprot
 from twig.seqlab.prepare import _read_samples
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.scratch import diamond_tmpdir
 
 _INTERVAL = "neighborhood taxon anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene bp ambiguous_bases longest_N_run gene_count annotated_focal_genes elsewhere_focal_genes window_sha256"
 _HITS = "query protein identity query_cov subject_cov bitscore gene contig start1 end1 strand"
@@ -159,6 +160,7 @@ def _protein_search(args, wd, pep, query):
                 "0",
                 "--evalue",
                 "1e-5",
+                *diamond_tmpdir(),
                 "--threads",
                 args.threads,
                 "-o",

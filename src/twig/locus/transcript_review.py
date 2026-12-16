@@ -19,6 +19,7 @@ from twig.seqlab.family_workflow import _load_panel, _locked_path
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json
+from twig.utils.scratch import diamond_tmpdir
 
 
 def _rows(path):
@@ -289,6 +290,7 @@ def _search(work, files, args, *, index=None):
             "100",
             "--max-hsps",
             "1",
+            *diamond_tmpdir(),
             "--threads",
             args.threads,
             "--outfmt",

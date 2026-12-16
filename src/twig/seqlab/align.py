@@ -358,6 +358,44 @@ def _family(
 def run_align(args: Namespace) -> None:
     """Align families and write a traceable handoff for tree inference.
 
+    Alignment runs and Slurm workers send every temporary file, including those
+    of MAFFT, MACSE and trimAl, to one node-local scratch directory chosen by
+    ``--tmpdir`` or ``TWIG_TMPDIR`` (see :mod:`twig.utils.scratch`).
+
+    Args
+    ----
+    args : argparse.Namespace
+        Prepared project, optional eligible IDs, new output root and worker limits.
+
+    Returns
+    -------
+    None
+        Writes family and copy outcomes including rejections, timeouts and failures.
+
+    Raises
+    ------
+    TwigError
+        If inputs or worker limits are invalid or a backend fails.
+    OSError
+        If inputs or output directories cannot be accessed.
+    """
+    planning = (
+        getattr(args, "status", False)
+        or getattr(args, "retry_plan", False)
+        or getattr(args, "slurm_init", None) is not None
+        or getattr(args, "finalize", False)
+    )
+    if planning:
+        return _run_align(args)
+    from twig.utils.scratch import process_scratch
+
+    with process_scratch(getattr(args, "tmpdir", None), command="align"):
+        return _run_align(args)
+
+
+def _run_align(args: Namespace) -> None:
+    """Align families and write a traceable handoff for tree inference.
+
     Args
     ----
     args : argparse.Namespace

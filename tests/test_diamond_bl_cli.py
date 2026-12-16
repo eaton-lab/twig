@@ -82,7 +82,7 @@ def test_ranking_and_go_tables(tmp_path, monkeypatch, empty):
     hits = tmp_path / "hits.gz"
     go = tmp_path / "go.gz"
 
-    def search(*args, stdout):
+    def search(*args, stdout, tmpdir=None):
         fields = args[8]
         # The same query reappears after q2. Ties follow input order; a
         # high-scoring low-coverage hit must be removed before ranking.

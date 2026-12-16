@@ -25,6 +25,7 @@ from twig.seqlab.trace_cache import _cached_search
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.scratch import diamond_tmpdir
 
 _VERSION = 3
 _DIAMOND = Path(sys.prefix) / "bin" / "diamond"
@@ -139,7 +140,18 @@ def _search(query, db, output, external, cache=None, db_pin=None, *, fixed_seeds
         options.extend(["--algo", "1" if external and fixed_seeds else "0"])
 
     def search(src, dest):
-        _command("blastp", "--db", db, "--query", src, "--out", dest, *options)
+        # Scratch location is not part of the cache key (options).
+        _command(
+            "blastp",
+            "--db",
+            db,
+            "--query",
+            src,
+            "--out",
+            dest,
+            *options,
+            *diamond_tmpdir(),
+        )
 
     if cache:
         try:

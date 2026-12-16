@@ -105,7 +105,8 @@ def test_diamond_cache_failure_preserves_uncached_hits(tmp_path, monkeypatch):
     def command(*args):
         if args == ("version",):
             return "fixture"
-        assert args[-2:] == ("--algo", "1")
+        assert args[args.index("--algo") + 1] == "1"
+        assert "--tmpdir" in args
         calls.append(args)
         source = args[args.index("--query") + 1]
         dest = args[args.index("--out") + 1]

@@ -11,6 +11,17 @@ from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, TERMINAL_MODES, _cl
 TMPDIR = gettempdir()
 
 
+TMPDIR_HELP = (
+    "Directory for large temporary files. Default: TWIG_TMPDIR, then "
+    "SLURM_TMPDIR, TMPDIR or /tmp, skipping shared network filesystems."
+)
+
+
+def _add_tmpdir(group):
+    """Add the shared --tmpdir option (see twig.utils.scratch)."""
+    group.add_argument("--tmpdir", type=Path, metavar="DIR", help=TMPDIR_HELP)
+
+
 def get_parser_csubst(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return a parser for relabel tool."""
     KWARGS = dict(
@@ -404,8 +415,9 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
         "--tmpdir",
         type=Path,
         metavar="path",
-        default=TMPDIR,
-        help="Directory for temporary databases, hits and ranking files [%(default)s].",
+        default=None,
+        help="Directory for temporary databases, hits and ranking files. "
+        "Default: TWIG_TMPDIR, then SLURM_TMPDIR, TMPDIR or /tmp.",
     )
     runtime.add_argument(
         "-f",
@@ -417,7 +429,7 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
         "-s",
         "--save-db",
         action="store_true",
-        help="Save the target DB as TMPDIR/<target filename>.diamond.dmnd.",
+        help="Save the target DB as <tmpdir>/<target filename>.diamond.dmnd.",
     )
     runtime.add_argument(
         "-B",
@@ -727,6 +739,7 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Concurrent searches (default: %(default)s). Total search threads are jobs times threads.",
         metavar="N",
     )
+    _add_tmpdir(runtime)
     runtime.add_argument(
         "-d",
         "--dbdir",
@@ -2066,6 +2079,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Families to align concurrently (default: %(default)s).",
         metavar="N",
     )
+    _add_tmpdir(runtime)
     runtime.add_argument(
         "--timeout",
         type=int,
@@ -3201,6 +3215,7 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Concurrent families (default: %(default)s).",
         metavar="N",
     )
+    _add_tmpdir(infer)
     infer.add_argument(
         "--seed",
         type=int,
@@ -4262,6 +4277,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="N",
         help="Concurrent preparation, export or mapping batches (default: %(default)s).",
     )
+    _add_tmpdir(runtime)
     ref = parser.add_argument_group("Reference mapping")
     ref.add_argument(
         "--skip-mapping",

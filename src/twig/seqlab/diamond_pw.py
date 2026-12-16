@@ -12,7 +12,7 @@ import subprocess
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
-from tempfile import TemporaryDirectory, gettempdir
+from tempfile import TemporaryDirectory
 from time import monotonic
 from uuid import uuid4
 
@@ -27,6 +27,7 @@ from twig.seqlab.protein_identity import (
     _seq_digest,
 )
 from twig.utils import TwigError, set_log_level
+from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _now
 
 _INVENTORY = (
@@ -301,10 +302,10 @@ def _blast_pair(binary, query, database, output, args):
         "--threads",
         str(args.threads),
         # DIAMOND otherwise writes its scratch files beside --out. On NFS-backed
-        # project folders those writes stalled whole Slurm arrays, so use the
-        # node's temp directory (TMPDIR, else /tmp).
+        # project folders those writes stalled whole Slurm arrays, so send them
+        # to the run's scratch directory (see twig.utils.scratch).
         "--tmpdir",
-        gettempdir(),
+        str(args.scratch),
         "--outfmt",
         "6",
         "qseqid",
@@ -548,7 +549,12 @@ def _search(
                 args.threads,
             )
             try:
-                done.update(_run_pairs(run_pair, pending, samples, args.jobs))
+                with scratch_dir(
+                    getattr(args, "tmpdir", None), command="diamond-pw"
+                ) as chosen:
+                    args.scratch = chosen.run
+                    attempt["scratch"] = chosen.receipt()
+                    done.update(_run_pairs(run_pair, pending, samples, args.jobs))
             finally:
                 counts["searched"] = len(searched)
     if not keep_receipt:
@@ -563,6 +569,7 @@ def _search(
                 started_at=attempt["started_at"],
                 elapsed_seconds=round(monotonic() - started, 3),
                 attempt_id=attempt["attempt_id"],
+                scratch=attempt.get("scratch"),
             ),
         )
     attempt["status"] = "verified" if keep_receipt else "completed"

@@ -232,6 +232,24 @@ For conflicting reference gene IDs, check the reported annotation lines
 before running `reference-map`. An ID map cannot repair conflicting gene
 coordinates.
 
+An ID match alone cannot establish a usable gene model. For each linked
+reference protein, Twig checks CDS phases in transcript order on either strand.
+It accounts for partial starts and retains bases that span codons across exon
+boundaries. A phase conflict can prevent a copy assignment even when the
+spliced CDS and peptide agree. This check runs for external references and
+study genomes with a reference role. `diamond-pw` checks the study proteins
+and does not read the external reference annotations.
+
+If some models fail, `prepare` warns and records counts in
+`id_links.phase_check` in `prepare.json`. If every linked model fails, it stops.
+In the reference ID table, `status` describes the ID link and `phase_status`
+describes phase continuity. The columns `phase_line`, `phase_observed` and
+`phase_expected` locate the first conflict. Unlinked proteins have blank phase
+fields. A `possible_codon_offset` result means exchanging 1 and 2 would explain
+all phase conflicts in that model. It does not establish that the entire
+release uses that convention. Check the original annotation, genome extraction
+and translation before choosing a corrected release. Twig leaves phases unchanged.
+
 ```bash
 twig prepare \
   --samples samples.tsv \

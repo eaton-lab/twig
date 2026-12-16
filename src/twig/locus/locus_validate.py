@@ -16,7 +16,7 @@ from twig.locus.annotation import (
     _strip_stop,
     _translate,
 )
-from twig.locus.phase import _load_phase_review, _resolve_phases
+from twig.locus.phase import _load_phase_review, _phase_conflicts, _resolve_phases
 from twig.locus.read_evidence import (
     READ_FLAGS,
     _attach_read_evidence,
@@ -132,7 +132,7 @@ def _assess_literal(mid, cid, pid, model, cds, pep, code):
     cr, pr = cds.get(cid, []), pep.get(pid, [])
     for role, records in [("cds", cr), ("protein", pr)]:
         if len(records) != 1:
-            note(f'{"missing" if not records else "duplicate"}_{role}_id')
+            note(f"{'missing' if not records else 'duplicate'}_{role}_id")
     if model is None:
         note("missing_annotation_model")
     else:
@@ -177,17 +177,8 @@ def _assess_literal(mid, cid, pid, model, cds, pep, code):
             initial = features[0]["phase"]
             coding = raw[initial:]
             # Phase refers to the next codon boundary; internal exon bases must be retained.
-            length = -initial
-            for index, f in enumerate(features):
-                expected = initial if index == 0 else (-length) % 3
-                if f["phase"] != expected:
-                    note(
-                        "phase_inconsistency",
-                        line=f["line"],
-                        observed=f["phase"],
-                        expected=expected,
-                    )
-                length += f["end"] - f["start"]
+            for conflict in _phase_conflicts(features, [f["phase"] for f in features]):
+                note("phase_inconsistency", **conflict)
             if initial:
                 note("initial_partial_phase", bases=initial)
             # GTF commonly represents the terminal stop outside CDS features.
@@ -544,7 +535,7 @@ def run_locus_validate(args) -> Path:
             for source in sources.values():
                 if digest_file(Path(source["source_path"])) != source["sha256"]:
                     raise TwigError(
-                        f'Input changed during validation: {source["source_path"]}'
+                        f"Input changed during validation: {source['source_path']}"
                     )
         reviews = _load_read_evidence(getattr(args, "read_evidence", None), run)
         _attach_read_evidence(results, reviews)

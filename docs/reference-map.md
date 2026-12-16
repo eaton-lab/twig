@@ -24,6 +24,14 @@ Each external row defaults to `anchor`. Designate at least one anchor. Use `supp
 
 A blank `reference_role` in **samples.tsv** leaves the study sample as a query. An annotated study genome explicitly marked as a target still contributes to family clustering, coverage and trees. Its own verified gene is recorded as native evidence. Register each assembly once. External reference rows never become study taxa.
 
+Before local mapping or Slurm initialization, Twig repeats any
+[reference CDS phase warnings](prepare.md#register-a-reference-for-later-review).
+For an older prepared directory with an ID table but no phase summary, it checks
+the original GFF against the saved links once, leaving the directory unchanged.
+If you correct a reference GFF, prepare a new directory and build a new map.
+You can reuse the original study memberships when only an external reference
+changed. Recheck copy membership and alignments before reusing trees.
+
 ## Compare full and copy-specific alignments
 
 ```bash

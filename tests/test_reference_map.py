@@ -1,5 +1,6 @@
 """Exercise multi-reference workflows with short synthetic locus panels."""
 
+import csv
 import json
 import random
 import shutil
@@ -7,12 +8,17 @@ from itertools import product
 from pathlib import Path
 
 import pytest
+from loguru import logger
 from twig.cli.main import main as twig
 from twig.locus.annotation import _translate
 from twig.locus.projection_calls import _call, _protect
 from twig.locus.reference_index import _brackets
+from twig.locus.reference_map import _check_prepared_phases
+from twig.locus.reference_projection import _catalog
 from twig.seqlab.homolog_blocks import _protect_mapped_codons
 from twig.seqlab.locus_evidence import _combine
+from twig.utils import TwigError
+from twig.utils.provenance_schema import digest_file
 
 
 def _fixture(root):
@@ -69,6 +75,114 @@ def test_multi_prepare(tmp_path):
     assert "external_reference" not in data
     assert set(data["reference_targets"]) == {"R", "S"}
     assert all(r["id_links"]["linked"] == 4 for r in data["reference_targets"].values())
+    assert all(
+        r["id_links"]["phase_check"]["flagged"] == 0
+        for r in data["reference_targets"].values()
+    )
+
+
+@pytest.fixture
+def phase_messages():
+    messages = []
+    sink = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        yield messages
+    finally:
+        logger.remove(sink)
+
+
+def test_reference_phase_preflight(tmp_path, monkeypatch, phase_messages):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    # A split codon with a 1/2 swap leaves the spliced CDS and PEP intact.
+    gff = Path("gff")
+    text = gff.read_text().replace(
+        "CDS\t151\t666\t.\t+\t0\tParent=t0",
+        "CDS\t151\t154\t.\t+\t0\tParent=t0\nchr\t.\tCDS\t155\t666\t.\t+\t1\tParent=t0",
+    )
+    gff.write_text(text + "chr\t.\tCDS\t9\t19\t.\t+\t.\tParent=unused\n")
+    original = digest_file(gff)
+    assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
+    err = "".join(phase_messages)
+    phase_messages.clear()
+    assert "R: GFF CDS phase check failed for 1/4" in err
+    assert "S: GFF CDS phase check failed for 1/4" in err
+    assert "observed 1, expected 2" in err and "block copy assignments" in err
+    targets = json.loads(Path("PREP/prepare.json").read_text())["reference_targets"]
+    ids = targets["R"]["id_links"]
+    assert ids["linked"] == 4
+    assert ids["phase_check"]["by_status"] == {
+        "consistent": 3,
+        "possible_codon_offset": 1,
+    }
+    table = Path("PREP") / ids["path"]
+    with table.open() as stream:
+        first = next(csv.DictReader(stream, delimiter="\t"))
+    assert first["status"] == "linked_annotation"
+    assert first["phase_status"] == "possible_codon_offset"
+    assert (first["phase_line"], first["phase_observed"], first["phase_expected"]) == (
+        "3",
+        "1",
+        "2",
+    )
+    models, *_ = _catalog(
+        dict(gff=gff, genome=Path("R"), cds=Path("cds"), pep=Path("pep"))
+    )
+    assert models["t0"]["translation"] == models["t0"]["extraction"] == "consistent"
+    assert models["t0"]["status"] == "reference_qc_issue"
+
+    # An older PREP has only the original four ID columns and no phase counts.
+    del ids["phase_check"]
+    table.write_text(
+        "".join(
+            "\t".join(line.split("\t")[:4]) + "\n"
+            for line in table.read_text().splitlines()
+        )
+    )
+    ids["sha256"] = digest_file(table)
+    _check_prepared_phases(Path("PREP"), targets)
+    err = "".join(phase_messages)
+    assert err.count("phase check failed for 1/4") == 2
+    assert "Run prepare again" in err and "reference-id-links.S.tsv" in err
+    assert digest_file(gff) == original and digest_file(table) == ids["sha256"]
+    gff.write_text(text)
+    with pytest.raises(TwigError, match="checksum failed"):
+        _check_prepared_phases(Path("PREP"), targets)
+
+
+def test_reference_phase_order_and_failure(tmp_path, monkeypatch, phase_messages):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    # t0 is a reverse-strand partial CDS. The first 5 bases include one
+    # initial phase base, leaving 4 coding bases and a required phase of 2.
+    gff = Path("gff")
+    gff.write_text(
+        "chr\t.\tCDS\t1\t6\t.\t-\t2\tParent=t0\n"
+        "chr\t.\tCDS\t8\t12\t.\t-\t1\tParent=t0\n"
+        "chr\t.\tCDS\t20\t24\t.\t-\t2\tParent=t1\n"
+        "chr\t.\tCDS\t30\t34\t.\t-\t0\tParent=t1\n"
+        "chr\t.\tCDS\t40\t46\t.\t+\t.\tParent=t2\n"
+        "chr\t.\tCDS\t50\t53\t.\t+\t0\tParent=t3\n"
+        "chr\t.\tCDS\t60\t63\t.\t+\t1\tParent=t3\n"
+        "chr\t.\tCDS\t70\t73\t.\t+\t1\tParent=t3\n"
+    )
+    Path("samples.tsv").write_text(
+        "taxon\tcds\tpep\tgenome\tgff\treference_role\nA\tcds\tpep\tR\tgff\tanchor\n"
+    )
+    assert twig("prepare -i samples.tsv -o PREP") == 0
+    with Path("PREP/reference-id-links.tsv").open() as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    assert [row["phase_status"] for row in rows] == [
+        "consistent",
+        "possible_codon_offset",
+        "missing_or_invalid",
+        "inconsistent",
+    ]
+    assert rows[1]["phase_line"] == "3"
+    gff.write_text(gff.read_text().replace("-\t2\tParent=t0", "-\t0\tParent=t0"))
+    assert twig("prepare -i samples.tsv -o bad") == 1
+    assert "A: GFF CDS phase check failed for 4/4" in "".join(phase_messages)
+    assert not Path("bad").exists()
 
 
 @pytest.mark.skipif(

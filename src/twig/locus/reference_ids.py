@@ -14,6 +14,7 @@ from twig.locus.annotation import (
     _records,
     _translate,
 )
+from twig.locus.phase import _resolve_phases
 from twig.seqlab.isoform_map import _open_text, _reader
 from twig.seqlab.prepare_ids import _cds_aliases, _model_links
 from twig.utils import TwigError
@@ -192,6 +193,84 @@ def _reference_links(models, cds, pep, id_map, *, genome=None):
     return links
 
 
+def _phase_diagnostic(model):
+    """Report the first conflict in transcript order without changing the reading frame."""
+    features = model["features"]
+    for feature in features:
+        if feature["phase"] is None:
+            return "missing_or_invalid", feature["line"], "", ""
+    if set(model["issues"]) - {"unsupported_convention"}:
+        # Overlapping or mixed-strand segments cannot define a reliable codon path.
+        return "invalid_structure", features[0]["line"], "", ""
+    resolution = _resolve_phases(features)
+    conflicts = resolution["candidates"]["gff3"]["conflicts"]
+    if not conflicts:
+        return "consistent", "", "", ""
+    # A 1/2 reversal is suggestive only if it explains the *entire* model.
+    # In particular, never choose a different initial offset for a partial CDS.
+    status = (
+        "possible_codon_offset"
+        if resolution["selected_encoding"] == "codon_offset"
+        else "inconsistent"
+    )
+    first = conflicts[0]
+    return status, first["line"], first["observed"], first["expected"]
+
+
+def _reference_phases(models, pairs):
+    """Check only the reference proteins that actually linked to a model and CDS."""
+    rows = {}
+    examples = []
+    for pid, tx in pairs:
+        rows[pid] = _phase_diagnostic(models[tx])
+        status, line, observed, expected = rows[pid]
+        if status != "consistent" and len(examples) < 3:
+            detail = f"{tx} at line {line}"
+            if expected != "":
+                detail += f" (observed {observed}, expected {expected})"
+            examples.append(detail)
+    counts = Counter(row[0] for row in rows.values())
+    return rows, dict(
+        checked=len(rows),
+        flagged=len(rows) - counts["consistent"],
+        by_status=dict(sorted(counts.items())),
+        examples=examples,
+    )
+
+
+def _report_reference_phases(name, gff, summary, table):
+    """Surface phase problems before preparing or launching a mapping project."""
+    flagged = summary["flagged"]
+    if not flagged:
+        return
+    checked = summary["checked"]
+    counts = summary["by_status"]
+    breakdown = ", ".join(
+        f"{counts[key]:,} {label}"
+        for key, label in (
+            ("possible_codon_offset", "consistent with a 1/2 codon-offset convention"),
+            ("inconsistent", "other conflicts"),
+            ("missing_or_invalid", "missing or invalid phases"),
+            ("invalid_structure", "invalid model structures"),
+        )
+        if counts.get(key)
+    )
+    message = (
+        f"{name}: GFF CDS phase check failed for {flagged:,}/{checked:,} "
+        f"linked reference proteins ({flagged / checked:.1%}) in {gff}. "
+        f"{breakdown}. Examples include {', '.join(summary['examples'])}. "
+        "These models cannot verify placements and may block copy assignments. "
+        "Check the release and phase convention before mapping. Twig did not change any phases."
+    )
+    if flagged == checked:
+        raise TwigError(message)
+    logger.warning(
+        "{} {}",
+        message,
+        f"See {table}." if table else "Run prepare again for per-protein diagnostics.",
+    )
+
+
 def _check_reference_ids(files, name, manifest, output):
     """Write reference links, using genome and translation to verify prefix matches."""
     # Reference links use unqualified gene IDs. Validate the ordering units
@@ -233,16 +312,34 @@ def _check_reference_ids(files, name, manifest, output):
             raise TwigError(message)
         logger.warning(f"{message} See {output.name} for each protein's status.")
 
+    phases, phase_check = _reference_phases(
+        models,
+        ((pid, links[pid][0]) for pid in sorted(links) if links[pid][2] in _LINKED),
+    )
+    _report_reference_phases(name, files["gff"], phase_check, output.name)
     with output.open("x", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-        writer.writerow(("protein_id", "transcript_id", "cds_id", "status"))
-        writer.writerows((pid, *links[pid]) for pid in sorted(links))
+        writer.writerow(
+            (
+                "protein_id",
+                "transcript_id",
+                "cds_id",
+                "status",
+                "phase_status",
+                "phase_line",
+                "phase_observed",
+                "phase_expected",
+            )
+        )
+        for pid in sorted(links):
+            writer.writerow((pid, *links[pid], *phases.get(pid, ("", "", "", ""))))
     return dict(
         proteins=len(pep),
         linked=linked,
         unresolved=len(pep) - linked,
         gff_models=len(models),
         multipart_genes=multipart,
+        phase_check=phase_check,
         cds_records=len(cds),
         by_status=dict(sorted(counts.items())),
         path=output.name,

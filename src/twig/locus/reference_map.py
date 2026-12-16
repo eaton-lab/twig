@@ -12,7 +12,13 @@ from tempfile import TemporaryDirectory
 from loguru import logger
 
 from twig.cli.receipt import _Invocation
+from twig.locus.annotation import _annotation
 from twig.locus.projection_calls import _call, _placement, _protect
+from twig.locus.reference_ids import (
+    _LINKED,
+    _reference_phases,
+    _report_reference_phases,
+)
 from twig.locus.reference_index import _index, _models, _targets
 from twig.locus.reference_projection import _genome, _proteins
 from twig.locus.transcript_review import _queries, _search
@@ -59,6 +65,7 @@ def _code():
             "transcript_review",
             "reference_ids",
             "annotation",
+            "phase",
             "locus_validate",
         )
     }
@@ -234,6 +241,35 @@ def _publish(root, plan, pin):
     logger.info("Published {:,} mapped families in {}", len(files), root)
 
 
+def _check_prepared_phases(prepared, targets):
+    """Warn once at submission, including for projects prepared before phase checks."""
+    for name, ref in targets.items():
+        ids = ref.get("id_links")
+        if not ids:
+            logger.warning(
+                "{}: no stored reference links to check CDS phases. Run prepare again.",
+                name,
+            )
+            continue
+        gff = ref["files"]["gff"]
+        table = _locked_path(prepared / ids["path"], ids["sha256"])
+        summary = ids.get("phase_check")
+        if summary is None:
+            # Read the pinned inputs once, never mutating an older PREP or
+            # repeating the annotation scan in every Slurm worker.
+            models = _annotation(_locked_path(Path(gff["path"]), gff["sha256"]))
+            with table.open(newline="") as stream:
+                pairs = (
+                    (r["protein_id"], r["transcript_id"])
+                    for r in csv.DictReader(stream, delimiter="\t")
+                    if r["status"] in _LINKED
+                )
+                _, summary = _reference_phases(models, pairs)
+            del models
+            table = None
+        _report_reference_phases(name, gff["path"], summary, table)
+
+
 def _run(args):
     root = args.output.resolve()
     invocation = _Invocation(args)
@@ -294,7 +330,7 @@ def _run(args):
         raise TwigError("Use -o DIR without -i for a Slurm worker or --finalize")
     prepared = args.prepared.resolve()
     prep = json.loads((prepared / "prepare.json").read_text())
-    _targets(prep)
+    _check_prepared_phases(prepared, _targets(prep))
     panel, *_ = _load_panel(_select_align_groups(args), all_eligible=True)
     batches = _batches(panel, _batch_assignments(prepared))
     plan = dict(

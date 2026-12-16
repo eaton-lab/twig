@@ -10,7 +10,14 @@ from loguru import logger
 
 from twig.cli.receipt import _Invocation
 from twig.locus.locus_summary import _write_table
-from twig.locus.rna_evidence import _align_panel, _case, _libraries, _scan
+from twig.locus.rna_evidence import (
+    _MAX_WEAK_MIXED,
+    _align_panel,
+    _case,
+    _context_policy,
+    _libraries,
+    _scan,
+)
 from twig.locus.transcript_review import _checked_baseline, _fasta, _rows
 from twig.seqlab.align import _family
 from twig.seqlab.align_slurm import _checked_panel
@@ -186,6 +193,7 @@ def _cases(flags, libraries, records, signature, labels, timeout):
                 continue
             row.update(
                 sites=[i + 1 for i in case["sites"]],
+                equivalent_alternatives=case["equivalent_alternatives"],
                 left_alleles=case["alleles"][0].decode(),
                 right_alleles=case["alleles"][1].decode(),
             )
@@ -197,14 +205,18 @@ def _assess(row, observations):
     """Require positive controls for both unmixed paths in the same library."""
     pid = row["protein_id"]
     counts = Counter()
+    weak = Counter()
     for obs in observations:
         counts.update(obs["counts"])
+        weak.update(obs.get("weak_links", {}))
+    weak_mixed = weak["LR"] + weak["RL"]
     row.update(
         left_links=counts["LL"],
         right_links=counts["RR"],
         assembled_links=counts["LR"],
         reciprocal_links=counts["RL"],
         exact_spans=counts[pid],
+        weak_links=dict(weak),
     )
     controls = [
         o
@@ -212,7 +224,9 @@ def _assess(row, observations):
         if min(o["starts"]["LL"], o["starts"]["RR"]) >= 3
         and o["counts"]["LL"] + o["counts"]["RR"] >= 20
     ]
-    if counts["LR"] or counts["RL"] or counts[pid]:
+    # Only a singleton with poor flanking alignment can lose its veto.
+    # Repeated weak links, even across libraries, need manual adjudication.
+    if counts["LR"] or counts["RL"] or counts[pid] or weak_mixed > _MAX_WEAK_MIXED:
         if any(o["starts"][pid] >= 3 for o in observations):
             row["assessment"] = "junction_supported_review"
         else:
@@ -222,7 +236,7 @@ def _assess(row, observations):
     else:
         row["assessment"] = "likely_assembly_artifact"
         # Exact spans must be present in a library with both positive controls.
-        # Multiple indistinguishable paths cannot identify a unique isoform.
+        # Distinct full CDSs can share a local window and remain ambiguous.
         alternatives = sorted(
             {
                 p
@@ -354,7 +368,8 @@ def _run(args):
     workers = args.workers or 1
     details = dict(
         mode="rna",
-        method="copy-switch-linkage-v1",
+        method="copy-switch-linkage-v2",
+        context_policy=_context_policy(),
         code_sha256={
             name: digest_file(Path(__file__).with_name(name))
             for name in ("rna_evidence.py", "rna_revision.py")
@@ -391,7 +406,7 @@ def _run(args):
         _write_table(
             root / "libraries.tsv",
             observations,
-            "taxon library protein_id pairs r1 r2 r1_sha256 r2_sha256 counts starts".split(),
+            "taxon library protein_id pairs r1 r2 r1_sha256 r2_sha256 counts starts weak_links".split(),
         )
         by_target = defaultdict(list)
         for obs in observations:
@@ -407,7 +422,7 @@ def _run(args):
             ):
                 changes[g].append(row)
         # Keep expensive read calls inspectable even if a later alignment times out.
-        fields = "parent orthogroup protein_id taxon assigned_copy action left_copy right_copy sites left_alleles right_alleles left_links right_links assembled_links reciprocal_links exact_spans assessment supported_alternatives replacement trial".split()
+        fields = "parent orthogroup protein_id taxon assigned_copy action left_copy right_copy sites left_alleles right_alleles left_links right_links assembled_links reciprocal_links exact_spans assessment supported_alternatives replacement trial equivalent_alternatives weak_links".split()
         _write_table(root / "junctions.tsv", flags, fields)
         proposals = []
         for g, rows in changes.items():

@@ -11,7 +11,27 @@ from itertools import zip_longest
 from twig.utils import TwigError
 
 _SEED = 13
+# These thresholds flag gross disagreement at a seed-derived offset. They are
+# deliberately separate from the four diagnostic bases used to call a path.
+_PHRED = 20
+_MAX_WEAK_MIXED = 1
+_FLANK = 40
+_MIN_CONTEXT = 16
+_MIN_MISMATCHES = 4
+_MIN_IDENTITY = 0.90
 _RC = bytes.maketrans(b"ACGT", b"TGCA")
+
+
+def _context_policy():
+    """Record the flank thresholds alongside each completed RNA run."""
+    return dict(
+        flank_bp=_FLANK,
+        minimum_compared=_MIN_CONTEXT,
+        minimum_mismatches=_MIN_MISMATCHES,
+        minimum_identity=_MIN_IDENTITY,
+        minimum_phred=_PHRED,
+        max_weak_mixed=_MAX_WEAK_MIXED,
+    )
 
 
 def _libraries(path, samples):
@@ -92,6 +112,40 @@ def _consensus(panel, voters, col):
     return None
 
 
+def _collapse_alternatives(panel, pid, windows):
+    """Count an identical full CDS once while retaining its eligible aliases."""
+    groups = defaultdict(list)
+    for p in sorted(windows.keys() - {pid}):
+        cds = panel[p].replace("-", "")
+        # Identical masked bases need not represent the same underlying allele.
+        if not set(cds) - set("ACGT"):
+            groups[cds].append(p)
+    aliases = {}
+    for ids in groups.values():
+        if len(ids) > 1:
+            aliases[ids[0]] = ids[1:]
+            for p in ids[1:]:
+                del windows[p]
+    return aliases
+
+
+def _flanks(panel, coords, sites):
+    """Build contiguous reference contexts outward from each inner marker."""
+    result = []
+    for anchor, step in ((sites[1], -1), (sites[2], 1)):
+        templates = set()
+        col = coords[anchor]
+        for seq in panel.values():
+            if seq[col] not in "ACGT":
+                continue
+            # Ungap each homolog independently. A panel indel must not turn
+            # into a run of mismatches in a correctly placed read.
+            flank = seq[:col][::-1] if step < 0 else seq[col + 1 :]
+            templates.add(flank.replace("-", "")[:_FLANK].encode())
+        result.append((anchor, step, sorted(templates)))
+    return result
+
+
 def _case(panel, labels, taxa, pid, finding, alternatives):
     """Identify flanking markers and project local competing paths onto query bases."""
     query = panel[pid]
@@ -165,11 +219,14 @@ def _case(panel, labels, taxa, pid, finding, alternatives):
             key = word.encode()
             if seeds.setdefault(key, i) != i:
                 seeds[key] = None
+    aliases = _collapse_alternatives(panel, pid, windows)
     return dict(
         sites=sites,
         start=start,
         alleles=alleles,
         windows=windows,
+        equivalent_alternatives=aliases,
+        flanks=_flanks(panel, coords, sites),
         seeds={w: i for w, i in seeds.items() if i is not None},
     )
 
@@ -273,7 +330,7 @@ def _observe(case, mapped):
         bases = {
             s[i - x]
             for _, x, s, q in mapped
-            if 0 <= i - x < len(s) and q[i - x] >= 53 and s[i - x] != 78
+            if 0 <= i - x < len(s) and q[i - x] >= 33 + _PHRED and s[i - x] != 78
         }
         if len(bases) != 1:
             return []
@@ -290,11 +347,53 @@ def _observe(case, mapped):
         if any(
             0 <= case["start"] - x
             and s[case["start"] - x : case["start"] - x + len(word)] == word
-            and all(q[i - x] >= 53 for i in sites)
+            and all(q[i - x] >= 33 + _PHRED for i in sites)
             for _, x, s, q in mapped
         ):
             supported.append(p)
     return supported
+
+
+def _weak_context(case, mapped):
+    """Flag a marker-bearing mate that fits no homolog at the proposed offset.
+
+    Both arms can choose their best homolog independently so a real switch
+    need not already exist in the transcript panel. Sparse flanks are neutral.
+    """
+    for anchor, step, templates in case["flanks"]:
+        for _, offset, seq, qual in mapped:
+            i = anchor - offset
+            if not 0 <= i < len(seq) or qual[i] < 33 + _PHRED or seq[i] == 78:
+                continue
+            bases = []
+            for j in range(_FLANK):
+                x = i + step * (j + 1)
+                if not 0 <= x < len(seq):
+                    break
+                if (
+                    offset + x not in case["sites"]
+                    and qual[x] >= 33 + _PHRED
+                    and seq[x] != 78
+                ):
+                    bases.append((j, seq[x]))
+            if len(bases) < _MIN_CONTEXT:
+                continue
+            comparable = False
+            for template in templates:
+                n = bad = 0
+                for j, base in bases:
+                    if j < len(template) and template[j] in b"ACGT":
+                        n += 1
+                        bad += template[j] != base
+                if n < _MIN_CONTEXT:
+                    continue
+                comparable = True
+                if bad < _MIN_MISMATCHES or (n - bad) / n >= _MIN_IDENTITY:
+                    break
+            else:
+                if comparable:
+                    return True
+    return False
 
 
 def _scan(task):
@@ -307,6 +406,7 @@ def _scan(task):
     output = []
     for library, (r1, r2) in libraries.items():
         counts = Counter()
+        weak = Counter()
         starts = defaultdict(set)
         n = 0
         try:
@@ -317,7 +417,15 @@ def _scan(task):
                     if None in pair or pair[0][0] != pair[1][0]:
                         raise TwigError(f"Unpaired RNA reads in {library} at pair {n}")
                     for pid, mapped in _map_pair(pair, index):
-                        for key in _observe(cases[pid], mapped):
+                        observed = _observe(cases[pid], mapped)
+                        if not observed:
+                            continue
+                        # Apply the same test to controls and mixed paths. A
+                        # continuous exact window is direct junction evidence.
+                        if len(observed) == 1 and _weak_context(cases[pid], mapped):
+                            weak[pid, observed[0]] += 1
+                            continue
+                        for key in observed:
                             counts[pid, key] += 1
                             starts[pid, key].add(
                                 tuple(sorted((d, x) for d, x, _, _ in mapped))
@@ -344,6 +452,9 @@ def _scan(task):
                     r1_sha256=d1.hexdigest(),
                     r2_sha256=d2.hexdigest(),
                     counts=values,
+                    weak_links={
+                        path: weak[pid, path] for path in ("LL", "RR", "LR", "RL")
+                    },
                     starts={key: len(starts[pid, key]) for key in values},
                 )
             )

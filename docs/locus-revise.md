@@ -42,6 +42,24 @@ The `weak_links` columns report these fragments separately by path. Add them to 
 
 A replacement must be a unique, unflagged coding sequence from the original selection group, sample, parent and assigned copy. When eligible IDs have the same complete, unambiguous CDS, Twig counts their evidence once under the lexicographically first ID and records the other IDs in `equivalent_alternatives`. A shared junction alone does not merge distinct coding sequences. One qualifying library must show at least three distinct starts spanning the alternative's exact junction. Twig replays the affected family with its saved settings and coverage rule. A proposal requires the requested membership change, no other tip changes and eligible final coverage. An already withheld transcript without a replacement needs no trial.
 
+### Masking a short disputed tract
+
+Add `--rna-mask` to propose retaining an otherwise excluded representative when the RNA evidence localizes the problem. This option is off by default.
+
+```bash
+twig locus-revise -i ALIGNED --rna-libraries libraries.tsv --rna-mask --workers 4 -o REVISED
+```
+
+The usual linkage controls and vetoes apply first. A unique supported replacement takes priority. Masking applies only to a retained transcript classified as a likely assembly artifact. It cannot reinstate a held transcript.
+
+1. In the local marker panel (110 bases on either side of the switch), all diagnostic sites matching the competing copy must form one uninterrupted run among the informative sites, inside the competing block. Two consecutive diagnostics on each flank must agree with the assigned copy.
+2. At least three distinct fragment starts in one library passing both controls must support the assigned path. Each fragment needs one continuous Q20 read spanning the outer anchors, matching the transcript except for the assigned alleles at the disputed sites. Twig uses that path only to test the evidence.
+3. Twig locates the unique, gap-free anchor interval in the CDS and final alignment in the same frame. It rounds the first and last disputed bases outward to whole codons and writes `NNN` in this row only. At most 12 codons can be masked and at least 90% of previously callable codons must remain. The limits describe the diagnostic differences. They do not establish the exact biological breakpoints.
+
+A mask alone preserves the published alignment columns. When the same family also needs a replacement or exclusion, Twig repeats the projection after realignment and withholds the proposal if that fails. An unresolved tract or insufficient spanning evidence leaves the ordinary RNA exclusion decision in place.
+
+Inspect `mask_status`, `mask_sites` and `mask_anchors` (one-based CDS bases), `mask_support` (qualifying starts per library) and `mask_codons` (one-based inclusive alignment interval) in `junctions.tsv`. The per-library counts are in `libraries.tsv`. The proposed alignment is `trials/<group>/masked.nt.fa`. For example, in the DE476 i9 regression, CDS bases 628, 629, 631 and 639 project to aligned codons 219–222.
+
 ### Accepting a proposal
 
 Review the proposed FASTAs and keep only the rows you approve in a copy of `proposals.tsv` named `approved.tsv` in the same directory. Other families keep their baseline decisions. To publish a separate handoff, run

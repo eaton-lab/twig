@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from itertools import zip_longest
 
+from twig.locus.rna_mask import _candidate, _spans
 from twig.utils import TwigError
 
 _SEED = 13
@@ -146,7 +147,7 @@ def _flanks(panel, coords, sites):
     return result
 
 
-def _case(panel, labels, taxa, pid, finding, alternatives):
+def _case(panel, labels, taxa, pid, finding, alternatives, *, mask=False):
     """Identify flanking markers and project local competing paths onto query bases."""
     query = panel[pid]
     coords = [i for i, c in enumerate(query) if c != "-"]
@@ -158,12 +159,15 @@ def _case(panel, labels, taxa, pid, finding, alternatives):
             voters[label][taxa[p]].append(p)
     # Bound the search around the proposed switch. Positions are in ungapped
     # query coordinates even when another transcript is partial or has indels.
+    diagnostics = []
     hits = [[], []]
     for i in range(max(0, center - 110), min(len(coords), center + 110)):
         col = coords[i]
         bases = tuple(_consensus(panel, group, col) for group in voters.values())
         if None in bases or bases[0] == bases[1]:
             continue
+        if mask:
+            diagnostics.append((i, bases))
         side = int(i >= center)
         if query[col] == bases[side]:
             hits[side].append((i, bases))
@@ -220,7 +224,14 @@ def _case(panel, labels, taxa, pid, finding, alternatives):
             if seeds.setdefault(key, i) != i:
                 seeds[key] = None
     aliases = _collapse_alternatives(panel, pid, windows)
+    candidate = None
+    if mask:
+        assigned = int(labels[pid] == right["copy"])
+        candidate = _candidate(
+            query.replace("-", ""), diagnostics, assigned, (right, left)[assigned]
+        )
     return dict(
+        mask=candidate,
         sites=sites,
         start=start,
         alleles=alleles,
@@ -408,6 +419,8 @@ def _scan(task):
         counts = Counter()
         weak = Counter()
         starts = defaultdict(set)
+        spans = Counter()
+        span_starts = defaultdict(set)
         n = 0
         try:
             with _fastq(r1) as (one, d1), _fastq(r2) as (two, d2):
@@ -425,11 +438,20 @@ def _scan(task):
                         if len(observed) == 1 and _weak_context(cases[pid], mapped):
                             weak[pid, observed[0]] += 1
                             continue
+                        fragment = tuple(sorted((d, x) for d, x, _, _ in mapped))
                         for key in observed:
                             counts[pid, key] += 1
-                            starts[pid, key].add(
-                                tuple(sorted((d, x) for d, x, _, _ in mapped))
-                            )
+                            starts[pid, key].add(fragment)
+                        # Do not let masking evidence alter the original
+                        # linkage test, weak-context veto or isoform ranking.
+                        mask = cases[pid].get("mask")
+                        if (
+                            mask
+                            and mask.get("path") == observed[0]
+                            and _spans(mask, mapped, _PHRED)
+                        ):
+                            spans[pid] += 1
+                            span_starts[pid].add(fragment)
         except (OSError, EOFError) as exc:
             raise TwigError(
                 f"Cannot read RNA library {taxon}/{library}: {exc}"
@@ -452,6 +474,8 @@ def _scan(task):
                     r1_sha256=d1.hexdigest(),
                     r2_sha256=d2.hexdigest(),
                     counts=values,
+                    mask_spans=spans[pid],
+                    mask_starts=len(span_starts[pid]),
                     weak_links={
                         path: weak[pid, path] for path in ("LL", "RR", "LR", "RL")
                     },

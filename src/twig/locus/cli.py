@@ -396,6 +396,11 @@ Guide
     )
     rna = result.add_argument_group("RNA evidence for copy switches")
     rna.add_argument(
+        "--rna-mask",
+        action="store_true",
+        help="With --rna-libraries, propose masking short, read-bounded switches in retained transcripts lacking a unique replacement. Default off.",
+    )
+    rna.add_argument(
         "--rna-libraries",
         type=Path,
         metavar="TSV",

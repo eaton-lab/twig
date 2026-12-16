@@ -449,6 +449,8 @@ def run_locus_revise(args) -> Path:
         from twig.locus.rna_revision import _run as _rna_run
 
         return _rna_run(args)
+    if getattr(args, "rna_mask", False):
+        raise TwigError("--rna-mask requires --rna-libraries")
     if getattr(args, "workers", None) is not None:
         raise TwigError("--workers requires --rna-libraries")
     placements_only = getattr(args, "placements_only", False)

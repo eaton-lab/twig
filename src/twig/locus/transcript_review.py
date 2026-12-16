@@ -81,6 +81,7 @@ def _checked_baseline(baseline, panel):
         # Only reopen an assembler-parent decision when the original stage names
         # this alternative and its actual winner in the exclusion journal.
         winners = {}
+        held = set()
         for name in rec["files"]:
             path = Path(name)
             if path.name == "events.jsonl" and "twig-pre" in path.parts:
@@ -89,6 +90,12 @@ def _checked_baseline(baseline, panel):
                         event = json.loads(line)
                         if event["stage"] == "isoform" and event["action"] == "exclude":
                             winners[event["sequence_id"]] = event["selected"]
+                        if (
+                            event["stage"] == "copy_switch"
+                            and event["action"] == "exclude"
+                        ):
+                            held.add(event["sequence_id"].split()[0])
+        rec["held"] = held
         rec["isoform_winners"] = winners
         rows[group] = rec
     return rows
@@ -230,9 +237,10 @@ def _search(work, files, args, *, index=None):
         commands.append(list(map(str, argv)))
         _atomic_json(work / "commands.json", commands)
         destination = work / (outfile or "tool.stdout")
-        with (work / "search.log").open("a") as log, destination.open(
-            "w" if outfile else "a"
-        ) as out:
+        with (
+            (work / "search.log").open("a") as log,
+            destination.open("w" if outfile else "a") as out,
+        ):
             subprocess.run(commands[-1], cwd=work, stdout=out, stderr=log, check=True)
 
     diamond, mini = tools["diamond"], tools["minimap2"]

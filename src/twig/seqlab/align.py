@@ -347,7 +347,9 @@ def _family(
         decision["locus_flags"] = [
             p
             for p, r in evidence["records"].items()
-            if r["support"] == "review" or "native_projection_conflict" in r["flags"]
+            if r.get("copy_switch")
+            or r["support"] == "review"
+            or "native_projection_conflict" in r["flags"]
         ]
     _atomic_json(record, decision)
     return family, copies

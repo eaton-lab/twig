@@ -378,12 +378,21 @@ def _classify(seq, peers, reference, taxon, args, available):
     return info
 
 
-def _reference_context(prepared):
+def _reference_context(prepared, root=None):
     """Keep genome-coordinate sources distinct from transcript-coordinate annotations."""
     context = {}
     code_by_taxon = {}
     if manifest := prepared.get("sample_manifest"):
         path = Path(manifest)
+        # A relocated alignment may only have the frozen coverage copy.
+        # Use it only for a missing source and enforce the same digest below.
+        if root and not path.exists():
+            name = "samples.tsv.gz" if path.suffix == ".gz" else "samples.tsv"
+            path = root / "coverage" / name
+            if not path.is_file():
+                raise TwigError(
+                    f"Missing sample manifest {manifest}. Copy the original to {path} for a relocated run."
+                )
         if digest_file(path) != prepared["sample_manifest_sha256"]:
             raise TwigError("Prepared sample manifest checksum changed")
         for row in _sample_rows(path, set()):
@@ -447,7 +456,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         if args.prepared
         else {}
     )
-    context = _reference_context(prepared)
+    context = _reference_context(prepared, getattr(args, "prepared", None))
     mapping = {
         s: m["biological_taxon"] for s, m in prepared.get("assemblies", {}).items()
     }

@@ -1757,6 +1757,8 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "MAFFT for intact copies, and MACSE for uncertain copies or "
         "families with an inadequate backbone. Twig uses trimAl and "
         "rechecks taxon coverage.",
+        "With copy evidence, Twig screens transcript switches before isoform "
+        "selection and withholds strong candidates. See locus-inputs/copy-switches.tsv.",
         "Inspect families.tsv and copies.tsv for alignment outcomes.",
     )
     io = parser.add_argument_group("Input and output")

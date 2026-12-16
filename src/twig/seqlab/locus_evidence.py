@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
+from twig.seqlab.copy_switch import _screen
 from twig.seqlab.family_workflow import _locked_path
 from twig.seqlab.isoform_naming import _read_parent_map
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
@@ -144,7 +145,15 @@ def _freeze(
     with TemporaryDirectory(dir=root) as work:
         folder = Path(work) / "inputs"
         folder.mkdir()
-        with (folder / "copy-assignments.tsv").open("w") as stream:
+        holds = warnings = 0
+        with (
+            (folder / "copy-assignments.tsv").open("w") as stream,
+            (folder / "copy-switches.tsv").open("w") as audit,
+        ):
+            switches = csv.writer(audit, delimiter="\t", lineterminator="\n")
+            switches.writerow(
+                "parent orthogroup protein_id taxon parent_id assigned_copy action left_copy left_start left_end right_copy right_start right_end shared_start blocks".split()
+            )
             report = csv.writer(stream, delimiter="\t", lineterminator="\n")
             report.writerow(
                 [
@@ -167,11 +176,39 @@ def _freeze(
                 if rows.keys() != seqs.keys():
                     raise TwigError(f"{g}: projected roster differs from prepared CDS")
                 _combine(rows, guides.get(g, {}).get("child", {}))
+                # Keep the competing copy available even when children will
+                # subsequently be aligned in different Slurm tasks.
+                findings = _screen(seqs, rows, meta, policy)
                 labels = sorted({r["copy"] for r in rows.values() if r["copy"]})
                 children = {key: f"{g}.{i}" for i, key in enumerate(labels, 1)}
                 inputs = defaultdict(dict)
                 for p, r in rows.items():
                     group = children.get(r["copy"], "") if split else g
+                    if p in findings:
+                        hit = findings[p]
+                        r["copy_switch"] = hit
+                        r["flags"].append("copy_switch_" + hit["action"])
+                        if group and (not retry or group in retry):
+                            holds += hit["action"] == "hold"
+                            warnings += hit["action"] == "review"
+                            switches.writerow(
+                                [
+                                    g,
+                                    group,
+                                    p,
+                                    r["taxon"],
+                                    r["parent"],
+                                    r["copy"],
+                                    hit["action"],
+                                    *(
+                                        hit[side][key]
+                                        for side in ("left", "right")
+                                        for key in ("copy", "start", "end")
+                                    ),
+                                    hit["shared_start"],
+                                    hit["blocks"],
+                                ]
+                            )
                     report.writerow(
                         [
                             g,
@@ -205,13 +242,22 @@ def _freeze(
                         entry["cds_sha256"] = digest_file(d / "input.cds.fa")
                     data["groups"][child] = entry
         data["assignments_sha256"] = digest_file(folder / "copy-assignments.tsv")
+        data["switches_sha256"] = digest_file(folder / "copy-switches.tsv")
         if retry and data["groups"] != retry:
             raise TwigError("Candidate evidence changed since the source alignment")
         if not dest.exists():
             folder.rename(dest)
         _locked_path(dest / "copy-assignments.tsv", data["assignments_sha256"])
+        _locked_path(dest / "copy-switches.tsv", data["switches_sha256"])
+    if holds or warnings:
+        logger.info(
+            "Copy switches among input isoforms | {:,} flagged for withholding | {:,} for review | {}",
+            holds,
+            warnings,
+            dest / "copy-switches.tsv",
+        )
     if not data["groups"]:
-        raise TwigError(f"No supported copies. See {dest/'copy-assignments.tsv'}")
+        raise TwigError(f"No supported copies. See {dest / 'copy-assignments.tsv'}")
     logger.info(
         "Verified locus evidence for {:,} alignment groups from {:,} parents",
         len(data["groups"]),

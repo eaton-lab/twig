@@ -445,6 +445,12 @@ def run_locus_revise(args) -> Path:
     ValueError
         If the manifest or recorded JSON is invalid.
     """
+    if getattr(args, "rna_libraries", None):
+        from twig.locus.rna_revision import _run as _rna_run
+
+        return _rna_run(args)
+    if getattr(args, "workers", None) is not None:
+        raise TwigError("--workers requires --rna-libraries")
     placements_only = getattr(args, "placements_only", False)
     if getattr(args, "reference_map", None):
         from twig.locus.mapped_review import _report_map

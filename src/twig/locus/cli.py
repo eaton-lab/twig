@@ -346,6 +346,8 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         "For a missing taxon, select an alignment project, families and target "
         "taxa. Search each target genome and compare its annotated CDS and "
         "protein-guided projections in separate family alignments. "
+        "With --rna-libraries, examine flagged transcript switches and test "
+        "read-supported alternatives in a separate alignment. "
         "Each trial uses the baseline alignment settings and coverage rule.",
         "Test a coding model or transcript choice in the context of its family. "
         "Manifest mode runs the alignment stages for the original CDS and each "
@@ -361,6 +363,9 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
     --groups OG0012322 \
     --rescue-taxa Lactuca_sativa \
     -o rescue/
+
+  twig locus-revise \
+    -i aligned/ --rna-libraries libraries.tsv --workers 4 -o revision/
 
   twig locus-revise \
     --manifest revision.json \
@@ -387,14 +392,27 @@ Guide
         "--aligned",
         type=Path,
         metavar="DIR",
-        help="Completed alignment project for targeted missing-taxon rescue",
+        help="Completed alignment project for genome rescue or RNA revision",
+    )
+    rna = result.add_argument_group("RNA evidence for copy switches")
+    rna.add_argument(
+        "--rna-libraries",
+        type=Path,
+        metavar="TSV",
+        help="Paired FASTQ libraries with taxon, library, r1, r2 columns. Requires -i. Default skips RNA review.",
+    )
+    rna.add_argument(
+        "--workers",
+        type=int,
+        metavar="N",
+        help="Concurrent samples during RNA review (default: 1).",
     )
     targets = result.add_argument_group("Targeted genome search")
     targets.add_argument(
         "--groups",
         nargs="+",
         metavar="FAMILY",
-        help="Select families for targeted rescue or placement-only reference review",
+        help="Select families for targeted rescue, RNA or placement-only review",
     )
     targets.add_argument(
         "--rescue-taxa",
@@ -439,7 +457,7 @@ Guide
         "--reference-prepared",
         type=Path,
         metavar="DIR",
-        help="Read a verified external reference from another prepare project for placement only",
+        help="Verified PREP directory for placements or relocated RNA revision inputs",
     )
     source.add_argument(
         "--reference-baseline",

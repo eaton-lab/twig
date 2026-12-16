@@ -25,13 +25,12 @@ from typing import List
 import numpy as np
 from loguru import logger
 
+from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_products import _start_stage
 from twig.seqlab.enrichment_options import _validate_trim
-from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_naming import groups_from_naming_rules, groups_from_parent_map
 from twig.utils.exceptions import TwigError
 from twig.utils.logger_setup import set_log_level
-from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.provenance import (
     capture_artifact,
     provenance_workflow,
@@ -39,6 +38,7 @@ from twig.utils.provenance import (
     record_stage,
     run_command,
 )
+from twig.utils.provenance_schema import _atomic_json, digest_file
 
 BIN = Path(sys.prefix) / "bin"
 BIN_MACSE = str(BIN / "macse")
@@ -501,7 +501,13 @@ def filter_sequences(
         If an input or output cannot be accessed.
     """
     # keep track of sequences filtered-by
-    f = {"homology": 0, "min_length": 0, "isoform": 0, "user": pre_filtered_count}
+    f = {
+        "copy_switch": 0,
+        "homology": 0,
+        "min_length": 0,
+        "isoform": 0,
+        "user": pre_filtered_count,
+    }
 
     # -----------------------------------------------------------
     # parse input sequence fasta to dict
@@ -585,6 +591,12 @@ def filter_sequences(
             key=lambda x: (
                 x.passed,
                 len(seqs[x.name]) >= min_length if locus_records else True,
+                # RNA trials can change the representative within a protected
+                # group only after the normal length and homology gates.
+                bool(
+                    locus_records
+                    and locus_records[x.name.split()[0]].get("rna_preferred")
+                ),
                 locus_records[x.name.split()[0]]["rank"] if locus_records else 0,
                 homolog_ranking[x.name] if homolog_ranking is not None else (),
                 x.effective_informative_homolog_bp,
@@ -656,6 +668,23 @@ def filter_sequences(
             f["homology"] += 1
             continue
 
+        # Hold the selected representative without promoting another
+        # potentially chimeric path from the same assembler graph.
+        if (
+            locus_records
+            and locus_records[name.split()[0]].get("copy_switch", {}).get("action")
+            == "hold"
+        ):
+            f["copy_switch"] += 1
+            record_event(
+                "copy_switch",
+                "exclude",
+                sequence_id=name,
+                reason="conflicting_copy_affinity",
+                alternatives=pruned,
+            )
+            logger.info("Withholding {} for copy-switch review", name)
+            continue
         # store passed result for this group
         collapsed[name] = seq
 
@@ -672,7 +701,7 @@ def filter_sequences(
             remaining_ids=list(collapsed),
         )
         logger.info(
-            f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])"
+            f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, copy-switch={f['copy_switch']}, user={f['user']}])"
         )
         logger.warning(
             f"locus has fewer than min_count sequences ({len(collapsed)}). No result written."
@@ -691,7 +720,7 @@ def filter_sequences(
     mean_trimmed = np.mean([scores[i].bp_trim for i in collapsed])
     mean_homology = np.mean([scores[i].homology_internal for i in collapsed])
     logger.info(
-        f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, user={f['user']}])"
+        f"{len(seqs)} seqs -> {len(collapsed)} seqs, filtered by [min_homology={f['homology']}, min_length={f['min_length']}, isoform-prune={f['isoform']}, copy-switch={f['copy_switch']}, user={f['user']}])"
     )
     logger.info(
         f"stats of retained sequences: mean_nt_length={mean_length:.2f}; mean_nt_trimmed={mean_trimmed:.2f}; mean_internal_homology={mean_homology:.2f}"

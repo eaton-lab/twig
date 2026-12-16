@@ -4,6 +4,13 @@ Use `twig align` to turn each eligible family's CDS into a filtered nucleotide a
 
 Use [reference mapping](reference-map.md) with `--reference-map REFS` to protect distinct projected loci during isoform selection. Use `--split-copies` in a separate output project for supported candidate copies from native neighborhoods or reference placements. To align high-confidence copies before screening held samples, see [core-first copy alignment](reference-map.md#core-first-copy-alignment). In that workflow, [`core-audit.tsv`](reference-map.md#reviewing-core-placements-and-coverage) tracks placements, frame reassessments and short sequences through post-filtering.
 
+With copy evidence, Twig screens assembled transcripts for **switches between copies** before splitting a family or choosing isoforms. Check `locus-inputs/copy-switches.tsv` for the proposed action and the two supported intervals in original CDS coordinates (one-based, inclusive). This screen also runs without `--core-first` or `--split-copies`. Families without at least two sufficiently supported copy labels skip the screen. Genome models can contribute evidence but are never withheld by this screen.
+
+- **hold** means Twig withholds the transcript if it wins representative selection. Other isoforms stay available for [RNA revision](locus-revise.md#checking-transcript-switches-with-rna-reads). Twig does not promote an unchecked runner-up. The pre-alignment event journal records actual exclusions under `copy_switch`.
+- **review** leaves ordinary selection intact. Inspect the candidate before inferring a biological event. All input isoforms appear in `copy-assignments.tsv`, so the number of flags can exceed the number of withheld representatives.
+
+Each informative 21-mer needs votes from at least three other biological taxa and at least five times as many votes as all competing copies combined. A strong flag requires just two supported blocks, each spanning at least 90 bases with at least 20 informative words including three non-overlapping words. The foreign block must also contain a 90-base exact match to a competing copy in the same sample. These are screening heuristics. A flag alone cannot distinguish an assembly error from genuine sequence sharing.
+
 See [Running Twig on HPC](hpc.md#align-on-slurm) for guidance on choosing
 prepared batches and requesting resources for an alignment array.
 

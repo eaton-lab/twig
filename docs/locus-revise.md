@@ -5,9 +5,50 @@ Use `twig locus-revise` when a particular family warrants another look. A close 
 | Input mode | What Twig does |
 |---|---|
 | `-i aligned/` with family–taxon targets | Searches the target genome, replays the baseline for families with hits, and aligns one alternative CDS at a time. Publishes ordinary alignment projects for tree inference. |
+| `-i aligned/ --rna-libraries libraries.tsv` | Checks transcript switches with paired reads and proposes separate family alignments for review. |
 | `--manifest revision.json` | Tests replacements for an exact CDS already present in a frozen family input. Runs the pre-alignment, codon-alignment and post-filtering stages, with verified cache reuse. Writes a revision evidence bundle. |
 | `--reference-baseline aligned/` | Checks previously submitted transcripts against an external genome. Reuses the original alignment and realigns at most one proposed representative or parent change per family. |
 | `--retained-copy-review reference-review/` | Reads saved placements to report retained copies with overlapping reference spans. This is a report-only pass. |
+
+## Checking transcript switches with RNA reads
+
+Supply reads **only to this step**. The prepared project and alignment can live on a cluster without the libraries. To check a flagged family on a machine with the reads, use a finalized alignment that includes `locus-inputs/copy-switches.tsv` and its original prepared project. Keep the same alignment code and executables. Use `--reference-prepared PREP` to specify a relocated, checksum-identical prepared project. If the original sample sheet is unavailable there, place its unchanged copy in `PREP/coverage/samples.tsv` (or `samples.tsv.gz` for a gzipped original). Older alignments lacking the screen require a separate new `align` run with copy evidence.
+
+Create a tab-separated file with these four columns. Each `taxon` is the exact sample ID in the study, including any accession suffix. Paths are relative to this sheet or absolute. Supply synchronized paired-end, four-line Phred+33 FASTQ files, plain or gzip compressed. A subset of samples is fine. Use a unique library name per sample and a distinct pair of files per row.
+
+```text
+taxon	library	r1	r2
+plant_A	leaf	reads/A_leaf_R1.fq.gz	reads/A_leaf_R2.fq.gz
+plant_A	flower	reads/A_flower_R1.fq.gz	reads/A_flower_R2.fq.gz
+plant_B	flower	reads/B_flower_R1.fq.gz	reads/B_flower_R2.fq.gz
+```
+
+```bash
+twig locus-revise -i ALIGNED -o REVISED \
+    --rna-libraries libraries.tsv --workers 4 --groups OG2537
+```
+
+Omit `--groups` to check all flagged groups, or select a specific child such as `OG2537.2`. The parent provides the competing copies even when checking one child. Twig verifies the baseline and uses MAFFT to locate markers in each relevant parent. Only held representatives and retained warnings get read tests. Twig streams each relevant library once against all targets for that sample. `--workers` limits simultaneous samples and defaults to one. `--timeout` limits each marker alignment and family trial. Genome-search options and per-family calibration overrides are incompatible with RNA revision.
+
+### Reading the evidence
+
+- `junctions.tsv` gives the screen action, diagnostic positions in the original CDS, link counts, assessment, possible replacement and trial outcome. No registered library, insufficient markers or inadequate linkage leaves the baseline unchanged.
+- `libraries.tsv` lists input digests, pairs, fragment counts and distinct mapped starts per library and target. **L** and **R** identify the copy supported by each arm of the flagged transcript. **LL** and **RR** are the two unmixed paths. **LR** is the assembled switch, **RL** its reciprocal. Transcript IDs in the count columns denote exact continuous spans in a single read. A pair counts once per target. Counts across targets can overlap.
+- `revision.json` records the command, timing, input provenance and output checksums. `trials/` holds separate realignments and `proposals.tsv` lists those that passed. Inspect these before accepting a change.
+
+Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other biological taxa in its copy. A **likely assembly artifact** requires zero mixed links across libraries, plus at least 20 unmixed links in one library with at least three distinct fragment starts for each copy. Mixed links prompt review. Even consistent junction support cannot establish genomic gene conversion. Divergent or indel-rich transcripts and short reads may be uninformative.
+
+A replacement must be a unique, unflagged alternative from the original selection group, sample, parent and assigned copy. One qualifying library must show at least three distinct starts spanning the alternative's exact junction. Twig replays the affected family with its saved settings and coverage rule. A proposal requires the requested membership change, no other tip changes and eligible final coverage. An already withheld transcript without a replacement needs no trial.
+
+### Accepting a proposal
+
+Review the proposed FASTAs and keep only the rows you approve in a copy of `proposals.tsv` named `approved.tsv` in the same directory. Other families keep their baseline decisions. To publish a separate handoff, run
+
+```bash
+twig review apply --align ALIGNED --reviews REVISED/approved.tsv -o REVIEWED
+```
+
+The original alignments, prepared CDS and tree inputs are preserved. A revised alignment requires a new tree fit if you adopt it.
 
 ## Worked example — the missing lettuce homolog in OG0012322
 

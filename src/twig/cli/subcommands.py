@@ -451,6 +451,112 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
     return parser
 
 
+def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure CDS and protein extraction from genome and GFF inputs.
+
+    Parameters
+    ----------
+    parser : ArgumentParser, optional
+        Parent subparser collection.
+
+    Returns
+    -------
+    ArgumentParser
+        Configured command.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If registration conflicts with another command.
+    """
+    parser = command_parser(
+        parser,
+        "extract",
+        "Derive CDS and protein FASTAs from genome and GFF paths in samples.tsv.",
+        usage="twig extract -i TSV -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+              twig extract \
+                -i samples.tsv \
+                -o extracted/
+
+              twig extract \
+                -i samples.tsv \
+                -o extracted-all/ \
+                --derive all \
+                --workers 4
+
+            Sample manifest
+              Each row needs taxon (or sample), genome and gff. Rows that
+              already supply both cds and pep are copied unchanged unless
+              --derive all is given. An optional seqid_map column points to a
+              two-column TSV (gff_seqid, fasta_seqid) for GFFs whose contig
+              names differ from the genome FASTA; Twig writes a renamed GFF.
+
+            Output
+              samples.tsv          completed manifest for diamond-pw and prepare
+              derived/S.cds.fa.gz  phase-trimmed CDS, one record per CDS model
+              derived/S.pep.fa.gz  code-1 translation without terminal stop
+              derived/S.models.tsv per-model status, flags and comparison
+                                   with any provided CDS or PEP
+              extract.json         input and output checksums and counts
+        """),
+    )
+    parser.description = _command_outline(
+        "derive CDS and proteins from a genome and GFF",
+        "Start here when an annotated genome lacks protein or CDS FASTAs. "
+        "Twig rebuilds every CDS model from the genome using the GFF "
+        "coordinates and phases, translates it with the standard code, and "
+        "writes a completed samples.tsv that points to the new files.",
+        "Models with missing contigs, out-of-bounds or overlapping CDS are "
+        "excluded and listed. Partial models and internal stops are kept and "
+        "flagged. Provided CDS or PEP files are compared by sequence.",
+    )
+    io = parser.add_argument_group("Input and output")
+    options = parser.add_argument_group("Extraction")
+    runtime = parser.add_argument_group("Execution")
+    io.add_argument(
+        "-i",
+        "--samples",
+        type=Path,
+        required=True,
+        metavar="TSV",
+        help="Sample manifest with genome and gff paths.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New directory for derived/, samples.tsv and extract.json.",
+    )
+    options.add_argument(
+        "--derive",
+        choices=("missing", "all"),
+        default="missing",
+        metavar="MODE",
+        help="missing (default) derives rows lacking cds or pep; all rebuilds every genome row and compares with provided files.",
+    )
+    runtime.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Samples processed concurrently (default: %(default)s).",
+    )
+    runtime.add_argument(
+        "-l",
+        "--log-level",
+        type=str,
+        metavar="level",
+        default="INFO",
+        help="stderr logging level (DEBUG, [INFO], WARNING, ERROR)",
+    )
+    return parser
+
+
 def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Configure all-pairs protein search and preflight.
 

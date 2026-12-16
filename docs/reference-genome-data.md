@@ -22,6 +22,32 @@ Choose coding sequences from the CDS export rather than the full transcript
 FASTA, which can contain untranslated regions. The protein and CDS FASTAs
 can use different IDs if Twig can link them through annotation evidence.
 
+### Derive missing CDS and protein FASTAs
+
+If a release provides only a genome and GFF, `twig extract` rebuilds each
+CDS model from the genome using the GFF coordinates and phases and
+translates it with the standard genetic code. It writes the FASTAs under
+`derived/` in a new output directory together with a completed
+`samples.tsv` that points to them. Use that manifest for `diamond-pw` and
+`prepare`.
+
+```bash
+twig extract -i samples.tsv -o extracted/
+twig diamond-pw --samples extracted/samples.tsv --check-only
+```
+
+Rows that already supply both `cds` and `pep` are copied unchanged. Use
+`--derive all` to rebuild every genome row; any provided files are then
+compared by sequence and recorded in `provided_cds` and `provided_pep`.
+`derived/<sample>.models.tsv` lists every model with its status: models on
+missing contigs or with out-of-bounds or overlapping CDS are excluded, and
+partial models, internal stops and special-translation annotations are
+kept and flagged. When the GFF names contigs differently from the genome
+FASTA, add a `seqid_map` column pointing to a two-column TSV
+(`gff_seqid`, `fasta_seqid`); Twig writes a renamed GFF to `derived/` and
+uses it in the completed manifest. `extract.json` records input and output
+checksums and per-sample counts.
+
 ## Format the sample table
 
 - Include a header row with the exact column names shown below.

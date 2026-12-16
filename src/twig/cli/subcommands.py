@@ -739,6 +739,13 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Concurrent searches (default: %(default)s). Total search threads are jobs times threads.",
         metavar="N",
     )
+    runtime.add_argument(
+        "--stall-minutes",
+        type=int,
+        default=30,
+        metavar="N",
+        help="Stop and retry a DIAMOND search (twice) that uses no CPU for N minutes; 0 disables (default: %(default)s).",
+    )
     _add_tmpdir(runtime)
     runtime.add_argument(
         "-d",

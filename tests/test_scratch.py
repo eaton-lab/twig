@@ -145,9 +145,18 @@ def test_diamond_pw_passes_run_scratch(tmp_path, monkeypatch):
     from twig.seqlab import diamond_pw
 
     seen = []
-    monkeypatch.setattr(
-        diamond_pw.subprocess, "run", lambda cmd, **kw: seen.append(cmd)
-    )
+
+    class Done:
+        pid = 1
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            seen.append(cmd)
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(diamond_pw.subprocess, "Popen", Done)
     args = Namespace(
         threads=1,
         max_target_seqs=None,
@@ -158,3 +167,93 @@ def test_diamond_pw_passes_run_scratch(tmp_path, monkeypatch):
     diamond_pw._blast_pair("diamond", "q.fa", "db", tmp_path / "o.gz", args)
     cmd = seen[0]
     assert cmd[cmd.index("--tmpdir") + 1] == str(tmp_path)
+
+
+def test_diamond_watchdog_retries_then_fails_a_hung_search(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    from twig.seqlab import diamond_pw
+
+    started = []
+
+    class Hung:
+        pid = 1
+        returncode = None
+
+        def __init__(self, cmd, **kw):
+            started.append(cmd)
+
+        def wait(self, timeout=None):
+            if timeout is not None and self.returncode is None:
+                raise diamond_pw.subprocess.TimeoutExpired("diamond", timeout)
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(diamond_pw.subprocess, "Popen", Hung)
+    monkeypatch.setattr(diamond_pw, "_cpu_ticks", lambda pid: 5)
+    monkeypatch.setattr(diamond_pw, "_POLL_SECONDS", 0)
+    args = Namespace(
+        threads=1,
+        max_target_seqs=None,
+        evalue=1e-3,
+        min_bitscore=None,
+        scratch=tmp_path,
+        stall_minutes=1e-6,
+    )
+    with pytest.raises(diamond_pw.DiamondStalled, match="no CPU"):
+        diamond_pw._blast_pair("diamond", "q.fa", "db", tmp_path / "o.gz", args)
+    assert len(started) == 1 + diamond_pw.STALL_RETRIES
+
+
+def test_diamond_watchdog_lets_a_busy_search_finish(tmp_path, monkeypatch):
+    from argparse import Namespace
+
+    from twig.seqlab import diamond_pw
+
+    ticks = iter(range(100))
+
+    class Busy:
+        pid = 1
+        returncode = None
+        polls = 0
+
+        def __init__(self, cmd, **kw):
+            pass
+
+        def wait(self, timeout=None):
+            Busy.polls += 1
+            if Busy.polls < 4:
+                raise diamond_pw.subprocess.TimeoutExpired("diamond", timeout)
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            raise AssertionError("a busy search must not be killed")
+
+    monkeypatch.setattr(diamond_pw.subprocess, "Popen", Busy)
+    monkeypatch.setattr(diamond_pw, "_cpu_ticks", lambda pid: next(ticks))
+    args = Namespace(
+        threads=1,
+        max_target_seqs=None,
+        evalue=1e-3,
+        min_bitscore=None,
+        scratch=tmp_path,
+        stall_minutes=1e-6,
+    )
+    diamond_pw._blast_pair("diamond", "q.fa", "db", tmp_path / "o.gz", args)
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="needs /proc")
+def test_watch_stops_a_real_idle_process():
+    import subprocess
+
+    from twig.seqlab import diamond_pw
+
+    assert isinstance(diamond_pw._cpu_ticks(os.getpid()), int)
+    proc = subprocess.Popen(["sleep", "30"])
+    assert diamond_pw._watch(proc, limit_seconds=0.2, poll=0.1) is False
+    assert proc.returncode is not None
+    quick = subprocess.Popen(["true"])
+    assert diamond_pw._watch(quick, limit_seconds=5, poll=0.1) is True

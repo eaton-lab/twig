@@ -15,6 +15,7 @@ from loguru import logger
 from twig.cli.receipt import _Invocation
 from twig.seqlab.diamond_bl import resolve_diamond_binary
 from twig.seqlab.diamond_pw import (
+    STALL_MINUTES,
     _blast_pair,
     _databases,
     _extension,
@@ -118,6 +119,7 @@ def _initialize_diamond(args):
                 else str(root / "databases"),
                 "jobs": args.jobs,
                 "threads": args.threads,
+                "stall_minutes": getattr(args, "stall_minutes", STALL_MINUTES),
                 "parent_pairs": {f"{i}:{j}": r for (i, j), r in inherited.items()},
                 "invocation": {
                     k: attempt[k] for k in ("command", "started_at", "attempt_id")
@@ -279,6 +281,7 @@ def _search_batch(root, args, pairs, cfg, fd):
         min_bitscore=config["min_score"],
         evalue=config["evalue"],
         max_target_seqs=config["max_targets"],
+        stall_minutes=cfg.get("stall_minutes", STALL_MINUTES),
     )
     invocation = _Invocation(args)
     with (

@@ -284,6 +284,55 @@ def _databases(args, dbdir, binary, stage, version, targets):
     return dbs
 
 
+# A DIAMOND search that uses no CPU for this long is treated as hung. DIAMOND
+# 2.1.x can deadlock nondeterministically mid-search (bbuchfink/diamond#732);
+# a retry of the same pair normally completes.
+STALL_MINUTES = 30
+STALL_RETRIES = 2
+_POLL_SECONDS = 60
+
+
+class DiamondStalled(subprocess.CalledProcessError):
+    """DIAMOND made no CPU progress within the stall limit on every attempt."""
+
+    def __str__(self):
+        return (
+            f"DIAMOND used no CPU for {self.output} minutes on each of "
+            f"{self.stderr} attempts and was stopped"
+        )
+
+
+def _cpu_ticks(pid):
+    """Return user+system CPU ticks of a process and its reaped children."""
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return None
+    # After the command name: field 14-17 of stat are utime, stime, cutime,
+    # cstime, i.e. indices 11-14 once pid and comm are removed.
+    return sum(int(v) for v in fields[11:15])
+
+
+def _watch(proc, limit_seconds, poll=_POLL_SECONDS):
+    """Wait for ``proc``; kill it and return False if its CPU time stops rising."""
+    last = _cpu_ticks(proc.pid)
+    quiet_since = monotonic()
+    while True:
+        try:
+            proc.wait(timeout=poll)
+            return True
+        except subprocess.TimeoutExpired:
+            pass
+        ticks = _cpu_ticks(proc.pid)
+        # Unknown CPU time (no /proc) never counts as a stall.
+        if ticks is None or last is None or ticks > last:
+            last, quiet_since = ticks, monotonic()
+        elif monotonic() - quiet_since >= limit_seconds:
+            proc.kill()
+            proc.wait()
+            return False
+
+
 def _blast_pair(binary, query, database, output, args):
     cmd = [
         str(binary),
@@ -319,7 +368,27 @@ def _blast_pair(binary, query, database, output, args):
         if args.min_bitscore is None
         else ["--min-score", str(args.min_bitscore)]
     )
-    subprocess.run(cmd, check=True, pass_fds=getattr(args, "worker_fds", ()))
+    stall = getattr(args, "stall_minutes", STALL_MINUTES)
+    attempts = 1 + STALL_RETRIES if stall else 1
+    for attempt in range(1, attempts + 1):
+        proc = subprocess.Popen(cmd, pass_fds=getattr(args, "worker_fds", ()))
+        finished = _watch(proc, stall * 60) if stall else proc.wait() is not None
+        if finished:
+            if proc.returncode:
+                raise subprocess.CalledProcessError(proc.returncode, cmd)
+            return
+        Path(output).unlink(missing_ok=True)
+        logger.warning(
+            "DIAMOND used no CPU for {} minutes on {} vs {} (attempt {} of {}); "
+            "stopped it{}",
+            stall,
+            Path(query).name,
+            Path(database).name,
+            attempt,
+            attempts,
+            " and retrying" if attempt < attempts else "",
+        )
+    raise DiamondStalled(-9, cmd, output=stall, stderr=attempts)
 
 
 def _run_pairs(run_pair, pairs, samples, jobs):
@@ -731,6 +800,7 @@ def _run_search(args, started_at, started):
             and (not math.isfinite(args.min_bitscore) or args.min_bitscore < 0)
         )
         or (args.max_target_seqs is not None and args.max_target_seqs < 0)
+        or getattr(args, "stall_minutes", STALL_MINUTES) < 0
     ):
         raise TwigError("Invalid DIAMOND resource or scoring setting")
     if slurm_init is not None:

@@ -91,6 +91,14 @@ twig align -i PREP -o CORE --reference-map REFS --split-copies \
 - By default, at least 50% of both the informative core and the query must overlap, with at least the configured number of shared sites and 40% amino acid identity across those sites. Both fractions are adjustable. These are experimental thresholds pending biological validation.
 - Inspect `twig-align/OG1.1/aligned.nt.fa.engine.json` for the placement, overlap, agreement and exclusion reason for each representative. The usual post-filter still operates on the resulting combined alignment and may remove rows or columns. Check `copies.tsv` for final retention.
 
+### Reviewing core placements and coverage
+
+Local runs and finalized Slurm arrays publish `core-audit.tsv` alongside `copies.tsv`. Each row follows one representative through placement and filtering. The table includes rejected placements and representatives in rejected copies. Families that never reach a placement decision have no rows. For all original inputs, including isoforms removed earlier, see `copies.tsv`.
+
+- Filter `flags` for `alternative_frame_hit`. Follow `frame_route` and `frame_reason` to see which calls cleared locally and which needed MACSE. A blank route means no reassessment. Check `macse` to see whether placement was attempted. `markers` contains JSON with offsets in the trimmed CDS, and `partial_codons_1based` uses the combined alignment before filtering. Open `engine_path` relative to the alignment project for the supporting intervals and peer evidence.
+- Check `placed_by` and `placement_reason` alongside the shared-site counts, `overlap` and `identity`. These scores apply to screened additions. A sequence that passed placement can still be removed by post-filtering. Check `post_status` for retention and `family_coverage` for the copy's coverage decision. A value of 1 in `tree_eligible` means the sequence entered the default alignment handoff. Review can still exclude it, and tree inference may be pending.
+- Filter `low_coverage` for 1 to review short sequences in the core **and** additions. Twig warns below 50% `post_coverage`, calculated as complete A/C/G/T sense codons divided by all codon columns in the final filtered alignment. Gaps, ambiguous or masked triplets and stops contribute only to the denominator. An excluded row has blank coverage. A short sequence may have passed the earlier overlap screen because that screen uses informative core sites. The warning is independent of `--core-min-overlap` and never removes a sequence.
+
 ### How the fixed core handles competing reading frames
 
 A short protein match after skipping one or two bases can come from an unusual translation at the end of a discarded isoform. With `--core-first`, Twig keeps the original `alternative_frame_hit` flag and checks each surviving interval against the actual representatives of this copy. This check uses saved DIAMOND blocks and reference projections. It adds no searches.

@@ -6,7 +6,7 @@ from tempfile import gettempdir
 from textwrap import dedent
 
 from twig.cli.help import TwigHelpFormatter, _command_outline, command_parser
-from twig.seqlab.enrichment_options import TERMINAL_MODES, _HYBRID_DEFAULTS, _cli_method
+from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, TERMINAL_MODES, _cli_method
 
 TMPDIR = gettempdir()
 
@@ -1786,7 +1786,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     scientific.add_argument(
         "--core-first",
         action="store_true",
-        help="With --split-copies, recheck alternative frames after representative selection, align supported copies first and screen additions against the fixed core (experimental, default off).",
+        help="With --split-copies, recheck alternative frames after representative selection, align supported copies first and screen additions against the fixed core. See core-audit.tsv for placement and coverage warnings (experimental, default off).",
     )
     scientific.add_argument(
         "--add-after-core",

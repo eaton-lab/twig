@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from loguru import logger
+
 from twig.cli.main import main as twig
 from twig.locus.annotation import _translate
 from twig.locus.projection_calls import _call, _protect
@@ -483,7 +484,16 @@ def test_core_first_project(tmp_path, monkeypatch):
     command = "align -i PREP --groups OG1 --reference-map MAP --split-copies --core-first --workers 1 "
     assert twig(command + "-o INVALID --add-after-core missing") == 1
     assert twig(command + "-o TEST --add-after-core E") == 0
+    audit = Path("TEST/core-audit.tsv")
+    assert audit.is_symlink()
+    before = audit.read_bytes()
+    with audit.open() as fh:
+        records = list(csv.DictReader(fh, delimiter="\t"))
+    assert len(records) == 10
+    assert {r["placed_by"] for r in records} == {"backbone", "addfragments"}
+    assert all(r["tree_eligible"] == "1" and r["low_coverage"] == "0" for r in records)
     assert twig(command + "-o TEST --add-after-core E --resume") == 0
+    assert audit.read_bytes() == before
     assert twig(command + "-o TEST --add-after-core D --resume") == 1
     for g in ("OG1.1", "OG1.2"):
         folder = Path("TEST/twig-align") / g
@@ -498,6 +508,15 @@ def test_core_first_project(tmp_path, monkeypatch):
     assert twig(command + "-o HELD --add-after-core C D E --slurm-init") == 0
     assert twig("align -o HELD --batch 0 --workers 1") == 0
     assert Path("HELD/families.tsv").read_text().count("rejected") == 2
+    with Path("HELD/core-audit.tsv").open() as fh:
+        rejected = list(csv.DictReader(fh, delimiter="\t"))
+    assert len(rejected) == 10
+    assert all(
+        r["placement_reason"] == "too_few_independent_core_taxa"
+        and r["post_status"] == "family_rejected"
+        and not r["post_coverage"]
+        for r in rejected
+    )
     table.write_text("modified")
     assert twig(command + "-o BROKEN") == 1
 

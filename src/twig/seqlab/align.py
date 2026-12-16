@@ -1031,6 +1031,7 @@ def _run_panel(
         root,
         scratch,
         alignments,
+        core_first=bool(signature.get("locus_evidence", {}).get("core_first")),
         adaptive_post=signature.get("adaptive_post", False)
         or signature.get("homology_preview") in TERMINAL_MODES,
     )

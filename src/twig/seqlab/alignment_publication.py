@@ -19,9 +19,14 @@ def _switch(path, target, scratch):
     os.replace(link, path)
 
 
-def _publish(root, scratch, alignments, *, adaptive_post=False):
+def _publish(root, scratch, alignments, *, adaptive_post=False, core_first=False):
     """Publish all tables together after binding each selected file to its attempt."""
     tables = _TABLES
+    if core_first:
+        from twig.seqlab.core_report import _core_report
+
+        _core_report(root, scratch)
+        tables += ("core-audit.tsv",)
     if adaptive_post:
         from twig.seqlab.post_report import _post_report
 

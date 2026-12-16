@@ -19,8 +19,8 @@ from twig.cli.receipt import _Invocation
 from twig.seqlab.align_settings import _read_settings
 from twig.seqlab.alignment_provenance import _alignment_code
 from twig.seqlab.alignment_publication import _publish
-from twig.seqlab.family_workflow import _load_panel
 from twig.seqlab.enrichment_options import TERMINAL_MODES
+from twig.seqlab.family_workflow import _load_panel
 from twig.utils import TwigError
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import digest_file
@@ -85,13 +85,14 @@ def _publish_alignments(root, signature):
             root,
             scratch,
             sources,
+            core_first=bool(signature.get("locus_evidence", {}).get("core_first")),
             adaptive_post=signature.get("adaptive_post", False)
             or signature.get("homology_preview") in TERMINAL_MODES,
         )
 
 
 def _checked_panel(signature, groups, root=None):
-    from twig.seqlab.locus_evidence import _original_groups, _frozen_panel
+    from twig.seqlab.locus_evidence import _frozen_panel, _original_groups
 
     prepared = Path(signature["prepared"])
     evidence = signature.get("locus_evidence")

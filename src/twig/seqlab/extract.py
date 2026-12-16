@@ -257,20 +257,32 @@ def _fill_phases(source, dest, phases):
             out.write(line)
 
 
-def _coding(model):
+def _infer_frame(raw):
+    """Return (frame, clean frames): frame 0 unless exactly one other is clean."""
+    clean = [o for o in range(3) if "*" not in _strip_stop(_translate(raw[o:]))]
+    return (0 if 0 in clean or len(clean) != 1 else clean[0]), clean
+
+
+# A wrong phase column is reported when it affects at least this many models
+# and this share of the sample; scattered partial models stay below both.
+_SUSPECT_MIN = 20
+_SUSPECT_FRACTION = 0.01
+
+
+def _coding(model, infer=False):
     """Return phase-trimmed CDS in transcript order with any separate GTF stop.
 
-    When the GFF omits phases, the reading frame of the first CDS row is
-    inferred: frame 0 is kept unless it has internal stops and exactly one
-    other frame has none. The inferred phases are returned for every row.
+    When the GFF omits phases, or ``infer`` is set for a GFF whose phase column
+    is unreliable, the reading frame of the first CDS row is inferred: frame 0
+    is kept unless it has internal stops and exactly one other frame has none.
+    The inferred phases are returned for every row.
     """
     features = model["features"]
     raw = "".join(f["sequence"] for f in features)
-    missing = any(f["phase"] is None for f in features)
+    missing = infer or any(f["phase"] is None for f in features)
     initial, flag = features[0]["phase"] or 0, ""
     if missing:
-        clean = [o for o in range(3) if "*" not in _strip_stop(_translate(raw[o:]))]
-        initial = 0 if 0 in clean or len(clean) != 1 else clean[0]
+        initial, clean = _infer_frame(raw)
         flag = f"phase_inferred_{initial}" if clean else "phase_unresolved"
     coding = raw[initial:]
     stops = sorted(
@@ -328,16 +340,16 @@ def _match(sequence, digests, normal):
 
 def _derive(task):
     """Write one sample's CDS and protein FASTAs and return its receipt entry."""
-    name, genome, gff, aliases_path, provided, folder, skip = task
+    name, genome, gff, aliases_path, provided, policy, folder, skip = task
     try:
         return _derive_sample(
-            name, genome, gff, aliases_path, provided, Path(folder), set(skip)
+            name, genome, gff, aliases_path, provided, policy, Path(folder), set(skip)
         )
     except TwigError as exc:
         raise TwigError(f"{name}: {exc}") from exc
 
 
-def _derive_sample(name, genome, gff, aliases_path, provided, folder, skip):
+def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, skip):  # noqa: E501
     aliases = _seqid_map(Path(aliases_path)) if aliases_path else {}
     staged = folder / f".{name}.gff3.gz"
     normal = _normalize(Path(gff), staged, aliases)
@@ -368,6 +380,8 @@ def _derive_sample(name, genome, gff, aliases_path, provided, folder, skip):
             "unsupported_convention",
             "phase_inferred",
             "phase_unresolved",
+            "phase_changed",
+            "gff_phase_suspect",
             "provided_cds_identical",
             "provided_pep_identical",
         ),
@@ -395,11 +409,25 @@ def _derive_sample(name, genome, gff, aliases_path, provided, folder, skip):
                 counts["excluded_seqid"] += "excluded_seqid" in issues
                 writer.writerow([*row, "", "", "excluded", ",".join(issues), "", ""])
                 continue
-            coding, initial, inferred, filled = _coding(model)
+            infer = policy == "infer"
+            coding, initial, inferred, filled = _coding(model, infer=infer)
             phases.update(filled)
             translated = _translate(coding)
             protein = _strip_stop(translated)
             flags = [i for i in issues if not (inferred and i.endswith("_phase"))]
+            stated = first["phase"]
+            if infer and stated is not None and stated != initial:
+                counts["phase_changed"] += 1
+            elif not inferred and "*" in protein:
+                # Detection only: a stated phase that leaves internal stops while
+                # the sequence alone gives a clean frame points at a wrong phase
+                # column. Counted so run_extract can warn; output is unchanged.
+                frame, clean = _infer_frame(
+                    "".join(f["sequence"] for f in model["features"])
+                )
+                if frame in clean and frame != initial:
+                    flags.append("gff_phase_suspect")
+                    counts["gff_phase_suspect"] += 1
             if inferred:
                 flags.append(inferred)
                 key = (
@@ -504,7 +532,10 @@ def run_extract(args):
             )
         if derive and row.get("genetic_code", "1") != "1":
             raise TwigError(f"{name}: extraction supports genetic code 1 only")
-        plan[name] = dict(derive=derive, paths=paths, gff=gff, row=row)
+        policy = row.get("cds_phase") or "gff"
+        if policy not in ("gff", "infer"):
+            raise TwigError(f"{name}: cds_phase must be gff or infer (got {policy!r})")
+        plan[name] = dict(derive=derive, paths=paths, gff=gff, row=row, policy=policy)
         if derive:
             provided = {k: str(paths[k]) for k in ("cds", "pep") if k in paths}
             tasks.append(
@@ -514,6 +545,7 @@ def run_extract(args):
                     str(gff),
                     str(paths["seqid_map"]) if "seqid_map" in paths else "",
                     provided,
+                    policy,
                 )
             )
     if not tasks:
@@ -567,6 +599,29 @@ def run_extract(args):
             )
             if not counts["written"]:
                 raise TwigError(f"{name}: no CDS models could be reconstructed")
+            suspect = counts["gff_phase_suspect"]
+            if suspect >= max(_SUSPECT_MIN, _SUSPECT_FRACTION * counts["models"]):
+                logger.warning(
+                    "{}: {:,} of {:,} models ({:.0%}) have internal stops under the "
+                    "GFF phases but translate cleanly with the frame inferred from "
+                    "the sequence. The phase column is likely wrong in this GFF. "
+                    "To use inferred frames, set cds_phase=infer for this sample in "
+                    "samples.tsv and rerun. Affected models are flagged "
+                    "gff_phase_suspect in {}.",
+                    name,
+                    suspect,
+                    counts["models"],
+                    suspect / counts["models"],
+                    output / "derived" / f"{name}.models.tsv",
+                )
+            if plan[name]["policy"] == "infer":
+                logger.warning(
+                    "{}: using frames inferred from the sequence (cds_phase=infer); "
+                    "{:,} models changed from their GFF phase and are flagged "
+                    "phase_inferred_N.",
+                    name,
+                    counts["phase_changed"],
+                )
             plan[name]["counts"] = counts
             plan[name]["normalized"] = normal
             plan[name]["gff_written"] = gff_written
@@ -606,6 +661,7 @@ def run_extract(args):
                 row[key] = str(path)
             entry = dict(
                 derived=item["derive"],
+                phase_policy=item["policy"],
                 inputs={
                     k: dict(path=str(p), sha256=digest_file(p))
                     for k, p in item["paths"].items()

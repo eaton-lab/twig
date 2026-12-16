@@ -56,6 +56,17 @@ model's flags say whether its phase was inferred or unresolved.
 Use `--exclude-seqids ChrC ChrM` (names as in the genome FASTA) to keep
 organellar or other contigs out of the protein set; their models are listed
 as `excluded_seqid` and the genome and GFF are left unchanged.
+
+**Wrong phase column.** Some GFF exports give a nonzero phase to CDS that
+start at ATG, which shifts every protein by one or two bases. `twig extract`
+checks each sample: models whose stated phase leaves internal stops but whose
+sequence alone gives a clean frame are flagged `gff_phase_suspect`. When that
+covers at least 20 models and 1% of the sample, it logs a warning naming the
+sample. Nothing changes until you opt in by adding a `cds_phase` column to
+`samples.tsv` with `infer` for that sample (`gff`, the default, uses the GFF).
+Inferred frames are logged, flagged `phase_inferred_N`, counted as
+`phase_changed` in `extract.json`, and written into the sample's normalized GFF.
+Confirm against the authors' CDS when one is available.
 `extract.json` records input and output checksums and per-sample counts.
 
 ## Format the sample table

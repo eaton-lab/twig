@@ -222,3 +222,62 @@ def test_exclude_seqids(tmp_path):
     assert set(_read(out / "derived" / "A.pep.fa.gz")) == {"g1.t1", "g1.t2"}
     counts = json.loads((out / "extract.json").read_text())["samples"]["A"]["counts"]
     assert counts["excluded_seqid"] == 1 and counts["excluded"] == 2
+
+
+def _wrong_phase_panel(tmp_path, extra=""):
+    """25 single-exon genes that start at ATG but carry GFF phase 2."""
+    gene = "ATGAATGAAAAATAG"  # MNEK*; skipping two bases gives E*KI
+    spacer = "TTTTTTTTTT"
+    chrom = spacer + "".join(gene + spacer for _ in range(25))
+    genome = tmp_path / "g.fa"
+    genome.write_text(f">c1\n{chrom}\n")
+    lines = ["##gff-version 3"]
+    for i in range(25):
+        start = len(spacer) + 1 + i * (len(gene) + len(spacer))
+        end = start + len(gene) - 1
+        lines += [
+            f"c1\tx\tgene\t{start}\t{end}\t.\t+\t.\tID=g{i}",
+            f"c1\tx\tmRNA\t{start}\t{end}\t.\t+\t.\tID=g{i}.t;Parent=g{i}",
+            f"c1\tx\tCDS\t{start}\t{end}\t.\t+\t2\tParent=g{i}.t",
+        ]
+    gff = tmp_path / "a.gff3"
+    gff.write_text("\n".join(lines) + "\n")
+    samples = tmp_path / "samples.tsv"
+    head = "taxon\tgenome\tgff" + ("\tcds_phase" if extra else "")
+    samples.write_text(f"{head}\nW\tg.fa\ta.gff3{chr(9) + extra if extra else ''}\n")
+    return samples
+
+
+def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
+    from twig.seqlab import extract
+
+    messages = []
+    monkeypatch.setattr(
+        extract.logger, "warning", lambda text, *a: messages.append(text.format(*a))
+    )
+    samples = _wrong_phase_panel(tmp_path)
+    out = tmp_path / "gff"
+    run_extract(_args(samples, out))
+    entry = json.loads((out / "extract.json").read_text())["samples"]["W"]
+    assert entry["phase_policy"] == "gff"
+    assert entry["counts"]["gff_phase_suspect"] == 25
+    assert entry["counts"]["internal_stop"] == 25
+    assert any("cds_phase=infer" in m for m in messages)
+
+    fixed = tmp_path / "fixed"
+    fixed.mkdir()
+    samples = _wrong_phase_panel(fixed, extra="infer")
+    run_extract(_args(samples, fixed / "out"))
+    entry = json.loads((fixed / "out" / "extract.json").read_text())["samples"]["W"]
+    assert entry["phase_policy"] == "infer"
+    assert entry["counts"]["phase_changed"] == 25
+    assert entry["counts"]["internal_stop"] == 0
+    assert set(_read(fixed / "out" / "derived" / "W.pep.fa.gz").values()) == {"MNEK"}
+    with gzip.open(fixed / "out" / "derived" / "W.gff3.gz", "rt") as stream:
+        phases = {line.split("\t")[7] for line in stream if "\tCDS\t" in line}
+    assert phases == {"0"}
+
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    with pytest.raises(TwigError, match="cds_phase must be gff or infer"):
+        run_extract(_args(_wrong_phase_panel(bad, extra="maybe"), bad / "out"))

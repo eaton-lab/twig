@@ -128,10 +128,11 @@ def _review_frame(name, row, selected, guide, minimum):
     return dict(route="macse", reason="unresolved_local_frame", intervals=windows)
 
 
-def _check_frames(args, projected, additions, work, reviews):
-    """Test unresolved rows by codon-aware enrichment, never realigning the core."""
+def _enrich_frames(args, projected, additions, work, reviews):
+    """Return the verified nucleotide placement, including partial codons."""
     from twig.seqlab.align_cds import (
         _align_to_backbone,
+        _BackboneChanged,
         _profile_records,
         _write_fasta_records,
     )
@@ -149,8 +150,16 @@ def _check_frames(args, projected, additions, work, reviews):
     check.outpath = work / "frame-aligned.fa"
     check.seq_lr = [".*"]
     check._source_names = {v: k for k, v in ids.items()}
-    _align_to_backbone(check, base, True, False, stage_snapshot=False)
+    try:
+        _align_to_backbone(check, base, True, False, stage_snapshot=False)
+    except _BackboneChanged:
+        # A changed profile provides no valid placements. Keep the independently
+        # aligned core and ordinary additions. Other backend errors propagate.
+        for name in additions:
+            reviews[name]["macse"] = "changed_core"
+        return projected, dict.fromkeys(additions, "macse_changed_core")
     aligned = _profile_records(check.outpath, aligned=True)
+    placed = {name: aligned[ids[name]] for name in projected}
     excluded = {}
     for name, seq in additions.items():
         rec = reviews[name]
@@ -159,6 +168,7 @@ def _check_frames(args, projected, additions, work, reviews):
             rec["macse"] = "not_placed"
             excluded[name] = "macse_not_placed"
             continue
+        placed[name] = row
         # A partial codon at either end is padding, not an internal shift.
         intervals = [v["trimmed_nt"] for v in rec.get("intervals", [])]
         markers = [
@@ -175,7 +185,6 @@ def _check_frames(args, projected, additions, work, reviews):
         rec["markers"] = markers
         if any(m["internal"] for m in markers):
             rec["macse"] = "internal_partial_codon"
-            excluded[name] = "macse_internal_frame_marker"
         else:
             rec["macse"] = "terminal_padding" if markers else "no_marker"
-    return excluded
+    return placed, excluded

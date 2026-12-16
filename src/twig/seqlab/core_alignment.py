@@ -10,7 +10,7 @@ from loguru import logger
 from twig.locus.annotation import _translate
 from twig.seqlab.adaptive_enrichment import _extend
 from twig.seqlab.alignment_identity import _sample_taxon
-from twig.seqlab.core_frames import _check_frames, _review_frame
+from twig.seqlab.core_frames import _enrich_frames, _review_frame
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, record_stage
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -69,7 +69,7 @@ def _guide(options, members, policy):
 def _profile(msa, taxa, minimum):
     """Build a consensus with at most one observation per biological taxon per column."""
     names = list(msa)
-    quorum = max(minimum, (len(set(taxa.values())) + 1) // 2)
+    quorum = max(minimum, (len({taxa[n] for n in names}) + 1) // 2)
     profile = []
     for col in zip(*msa.values(), strict=True):
         residues = defaultdict(set)
@@ -89,12 +89,13 @@ def _profile(msa, taxa, minimum):
     return profile
 
 
-def _assess(sequence, profile, minimum, options):
+def _assess(sequence, profile, minimum, options, method="addfragments"):
     """Require enough of the core and enough of the query to overlap."""
     shared = sum(
-        aa != "-" and ref is not None for aa, ref in zip(sequence, profile, strict=True)
+        aa not in "-X" and ref is not None
+        for aa, ref in zip(sequence, profile, strict=True)
     )
-    agree = sum(aa == ref for aa, ref in zip(sequence, profile))
+    agree = sum(aa not in "-X" and aa == ref for aa, ref in zip(sequence, profile))
     sites = sum(x is not None for x in profile)
     query = len(sequence.replace("-", ""))
     overlap = shared / max(1, sites, query)
@@ -114,70 +115,144 @@ def _assess(sequence, profile, minimum, options):
         overlap=overlap,
         identity=identity,
         reason=reason,
-        placed_by="excluded" if reason else "addfragments",
+        placed_by="excluded" if reason else method,
     )
 
 
-def _extend_core(
-    msa,
-    additions,
-    guide,
-    min_taxa,
-    min_sites,
-    work,
-    decisions,
-    *,
-    args,
-    records,
-    reviews,
-):
-    """Fit query fragments to a fixed alignment and remove rejected-only columns."""
-    taxa = {n: _sample_taxon(n, guide) for n in msa}
-    profile = _profile(msa, taxa, min_taxa)
-    if sum(x is not None for x in profile) < min_sites:
-        return {}, "insufficient_informative_core"
-    if not additions:
-        return msa, None
-    pending = {n: records[n] for n, r in reviews.items() if r["route"] == "macse"}
-    if pending:
-        from twig.seqlab.protein_alignment import _project
+def _scoring_protein(row):
+    """Translate aligned codons without closing any gaps or frame markers."""
+    residues = []
+    for pos in range(0, len(row), 3):
+        codon = row[pos : pos + 3]
+        residues.append("-" if codon == "---" else _translate(codon))
+    # As for MAFFT, omit a terminal stop from query length. Other stops
+    # and partial codons count against coverage but cannot contribute support.
+    end = len(residues)
+    while end and residues[end - 1] == "-":
+        end -= 1
+    if end and residues[end - 1] == "*":
+        residues[end - 1] = "-"
+    return "".join(residues).replace("*", "X")
 
-        projected = _project({n: records[n] for n in msa}, msa)
-        excluded = _check_frames(args, projected, pending, work, reviews)
-        for name, reason in excluded.items():
-            decisions[name] = dict(placed_by="excluded", reason=reason)
-            del additions[name]
-        if not additions:
-            return msa, None
-    expanded = _extend(msa, additions, "addfragments", work)
-    # MAFFT may insert all-gap columns in the original rows. Such columns
-    # carry no evidence for or against identity to an ancestral core residue.
+
+def _screen_additions(expanded, taxa, guide, settings, method, decisions):
+    """Score each backend on the core alone, without votes from the query taxon."""
     profiles = {}
-    keep = set(msa)
-    for name in additions:
+    keep = set(taxa)
+    biological = set(taxa.values())
+    for name in expanded:
+        if name in taxa:
+            continue
         own = _sample_taxon(name, guide)
-        key = own if own in taxa.values() else None
+        key = own if own in biological else None
         if key not in profiles:
-            # A second allele or paralog must not be able to support itself.
-            peers = {n: expanded[n] for n in msa if taxa[n] != key}
-            profiles[key] = _profile(peers, {n: taxa[n] for n in peers}, min_taxa)
-        decision = _assess(expanded[name], profiles[key], min_sites, guide)
+            peers = {n: expanded[n] for n in taxa if taxa[n] != key}
+            profiles[key] = _profile(peers, taxa, settings["backbone-min-taxa"])
+        decision = _assess(
+            expanded[name], profiles[key], settings["backbone-min-sites"], guide, method
+        )
         decisions[name] = decision
         if not decision["reason"]:
             keep.add(name)
-    retained = [expanded[n] for n in sorted(keep)]
-    columns = [
-        i
-        for i, col in enumerate(zip(*retained, strict=True))
-        if any(c != "-" for c in col)
-    ]
-    return {n: "".join(expanded[n][i] for i in columns) for n in sorted(keep)}, None
+    return keep
+
+
+def _column_map(core, panel, side):
+    """Index shared codons and give each independent insertion its own column."""
+    width = len(next(iter(core.values())))
+    sizes = {len(s) for s in panel.values()}
+    if len(sizes) != 1 or next(iter(sizes)) % 3 or not core.keys() <= panel.keys():
+        raise TwigError("Invalid fixed-core alignment dimensions or identifiers")
+    cursor = 0
+    columns = {}
+    # Sort both sets of inserts (sides 0 and 1) before the next shared
+    # column (side 2). Each backend retains its original insertion order.
+    for pos in range(0, next(iter(sizes)), 3):
+        if any(panel[n][pos : pos + 3] != "---" for n in core):
+            if any(
+                panel[n][pos : pos + 3] != row[cursor : cursor + 3]
+                for n, row in core.items()
+            ):
+                raise TwigError("Placement changed a fixed core codon")
+            columns[cursor, 2, 0] = pos
+            cursor += 3
+        elif any(row[pos : pos + 3] != "---" for row in panel.values()):
+            # The two backends never compared these inserts to one another.
+            # Keep within-backend homology and skip rejected-only columns.
+            columns[cursor, side, pos] = pos
+    if cursor != width:
+        raise TwigError("Placement lost a fixed core codon")
+    return columns
+
+
+def _merge_placements(core, ordinary, enriched):
+    """Combine two independently verified profiles on the original codon axis."""
+    if ordinary.keys() & enriched.keys() != core.keys():
+        raise TwigError("Placement groups disagree on core membership")
+    left = _column_map(core, ordinary, 0)
+    right = _column_map(core, enriched, 1)
+    axis = sorted(left.keys() | right.keys())
+    output = {}
+    for panel, index in ((ordinary, left), (enriched, right)):
+        positions = [index.get(key) for key in axis]
+        for name, row in panel.items():
+            if name not in output:
+                output[name] = "".join(
+                    "---" if p is None else row[p : p + 3] for p in positions
+                )
+    return output
+
+
+def _extend_core(
+    msa, additions, guide, settings, work, decisions, *, args, records, reviews
+):
+    """Place both sets against the same core and preserve their raw codons."""
+    from twig.seqlab.protein_alignment import _project
+
+    taxa = {n: _sample_taxon(n, guide) for n in msa}
+    profile = _profile(msa, taxa, settings["backbone-min-taxa"])
+    if sum(x is not None for x in profile) < settings["backbone-min-sites"]:
+        return {}, "insufficient_informative_core"
+
+    core = _project({n: records[n] for n in msa}, msa)
+    if not additions:
+        return core, None
+    pending = {n: records[n] for n, r in reviews.items() if r["route"] == "macse"}
+    ordinary = {n: s for n, s in additions.items() if n not in pending}
+    mafft = macse = core
+    if ordinary:
+        expanded = _extend(msa, ordinary, "addfragments", work)
+        keep = _screen_additions(
+            expanded, taxa, guide, settings, "addfragments", decisions
+        )
+        mafft = _project({n: records[n] for n in expanded if n in keep}, expanded)
+    if pending:
+        placed, excluded = _enrich_frames(args, core, pending, work, reviews)
+        for name, reason in excluded.items():
+            decisions[name] = dict(placed_by="excluded", reason=reason)
+        translated = {n: _scoring_protein(row) for n, row in placed.items()}
+        keep = _screen_additions(translated, taxa, guide, settings, "macse", decisions)
+        macse = {n: row for n, row in placed.items() if n in keep}
+
+    combined = _merge_placements(core, mafft, macse)
+    for name, row in combined.items():
+        if row.replace("-", "").replace("!", "") != records[name]:
+            raise TwigError(f"Core placement changed submitted bases for {name}")
+        if name in pending:
+            # Preserve the raw marker ledger for review and downstream masking.
+            reviews[name]["partial_codons_1based"] = [
+                pos // 3 + 1
+                for pos in range(0, len(row), 3)
+                if "!" in row[pos : pos + 3]
+            ]
+    # Keep downstream ordering independent of which backend placed each row.
+    return {n: combined[n] for n in sorted(combined)}, None
 
 
 def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha, rows):
     """Keep the core fixed and record exclusions before the ordinary post-filter."""
     from twig.seqlab.align_cds import _write_fasta_records
-    from twig.seqlab.protein_alignment import _project, _protein_msa, _shared_backbone
+    from twig.seqlab.protein_alignment import _protein_msa, _shared_backbone
 
     start = perf_counter()
     min_taxa, min_sites = settings["backbone-min-taxa"], settings["backbone-min-sites"]
@@ -223,12 +298,11 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
             if not _shared_backbone(msa, taxa, min_taxa, min_sites):
                 reason = "insufficient_shared_core"
             else:
-                msa, reason = _extend_core(
+                projected, reason = _extend_core(
                     msa,
                     additions,
                     guide,
-                    min_taxa,
-                    min_sites,
+                    settings,
                     work,
                     decisions,
                     args=args,
@@ -244,20 +318,16 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
                 if not decisions.get(name, {}).get("reason"):
                     decisions[name] = dict(placed_by="excluded", reason=reason)
         else:
-            projected = _project({n: records[n] for n in msa}, msa)
             aligned = _write_fasta_records(list(projected.items()), work / "result.fa")
         for name, review in reviews.items():
             decisions[name]["frame_review"] = review
         if reviews:
             logger.info(
-                "Reviewed {} alternative-frame flags. Cleared {} before alignment, checked {} with MACSE, excluded {} after MACSE.",
+                "Reviewed {} alternative-frame flags. Cleared {} before alignment, checked {} with MACSE, retained {} MACSE placements.",
                 len(reviews),
                 sum(r["route"] == "original_frame" for r in reviews.values()),
                 sum("macse" in r for r in reviews.values()),
-                sum(
-                    r.get("macse") in {"internal_partial_codon", "not_placed"}
-                    for r in reviews.values()
-                ),
+                sum(d["placed_by"] == "macse" for d in decisions.values()),
             )
         excluded = [n for n, p in decisions.items() if p["placed_by"] == "excluded"]
         for n in excluded:
@@ -294,6 +364,6 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
         logger.info(
             "Fixed core of {} rows. Added {}. Excluded {}.",
             len(core),
-            len(msa) - len(core),
+            len(projected) - len(core),
             len(excluded),
         )

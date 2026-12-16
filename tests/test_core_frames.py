@@ -10,12 +10,18 @@ from pathlib import Path
 
 import pytest
 
-from twig.cli.subcommands import get_parser_align_pre
+from twig.cli.subcommands import get_parser_align_post, get_parser_align_pre
 from twig.locus.annotation import _translate, _unique_fasta
-from twig.seqlab import align_cds
-from twig.seqlab.core_frames import _check_frames, _peer_blocks, _review_frame
+from twig.seqlab import align_cds, align_post
+from twig.seqlab.core_alignment import (
+    _merge_placements,
+    _scoring_protein,
+    _screen_additions,
+)
+from twig.seqlab.core_frames import _enrich_frames, _peer_blocks, _review_frame
 from twig.seqlab.homolog_blocks import _classify, trim_homolog_blocks
 from twig.seqlab.protein_alignment import _align_experimental
+from twig.utils import TwigError
 
 
 def _example():
@@ -127,15 +133,88 @@ def test_padding_and_declined_placement(tmp_path, monkeypatch):
 
     monkeypatch.setattr(align_cds, "_align_to_backbone", profile)
     review = {"X": {}, "Y": {}}
-    rejected = _check_frames(
+    placed, rejected = _enrich_frames(
         Namespace(),
         {"A": "ATGGCTGCT"},
         {"X": "ATGCTGCTA", "Y": "ATGGCTGCT"},
         tmp_path,
         review,
     )
+    assert placed == {"A": "ATG---GCTGCT", "X": "!ATGCTGCT!!A"}
     assert rejected == {"Y": "macse_not_placed"}
     assert review["X"]["macse"] == "terminal_padding"
+
+
+def test_moved_core_refuses_enrichment_but_backend_error_propagates(
+    tmp_path, monkeypatch
+):
+    core = {"A": "ATGGCT"}
+    additions = {"X": "ATGGCT", "Y": "ATGTTT"}
+    review = {name: {} for name in additions}
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(align_cds, "_align_to_backbone", fail)
+    failure = align_cds._BackboneChanged("changed core")
+    placed, rejected = _enrich_frames(Namespace(), core, additions, tmp_path, review)
+    assert placed == core
+    assert rejected == dict.fromkeys(additions, "macse_changed_core")
+    assert all(row["macse"] == "changed_core" for row in review.values())
+    failure = align_cds._EnrichmentFailed("backend failed")
+    with pytest.raises(align_cds._EnrichmentFailed, match="backend failed"):
+        _enrich_frames(Namespace(), core, additions, tmp_path, review)
+
+
+def test_independent_insertions_and_terminal_stop():
+    # Both aligners insert at the same boundary. A column used only by a
+    # rejected query has become empty in the MACSE panel.
+    core = {"A": "ATGGCT", "B": "ATG---"}
+    ordinary = {"A": "ATG---GCT---", "B": "ATG---------", "C": "ATGAAAGCTTAA"}
+    enriched = {"A": "ATG------GCT", "B": "ATG---------", "D": "ATGC!!---GCT"}
+    assert _merge_placements(core, ordinary, enriched) == {
+        "A": "ATG------GCT---",
+        "B": "ATG------------",
+        "C": "ATGAAA---GCTTAA",
+        "D": "ATG---C!!GCT---",
+    }
+    moved = dict(enriched, B="---ATG------")
+    with pytest.raises(TwigError, match="changed a fixed core codon"):
+        _merge_placements(core, ordinary, moved)
+
+
+@pytest.mark.parametrize("method", ["macse", "addfragments"])
+def test_fixed_core_scoring_excludes_other_additions_and_masked_codons(method):
+    taxa = {n + "__1": n for n in "ABC"}
+    settings = {"backbone-min-sites": 2, "backbone-min-taxa": 3}
+    guide = {"overlap": 0.5, "identity": 0.4, "taxon_map": {"alias": "A"}}
+    expanded = dict.fromkeys(taxa, "MAAAAA--")
+    expanded.update(
+        {
+            "alias__2": "MAAAAA--",
+            "short": "MA------",
+            "mismatch": "MGGGGG--",
+            "matched": "MAA-----",
+        }
+    )
+    if method == "macse":
+        # Two triplet gaps, two partials, one internal stop, a terminal
+        # stop and two matches. Only the two callable residues can vote.
+        expanded["masked"] = _scoring_protein("ATG!ATGCTTAAG!!---TAG---")
+        assert expanded["masked"] == "MXAXX---"
+    decisions = {}
+    keep = _screen_additions(expanded, taxa, guide, settings, method, decisions)
+    assert keep == {*taxa, "matched"}
+    assert decisions["matched"]["placed_by"] == method
+    assert decisions["alias__2"]["shared"] == 0
+    assert decisions["short"]["reason"] == "low_overlap"
+    assert decisions["mismatch"]["reason"] == "low_identity"
+    if method == "macse":
+        check = decisions["masked"]
+        assert check["reason"] == "low_overlap"
+        assert check["shared"] == check["matches"] == 2
+        assert check["query_sites"] == 5
+        assert check["identity"] == 1.0
 
 
 @pytest.mark.skipif(
@@ -191,7 +270,49 @@ def test_core_reassessment_real_alignment(tmp_path):
     assert p["H__1"]["placed_by"] == "addfragments"
     assert p["K__1"]["reason"] == "uncertain_coding_frame"
     assert p["J__1"]["frame_review"]["macse"] == "no_marker"
-    assert p["J__1"]["placed_by"] == "addfragments"
-    assert p["I__1"]["reason"] == "macse_internal_frame_marker"
+    assert p["J__1"]["placed_by"] == "macse"
+    shifted = p["I__1"]
+    assert shifted["placed_by"] == "macse" and shifted["reason"] is None
+    assert shifted["frame_review"]["macse"] == "internal_partial_codon"
     output = dict(_unique_fasta(args.outpath))
-    assert output == {n: intact for n in records.keys() - {"K__1", "I__1"}}
+    assert output.keys() == records.keys() - {"K__1"}
+    assert all(
+        row.replace("-", "").replace("!", "") == records[name]
+        for name, row in output.items()
+    )
+    assert all(output[name] == output["A__1"] for name in output if name != "I__1")
+    raw = output["I__1"]
+    codons = [raw[i : i + 3] for i in range(0, len(raw), 3)]
+    masked = [i for i, c in enumerate(codons, 1) if "!" in c]
+    assert masked and masked == shifted["frame_review"]["partial_codons_1based"]
+    assert shifted["shared"] == shifted["query_sites"] - len(masked)
+    assert shifted["overlap"] == shifted["shared"] / max(
+        shifted["query_sites"], shifted["core_sites"]
+    )
+    assert shifted["identity"] > 0.95
+
+    # Verify the real post-filter keeps both flanks and masks each affected
+    # codon without changing the raw alignment used for review.
+    prefix = tmp_path / "filtered"
+    post = get_parser_align_post().parse_args(
+        ["-i", str(args.outpath), "-o", str(prefix), "--skip-trimal"]
+    )
+    align_post.run_align_post(post)
+    filtered = dict(_unique_fasta(prefix.with_suffix(".nt.fa")))
+    assert filtered["I__1"] == "".join("NNN" if "!" in c else c for c in codons)
+    if shutil.which("trimal"):
+        prefix = tmp_path / "trimmed"
+        post = get_parser_align_post().parse_args(
+            ["-i", str(args.outpath), "-o", str(prefix)]
+        )
+        align_post.run_align_post(post)
+        trimmed = dict(_unique_fasta(prefix.with_suffix(".nt.fa")))
+        # trimAl can discard the insertion column. At the deletion the
+        # masked query codon sits opposite conserved, fully called core bases.
+        assert trimmed["A__1"] == intact
+        assert trimmed["I__1"] == "".join(
+            "NNN" if "!" in c else c
+            for i, c in enumerate(codons)
+            if output["A__1"][3 * i : 3 * i + 3] != "---"
+        )
+    assert dict(_unique_fasta(args.outpath)) == output

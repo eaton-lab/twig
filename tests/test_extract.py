@@ -138,3 +138,69 @@ def test_complete_rows_pass_through_and_errors(tmp_path):
     bad.write_text(f"taxon\tgff\nC\t{gff.name}\n")
     with pytest.raises(TwigError, match="supply genome and gff"):
         run_extract(_args(bad, tmp_path / "out2"))
+
+
+def test_coge_parentless_cds_and_missing_phases(tmp_path):
+    """CoGe exports list some CDS without Parent, gene or mRNA rows, and no phases."""
+    flank = "TTTTTTTTTT"
+    exon1, intron, exon2 = "ATGAAAC", "GTAAGTTTTTTAG", "CCTGA"
+    partial = "AATGAATAAATAA"  # frames 0 and 2 have internal stops; frame 1 is MNK
+    chrom = flank + exon1 + intron + exon2 + flank + partial + flank
+    genome = tmp_path / "g.fa"
+    genome.write_text(f">lcl|1A\n{chrom}\n")
+    s1 = len(flank) + 1
+    e1 = s1 + len(exon1) - 1
+    s2 = e1 + len(intron) + 1
+    e2 = s2 + len(exon2) - 1
+    p1 = e2 + len(flank) + 1
+    p2 = p1 + len(partial) - 1
+    gff = tmp_path / "coge.gff"
+    gff.write_text(
+        "\n".join(
+            [
+                "##gff-version 3",
+                f"1A\tCoGe\tgene\t{p1}\t{p2}\t.\t+\t.\tID=g2",
+                f"1A\tCoGe\tmRNA\t{p1}\t{p2}\t.\t+\t.\tID=g2.mRNA1;Parent=g2;"
+                "Alias=g2,g2-mRNA-1",
+                # Parentless rows: g1 has no gene or mRNA, g2 links by alias.
+                f"1A\tCoGe\tCDS\t{s1}\t{e1}\t.\t+\t.\tID=g1-mRNA-1;Alias=g1-mRNA-1",
+                f"1A\tCoGe\tCDS\t{s2}\t{e2}\t.\t+\t.\tID=g1-mRNA-1.CDS2;"
+                "Alias=g1-mRNA-1",
+                f"1A\tCoGe\tCDS\t{p1}\t{p2}\t.\t+\t.\tID=g2-mRNA-1;Alias=g2-mRNA-1",
+            ]
+        )
+        + "\n"
+    )
+    aliases = tmp_path / "aliases.tsv"
+    aliases.write_text("1A\tlcl|1A\n")
+    samples = tmp_path / "samples.tsv"
+    samples.write_text(
+        f"taxon\tgenome\tgff\tseqid_map\nP\t{genome.name}\t{gff.name}\t{aliases.name}\n"
+    )
+    out = tmp_path / "out"
+    run_extract(_args(samples, out))
+    cds = _read(out / "derived" / "P.cds.fa.gz")
+    pep = _read(out / "derived" / "P.pep.fa.gz")
+    assert cds["g1-mRNA-1"] == "ATGAAACCCTGA" and pep["g1-mRNA-1"] == "MKP"
+    assert pep["g2.mRNA1"] == "MNK"
+    with gzip.open(out / "derived" / "P.gff3.gz", "rt") as stream:
+        rows = [line.rstrip("\n").split("\t") for line in stream if "\t" in line]
+    assert all(r[0] == "lcl|1A" for r in rows)
+    inferred = [r for r in rows if "twig_inferred_parent=true" in r[8]]
+    assert {r[2] for r in inferred} == {"gene", "mRNA"}
+    assert any(r[8].startswith("ID=g1;") for r in inferred)
+    cds_rows = [r for r in rows if r[2] == "CDS"]
+    # g1: phase 0 then 2; g2 starts one base before its first codon.
+    assert [r[7] for r in cds_rows] == ["0", "2", "1"]
+    assert cds_rows[2][8].endswith("Parent=g2.mRNA1")
+    receipt = json.loads((out / "extract.json").read_text())
+    entry = receipt["samples"]["P"]
+    assert entry["normalized_gff"]["inferred_transcripts"] == 1
+    assert entry["counts"]["phase_inferred"] == 2
+    # The normalized GFF round-trips with explicit phases.
+    second = tmp_path / "again.tsv"
+    second.write_text(
+        f"taxon\tgenome\tgff\nP\t{genome}\t{out / 'derived' / 'P.gff3.gz'}\n"
+    )
+    run_extract(_args(second, tmp_path / "again"))
+    assert _read(tmp_path / "again" / "derived" / "P.cds.fa.gz") == cds

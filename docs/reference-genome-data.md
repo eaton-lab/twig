@@ -45,8 +45,15 @@ partial models, internal stops and special-translation annotations are
 kept and flagged. When the GFF names contigs differently from the genome
 FASTA, add a `seqid_map` column pointing to a two-column TSV
 (`gff_seqid`, `fasta_seqid`); Twig writes a renamed GFF to `derived/` and
-uses it in the completed manifest. `extract.json` records input and output
-checksums and per-sample counts.
+uses it in the completed manifest. Some repository exports, such as CoGe
+GFFs, list CDS rows without a `Parent` (often with no gene or mRNA row) and
+without phases. Twig groups such rows by their `Alias`, links them to a
+transcript with that alias or adds a gene and mRNA marked
+`twig_inferred_parent=true`, and infers the first-codon frame: frame 0 is
+kept unless it has internal stops and exactly one other frame has none.
+The normalized GFF in `derived/` records the inferred phases, and each
+model's flags say whether its phase was inferred or unresolved.
+`extract.json` records input and output checksums and per-sample counts.
 
 ## Format the sample table
 

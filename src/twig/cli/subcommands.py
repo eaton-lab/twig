@@ -492,7 +492,10 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
               already supply both cds and pep are copied unchanged unless
               --derive all is given. An optional seqid_map column points to a
               two-column TSV (gff_seqid, fasta_seqid) for GFFs whose contig
-              names differ from the genome FASTA; Twig writes a renamed GFF.
+              names differ from the genome FASTA. CDS rows without a Parent
+              (CoGe exports) are grouped by Alias and given a transcript, and
+              missing phases are inferred from the reading frame. Twig then
+              writes a normalized GFF to derived/ and uses it in samples.tsv.
 
             Output
               samples.tsv          completed manifest for diamond-pw and prepare

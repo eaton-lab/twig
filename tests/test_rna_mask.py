@@ -172,8 +172,9 @@ def test_mask_gates(action, starts, other, mixed, status):
     assert row["mask_status"] == status and "_mask" not in row
 
 
-def test_requires_libraries(tmp_path):
-    assert twig(f"locus-revise --rna-mask -i {tmp_path} -o {tmp_path}/out") == 1
+@pytest.mark.parametrize("flag", ["--rna-mask", "--no-rna-mask"])
+def test_requires_libraries(tmp_path, flag):
+    assert twig(f"locus-revise {flag} -i {tmp_path} -o {tmp_path}/out") == 1
 
 
 def test_de157_internal_difference(tmp_path):

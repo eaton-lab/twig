@@ -199,7 +199,16 @@ def test_revise(tmp_path, monkeypatch):
     assert twig(command + "REVISED") == 0
     result = list(_rows(Path("REVISED/junctions.tsv")))[0]
     assert result["replacement"] == "A__t2" and result["trial"] == "proposed"
-    assert json.loads(Path("REVISED/revision.json").read_text())["trials"] == 1
+    receipt = json.loads(Path("REVISED/revision.json").read_text())
+    assert receipt["trials"] == 1 and receipt["mask_policy"]["max_codons"] == 12
+    assert result["mask_status"] == "replacement_preferred"
+    # The opt-out must preserve the linkage assessment and isoform rescue.
+    assert twig(command + "UNMASKED --no-rna-mask") == 0
+    control = list(_rows(Path("UNMASKED/junctions.tsv")))[0]
+    assert "mask_status" not in control
+    assert control["assessment"] == result["assessment"]
+    assert control["replacement"] == result["replacement"]
+    assert json.loads(Path("UNMASKED/revision.json").read_text())["mask_policy"] is None
     assert (
         twig("review apply --align ALIGNED --reviews REVISED/proposals.tsv -o APPROVED")
         == 0

@@ -28,6 +28,11 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
+def _mask_enabled(args):
+    # An omitted flag is distinct from an explicit opt-out in RNA mode.
+    return getattr(args, "rna_mask", None) is not False
+
+
 def _check_options(args):
     other = (
         "reference_map",
@@ -123,7 +128,7 @@ def _inputs(args):
         ):
             raise TwigError(f"{g}: baseline does not match frozen evidence or settings")
         rec["evidence"] = info
-        if getattr(args, "rna_mask", False) and rec["family"][2] == "eligible":
+        if _mask_enabled(args) and rec["family"][2] == "eligible":
             rec["source"] = _locked_path(
                 base / published[g]["selected_alignment"], rec["family"][-1]
             )
@@ -432,7 +437,7 @@ def _run(args):
     if root.is_relative_to(Path(signature["prepared"])):
         raise TwigError("Choose an RNA revision directory outside PREP")
     workers = args.workers or 1
-    mask = getattr(args, "rna_mask", False)
+    mask = _mask_enabled(args)
     details = dict(
         mode="rna",
         method="copy-switch-linkage-v3" if mask else "copy-switch-linkage-v2",

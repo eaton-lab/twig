@@ -44,13 +44,15 @@ A replacement must be a unique, unflagged coding sequence from the original sele
 
 ### Masking a short disputed tract
 
-Add `--rna-mask` to propose retaining an otherwise excluded representative when the RNA evidence localizes the problem. This option is off by default.
+With `--rna-libraries`, Twig proposes masking by default when the reads localize a disputed tract. A unique supported replacement still takes priority. You decide which proposals to accept with `twig review apply`.
+
+To keep the RNA linkage and replacement tests but disable masking, run
 
 ```bash
-twig locus-revise -i ALIGNED --rna-libraries libraries.tsv --rna-mask --workers 4 -o REVISED
+twig locus-revise -i ALIGNED --rna-libraries libraries.tsv --no-rna-mask --workers 4 -o REVISED
 ```
 
-The usual linkage controls and vetoes apply first. A unique supported replacement takes priority. Masking applies only to a retained transcript classified as a likely assembly artifact. It cannot reinstate a held transcript.
+The usual linkage controls and vetoes apply first. Masking applies only to a retained transcript classified as a likely assembly artifact. It cannot reinstate a held transcript.
 
 1. In the local marker panel (110 bases on either side of the switch), all diagnostic sites matching the competing copy must form one uninterrupted run among the informative sites, inside the competing block. Two consecutive diagnostics on each flank must agree with the assigned copy.
 2. At least three distinct fragment starts in one library passing both controls must support the assigned path. Each fragment needs one continuous Q20 read spanning the outer anchors, matching both transcript flanks and every assigned-copy diagnostic allele. Non-diagnostic bases between the first and last disputed sites may differ from the assembly because they will be masked. Count starts separately for each observed sequence across that interval. Conflicting qualifying sequences, including across libraries, block a mask. Twig never substitutes read bases into the alignment.

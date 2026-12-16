@@ -75,7 +75,6 @@ WORKFLOW_COMMANDS = (
     "diamond-pw",
     "families",
     "prepare",
-    "reference-map",
     "families-refine",
     "align-calibrate",
     "align",
@@ -115,6 +114,8 @@ class WorkflowHelpFormatter(TwigHelpFormatter):
             ("Core workflow", WORKFLOW_COMMANDS),
             ("Supplemental tools", sorted(commands.keys() - set(WORKFLOW_COMMANDS))),
         ):
+            if not names:
+                continue
             self.start_section(heading)
             self.add_arguments(commands[name] for name in names)
             self.end_section()

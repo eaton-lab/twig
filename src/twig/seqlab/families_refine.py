@@ -335,6 +335,9 @@ def run_families_refine(args):
         args.search = Path(paths["search"])
         args.families = Path(paths["families"])
     lock = args.search / ".lock"
+    from twig.seqlab.locus_evidence import _discover
+
+    args.reference_map = _discover(args.prepared, getattr(args, "reference_map", None))
     if getattr(args, "reference_map", None) and not args.prepared:
         raise TwigError("Supply a matching prepared project with --reference-map")
     try:

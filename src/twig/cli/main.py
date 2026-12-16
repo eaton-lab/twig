@@ -31,17 +31,12 @@ DISPATCH = {
     "locus-summary": "..locus",
     "locus-revise": "..locus",
     "hgt-evidence": "..hgt",
-    "homolog-recover": "..locus",
     "align": "..seqlab",
     "align-resolve": "..seqlab",
     "align-pre": "..seqlab",
-    "isoform-map": "..seqlab",
     "prepare": "..seqlab",
-    "reference-map": "..locus",
     "align-calibrate": "..seqlab",
-    "align-roles": "..seqlab",
     "review": "..review",
-    "align-rescue": "..seqlab",
     "align-cds": "..seqlab",
     "align-post": "..seqlab",
     "align-refine": "..seqlab",
@@ -65,9 +60,54 @@ DISPATCH = {
     "species-tree": "..treelab",
     "tree-infer": "..treelab",
     "tree-filter": "..treelab",
-    "tree-rooter": "..treelab",
     "tree-skeleton": "..treelab",
 }
+
+
+# Specialist modes reuse the same parsers as the individual pipeline stages.
+_MODES = {
+    ("prepare", "parents"): (
+        "isoform-map",
+        "..seqlab",
+        "Resolve GFF parents from a protein crosswalk.",
+    ),
+    ("align", "roles"): (
+        "align-roles",
+        "..seqlab",
+        "Inspect copy roles for one pretrimmed family.",
+    ),
+    ("locus-revise", "add-copies"): (
+        "align-rescue",
+        "..seqlab",
+        "Test additions to a saved backbone.",
+    ),
+    ("locus-revise", "recover"): (
+        "homolog-recover",
+        "..locus",
+        "Search genomes using validated reference proteins.",
+    ),
+    ("tree-root", "newick"): (
+        "tree-rooter",
+        "..treelab",
+        "Root Newick trees by outgroup or MAD.",
+    ),
+}
+
+
+def _mode_parser(module, mode, name):
+    parser = getattr(module, "get_parser_" + name.replace("-", "_"))()
+    label = "twig " + " ".join(mode)
+    parser.prog = label
+    for field in ("usage", "description", "epilog"):
+        if text := getattr(parser, field):
+            setattr(
+                parser,
+                field,
+                text.replace("twig " + name, label).replace(
+                    name + ":", " ".join(mode) + ":"
+                ),
+            )
+    return parser
 
 
 class _ShowVersion(Action):
@@ -81,13 +121,30 @@ class _ShowVersion(Action):
 
 
 def setup_parsers() -> ArgumentParser:
-    """Setup and return an ArgumentParser w/ subcommands."""
+    """Create the top-level Twig parser.
+
+    Args
+    ----
+    None
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        The argument parser before command registration.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If a global option is registered twice.
+    """
     parser = ArgumentParser(
         "twig",
         usage="twig COMMAND [options]",
         formatter_class=WorkflowHelpFormatter,
         description="Tree-based workflows for comparative genomics.",
         epilog=dedent("""\
+            Run twig --help-all to list specialist tools and modes.
+
             Getting started
               twig diamond-pw --help    Search protein FASTAs by sample
               twig families --help      Cluster a completed search
@@ -108,7 +165,23 @@ def setup_parsers() -> ArgumentParser:
 
 
 def main(cmd: str | None = None) -> int:
-    """Command line tool."""
+    """Run a workflow command or a specialist mode.
+
+    Args
+    ----
+    cmd : str, optional
+        Whitespace-separated test invocation. The CLI reads sys.argv by default.
+
+    Returns
+    -------
+    int
+        Zero on success or one for a handled workflow error.
+
+    Raises
+    ------
+    SystemExit
+        For help, version output or invalid command syntax.
+    """
     # in cli pin numpy to single-threading
     for k in THREAD_ENV_VARS:
         os.environ.setdefault(k, "1")
@@ -116,7 +189,14 @@ def main(cmd: str | None = None) -> int:
     argv = cmd.split() if cmd else sys.argv[1:]
     selected = argv[0] if argv else None
     parser = setup_parsers()
-    if selected not in {"-v", "--version"}:
+    mode = tuple(argv[:2])
+    if mode in _MODES:
+        from . import subcommands
+
+        name, path, _ = _MODES[mode]
+        args = _mode_parser(subcommands, mode, name).parse_args(argv[2:])
+        args.subcommand = name
+    elif selected not in {"-v", "--version"}:
         from . import subcommands
 
         subparsers = parser.add_subparsers(
@@ -128,12 +208,26 @@ def main(cmd: str | None = None) -> int:
         )
         # Top-level help and errors need the full command index. A normal
         # invocation only needs the parser for the selected subcommand.
+        from .help import WORKFLOW_COMMANDS
+
         commands = (selected,) if selected in DISPATCH else sorted(DISPATCH)
+        if selected in {"--help", "-h"}:
+            commands = WORKFLOW_COMMANDS
+        if selected == "--help-all":
+            argv[0] = "--help"
+            parser.epilog += "\nSpecialist modes\n" + "\n".join(
+                f"  {' '.join(key):25s} {spec[2]}" for key, spec in _MODES.items()
+            )
         for name in commands:
             make_parser = getattr(subcommands, "get_parser_" + name.replace("-", "_"))
-            make_parser(subparsers)
-
-    args = parser.parse_args(argv)
+            child = make_parser(subparsers)
+            for (parent, action), (_, _, summary) in _MODES.items():
+                if name == parent:
+                    child.epilog = (
+                        child.epilog or ""
+                    ) + f"\n  twig {parent} {action} --help    {summary}"
+    if mode not in _MODES:
+        args = parser.parse_args(argv)
     if args.subcommand in {
         "align",
         "align-calibrate",
@@ -141,7 +235,6 @@ def main(cmd: str | None = None) -> int:
         "families",
         "families-refine",
         "prepare",
-        "reference-map",
         "locus-revise",
         "review",
         "tree-infer",
@@ -149,13 +242,14 @@ def main(cmd: str | None = None) -> int:
         args._command = [parser.prog if cmd else sys.argv[0], *argv]
 
     # run subcommand
-    if args.subcommand in DISPATCH:
+    if mode in _MODES or args.subcommand in DISPATCH:
         from loguru import logger
 
         from twig.utils import TwigError
 
         meth = args.subcommand.replace("-", "_")
-        path = DISPATCH[args.subcommand]
+        if mode not in _MODES:
+            path = DISPATCH[args.subcommand]
         mod = importlib.import_module(f"{path}.{meth}", package=__package__)
         run_func = getattr(mod, f"run_{meth}")
         try:

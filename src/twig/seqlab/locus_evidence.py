@@ -17,6 +17,30 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
+def _discover(prepared, explicit=None):
+    """Use only a declared map, refusing unfinished results instead of silently losing evidence."""
+    if explicit or not prepared:
+        return explicit
+    receipt = Path(prepared) / "prepare.json"
+    if not receipt.is_file():
+        return None
+    try:
+        target = json.loads(receipt.read_text()).get("automatic_mapping")
+    except (OSError, ValueError) as error:
+        raise TwigError(f"Cannot read {receipt}: {error}") from error
+    if not target:
+        return None
+    if target != "reference-map":
+        raise TwigError(f"Invalid automatic mapping path in {receipt}")
+    directory = receipt.parent / target
+    if not (directory / "map.json").is_file():
+        raise TwigError(
+            f"Incomplete automatic reference map in {directory}. Finish mapping before proceeding."
+        )
+    logger.info("Using prepared reference placements from {}", directory)
+    return directory
+
+
 def _read_map(directory, prepared, groups):
     path = Path(directory).resolve() / "map.json"
     if not path.is_file():

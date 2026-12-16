@@ -95,6 +95,9 @@ def _defaults():
     defaults["align-pre"].update(
         {"trim-method": "macse", "fragment-policy": "original"}
     )
+    # Adaptive selection runs in the project driver, above the align-post parser.
+    defaults["align-cds"]["engine"] = "macse"
+    defaults["align-post"]["adaptive-post"] = False
     return defaults
 
 
@@ -172,8 +175,8 @@ def _resolve(stages, *, preset="macse"):
         # Only homolog-blocks uses the preset's reviewed fragment policy.
         pre["fragment-policy"] = _defaults()["align-pre"]["fragment-policy"]
     post = result["align-post"]
-    if post["local-post"] and post["skip-trimal"]:
-        raise TwigError("Choose local-post or skip-trimal, not both")
+    if sum(post[k] for k in ("local-post", "skip-trimal", "adaptive-post")) > 1:
+        raise TwigError("Choose one of local-post, skip-trimal or adaptive-post")
     # Preserve historical fingerprints when no recovery options are enabled.
     align = result["align-cds"]
     _validate_trim(pre)
@@ -190,6 +193,7 @@ def _resolve(stages, *, preset="macse"):
     for stage, key in (
         ("align-post", "edge-index-fallback"),
         ("align-post", "local-post"),
+        ("align-post", "adaptive-post"),
         ("align-cds", "fallback-on-enrichment-error"),
         ("align-cds", "enrichment-heap-gb"),
     ):
@@ -320,17 +324,30 @@ def _grid(axes, *, preset=_DEFAULT_PRESET):
             raise TwigError(f"Repeated value in {dotted}")
         values[stage, key] = choices
     settings = {}
-    for i, combination in enumerate(product(*values.values()), 1):
+    seen = set()
+    for combination in product(*values.values()):
         stages = {}
         for (stage, key), value in zip(values, combination, strict=True):
             stages.setdefault(stage, {})[key] = value
-        settings[f"profile-{i:02}"] = _resolve(stages, preset=preset)
+        post = stages.get("align-post", {})
+        # Inactive trimAl axes must not multiply skip/local profiles or their votes.
+        if post.get("skip-trimal") or post.get("local-post"):
+            for key in list(post):
+                if key.startswith("trimal-"):
+                    del post[key]
+        resolved = _resolve(stages, preset=preset)
+        signature = json.dumps(resolved, sort_keys=True)
+        if signature not in seen:
+            settings[f"profile-{len(settings)+1:02}"] = resolved
+            seen.add(signature)
     return settings
 
 
 def _argv(options):
     args = []
     for key, value in options.items():
+        if key == "adaptive-post":
+            continue
         if type(value) is bool:
             if value:
                 args.append("--" + key)

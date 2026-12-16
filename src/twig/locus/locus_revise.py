@@ -452,6 +452,27 @@ def run_locus_revise(args) -> Path:
     if getattr(args, "workers", None) is not None:
         raise TwigError("--workers requires --rna-libraries")
     placements_only = getattr(args, "placements_only", False)
+    baseline = getattr(args, "reference_baseline", None)
+    if baseline and not any(
+        getattr(args, key, None)
+        for key in (
+            "reference_map",
+            "reference_prepared",
+            "diamond",
+            "minimap2",
+            "macse",
+            "trimal",
+        )
+    ):
+        from twig.seqlab.locus_evidence import _discover
+
+        signature = json.loads((baseline / "run.json").read_text())["signature"]
+        saved = (signature.get("locus_evidence") or {}).get("reference_map")
+        args.reference_map = (
+            Path(saved["directory"])
+            if saved
+            else _discover(Path(signature["prepared"]))
+        )
     if getattr(args, "reference_map", None):
         from twig.locus.mapped_review import _report_map
 

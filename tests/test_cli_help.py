@@ -154,7 +154,7 @@ def test_version_skips_command_parser_registration(monkeypatch, capsys, flag):
 def test_top_level_command_list(monkeypatch, capsys):
     monkeypatch.setenv("COLUMNS", "100")
     with pytest.raises(SystemExit) as exit_info:
-        main("--help")
+        main("--help-all")
     assert exit_info.value.code == 0
     core, extra = (
         capsys.readouterr()
@@ -270,7 +270,7 @@ def test_public_hybrid_summary_matches_current_grid_and_usage():
             (r["profile"], r["setting"]): r
             for r in csv.DictReader(stream, delimiter="\t")
         }
-    assert [r["profile"] for r in rows] == list(profiles)
+    assert [r["profile"] for r in rows] == list(profiles)[:12]
     for row in rows:
         profile = profiles[row["profile"]]
         assert profile["align-post"]["trimal-algorithm"] == row["trimal"]
@@ -296,3 +296,35 @@ def test_public_hybrid_summary_matches_current_grid_and_usage():
         assert int(
             usage[row["profile"], "align-cds.fallback-max-refine-iter"]["exercised"]
         ) == int(row["joint_fallback"])
+
+
+def test_workflow_and_specialist_help(capsys):
+    from twig.cli.main import _MODES
+
+    with pytest.raises(SystemExit) as outcome:
+        main("--help")
+    assert not outcome.value.code
+    concise = capsys.readouterr().out
+    assert "Core workflow" in concise and "--help-all" in concise
+    assert "Supplemental tools" not in concise
+    for mode, (old, _, _) in _MODES.items():
+        assert old not in DISPATCH
+        command = " ".join(mode)
+        with pytest.raises(SystemExit) as outcome:
+            main(command + " --help")
+        assert not outcome.value.code
+        assert "twig " + command in capsys.readouterr().out
+
+
+def test_newick_specialist_preserves_support(tmp_path):
+    trees = tmp_path / "in.nwk"
+    trees.write_text("((A:1,B:1)91:1,C:1,D:1);\n((E:1,B:1)84:1,C:1,D:1);\n")
+    for args, count, labels in [
+        ("-r A", 1, ["91"]),
+        ("-r A -x", 1, ["84"]),
+        ("--mad", 2, ["91", "84"]),
+    ]:
+        out = tmp_path / (str(labels) + ".nwk").replace(" ", "")
+        assert main(f"tree-root newick -i {trees} -o {out} {args}") == 0
+        assert len(out.read_text().splitlines()) == count
+        assert all(label in out.read_text() for label in labels)

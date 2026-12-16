@@ -149,7 +149,10 @@ def test_default_panel_tunes_hybrid_with_reviewed_pretrim():
     profiles, metadata = align_calibrate._load_settings(parser.parse_args(flags))
     hybrid = align_settings._read_settings(None)
     assert metadata["preset"] == "hybrid" and len(metadata["vary"]) == 3
-    assert len(profiles) == 12
+    assert len(profiles) == 20
+    assert [align_calibrate._filter(v) for v in profiles.values()] == [
+        "trimal"
+    ] * 12 + ["adaptive"] * 4 + ["local"] * 4
     assert profiles["profile-01"] == hybrid
     assert all(
         p["align-pre"]["trim-method"] == "homolog-blocks"
@@ -716,3 +719,17 @@ def test_usage_counts_distinct_routes_and_reused_receipts(tmp_path):
         assert rows[name, "align-post.trimal-algorithm"] == (3, 0, 0)
         assert rows[name, "align-cds.max-refine-iter"] == (0, 3, 0)
     assert all(sum(counts) == 3 for counts in rows.values())
+
+
+def test_inactive_grid_axes_are_collapsed():
+    grid = align_settings._grid(
+        [
+            "align-post.trimal-algorithm=automated1,strict",
+            "align-post.local-post=true,false",
+        ]
+    )
+    assert len(grid) == 3
+    with pytest.raises(TwigError):
+        align_settings._grid(
+            ["align-post.adaptive-post=true", "align-post.skip-trimal=true"]
+        )

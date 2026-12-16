@@ -70,7 +70,18 @@ def _load_settings(args):
                 )
             axes.append("align-cds.enrichment-method=macse,guarded")
             metadata["compare_guarded"] = True
-        return _grid(axes, preset=preset), {**metadata, "vary": axes}
+        profiles = _grid(axes, preset=preset)
+        if not args.vary:
+            # Preserve the IDs of the original trimAl grid and compare each
+            # alternative exactly once on every upstream alignment.
+            upstream = [a for a in axes if not a.startswith("align-post.")]
+            for method in ("adaptive-post", "local-post"):
+                for profile in _grid(
+                    [*upstream, f"align-post.{method}=true"], preset=preset
+                ).values():
+                    profiles[f"profile-{len(profiles)+1:02}"] = profile
+            metadata["additional_filters"] = ["adaptive-post", "local-post"]
+        return profiles, {**metadata, "vary": axes}
     if not args.pretrim_grid:
         mem_lengths = args.mem_lengths or [
             get_parser_align_pre().get_default("mem_length"),
@@ -143,6 +154,7 @@ def _trial(
     cache,
     taxon_map=None,
     locus=None,
+    adaptive_policy=None,
 ):
     destination = out / og / setting
     destination.mkdir(parents=True)
@@ -167,6 +179,7 @@ def _trial(
                 post_options,
                 settings=settings,
                 cache=cache,
+                adaptive_policy=adaptive_policy,
                 locus=locus,
                 taxon_map=taxon_map,
             )
@@ -184,7 +197,8 @@ def _trial(
     return result
 
 
-def _prefix_trials(task, *, out, post_options, taxon_map=None):
+def _prefix_trials(task, *, out, post_options, policy):
+    taxon_map = policy.get("taxon_map")
     og, (cds, parents), profiles, evidence = task
     locus = None
     if evidence:
@@ -207,9 +221,22 @@ def _prefix_trials(task, *, out, post_options, taxon_map=None):
             cache,
             **({"taxon_map": taxon_map} if taxon_map else {}),
             **({"locus": locus} if locus else {}),
+            **(
+                {"adaptive_policy": policy}
+                if settings["align-post"].get("adaptive-post")
+                else {}
+            ),
         )
         for name, settings in profiles
     ]
+
+
+def _filter(profile):
+    post = profile.get("align-post", {})
+    for name in ("adaptive-post", "local-post", "skip-trimal"):
+        if post.get(name):
+            return name.split("-")[0]
+    return "trimal"
 
 
 def _recommend(rows, profiles, weight, *, preset="macse"):
@@ -247,6 +274,7 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
         ranking.append(
             dict(
                 setting=name,
+                post_filter=_filter(profiles[name]),
                 engine=profiles[name].get("align-cds", {}).get("engine", "macse"),
                 enrichment=profiles[name]
                 .get("align-cds", {})
@@ -308,6 +336,8 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
     return {
         "preferred_profile": f"settings/{ties[0]}.json" if ties else None,
         "by_engine": best_by("engine"),
+        "by_filter": best_by("post_filter"),
+        "score_scope": "Coverage and occupancy only. Homology and selection accuracy require independent validation.",
         "by_enrichment": best_by("enrichment"),
         "tied_best": ties,
         "shared_codon_weight": weight,
@@ -504,6 +534,11 @@ def _write_usage(out, results, profiles):
             name: {**p, "align-post": {"local-post": False, **p["align-post"]}}
             for name, p in profiles.items()
         }
+    if any("adaptive-post" in p["align-post"] for p in profiles.values()):
+        profiles = {
+            name: {**p, "align-post": {"adaptive-post": False, **p["align-post"]}}
+            for name, p in profiles.items()
+        }
     counts = Counter()
     for trial in results:
         name = trial["setting"]
@@ -518,7 +553,7 @@ def _write_usage(out, results, profiles):
     with (out / "setting-usage.tsv").open("x", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         states = ("exercised", "inactive", "unassessed")
-        writer.writerow(("profile", "setting", "value", *states))
+        writer.writerow(("profile", "setting", "value", *states, "post_filter"))
         for name, profile in profiles.items():
             for stage, options in profile.items():
                 for key, value in options.items():
@@ -528,6 +563,7 @@ def _write_usage(out, results, profiles):
                             f"{stage}.{key}",
                             value,
                             *(counts[name, stage, key, s] for s in states),
+                            _filter(profile),
                         )
                     )
 
@@ -641,6 +677,14 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                     orthogroup=og,
                     setting=setting,
                     profile=f"settings/{setting}.json",
+                    post_filter=_filter(profiles[setting]),
+                    reused_configured=stages.get("align-post", {}).get(
+                        "reused_configured", ""
+                    ),
+                    adaptive_choice=stages.get("align-post", {}).get("selected") or "",
+                    frame_markers=sum(seq.count("!") for seq in retained.values())
+                    if retained
+                    else "",
                     last_stage=last,
                     stage_status=stages[last]["status"],
                     coverage=coverage,
@@ -750,6 +794,9 @@ def run_align_calibrate(args: Namespace) -> None:
         logger.info("Ranking complete at shared-codon weight {:g}", weight)
         print(json.dumps(ranking, indent=2))
         return
+    from twig.seqlab.locus_evidence import _discover
+
+    args.reference_map = _discover(args.prepared, getattr(args, "reference_map", None))
     if args.output is None:
         raise TwigError("Supply -o DIR for the new calibration")
     try:
@@ -941,6 +988,8 @@ def _run_trials(out, panel, post, receipt):
     )
     if axes := receipt.get("vary"):
         logger.info("Varying {}", ", ".join(axes))
+    if extra := receipt.get("additional_filters"):
+        logger.info("Also comparing {} per raw alignment", ", ".join(extra))
     # Count finished trials in arrival order. Sort by panel and profile again
     # before scoring so process scheduling cannot affect ties or output order.
     indexed = {}
@@ -960,7 +1009,7 @@ def _run_trials(out, panel, post, receipt):
         _prefix_trials,
         out=out,
         post_options=post,
-        taxon_map=receipt["coverage_policy"].get("taxon_map"),
+        policy=receipt["coverage_policy"],
     )
     if workers == 1:
         for task in tasks:
@@ -1018,7 +1067,7 @@ def _run_trials(out, panel, post, receipt):
     if choice := recommendation["preferred_profile"]:
         if evidence := receipt.get("locus_evidence"):
             print(
-                f"Reuse these locus decisions with --reference-map {evidence['reference_map']['directory']}"
+                f"Reference placements pinned from {evidence['reference_map']['directory']}"
             )
         print(
             f"Coverage-ranked profile: {out / choice}\n"

@@ -2060,9 +2060,10 @@ def get_parser_align_calibrate(parser: ArgumentParser | None = None) -> Argument
         "Run optionally after twig prepare and before twig align. "
         "Test settings on a sample of eligible families.",
         "By default, tune homolog-blocks quorum, hybrid backbone sites "
-        "and trimAl filtering. See setting-usage.tsv for family counts.",
+        "and compare three trimAl filters, adaptive and local filtering. "
+        "The default grid tests 20 profiles on four raw alignments per family.",
         "Use --vary to test settings within each engine. Read "
-        "recommendation.json for overall, engine and placement winners, "
+        "recommendation.json for overall, filter, engine and placement winners, "
         "their coverage scores and estimated serial stage times.",
     )
     io = parser.add_argument_group("Input and output")
@@ -2299,7 +2300,7 @@ def get_parser_align_rescue(parser: ArgumentParser | None = None) -> ArgumentPar
     trial.add_argument(
         "--evidence",
         type=Path,
-        help="checksum-bound evidence TSV as used by align-roles",
+        help="checksum-bound evidence TSV as used by twig align roles",
     )
     coverage.add_argument(
         "--samples",
@@ -2485,8 +2486,8 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
     align.add_argument(
         "--engine",
         choices=["macse", "mafft-protein", "hybrid"],
-        default="macse",
-        help="joint MACSE, intact protein projection, or protein backbone with MACSE additions",
+        default=None,
+        help="Hybrid with --pre-evidence, joint MACSE otherwise. Set explicitly to override.",
     )
     align.add_argument(
         "--pre-evidence",
@@ -3494,28 +3495,28 @@ def get_parser_tree_rooter(parser: ArgumentParser | None = None) -> ArgumentPars
             Examples
             --------
             # root trees on a specific outgroup
-            $ twig tree-rooter -t NWK -r A > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -r A > rooted-trees.nwk
 
             # root trees on an ordered set of options of outgroup clades
-            $ twig tree-rooter -t NWK -r A B A,B > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -r A B A,B > rooted-trees.nwk
 
             # root trees using minimal ancestor deviation (MAD)
-            $ twig tree-rooter -t NWK --mad > rooted-trees.nwk
+            $ twig tree-root newick -i NWK --mad > rooted-trees.nwk
 
             # root trees on outgroups if present and mad root the rest
-            $ twig tree-rooter -t NWK -r A B --mad > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -r A B --mad > rooted-trees.nwk
 
             # root trees on outgroups in order of a rooted species tree
-            $ twig tree-rooter -t NWK -s SPTREE > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -s SPTREE > rooted-trees.nwk
 
             # root trees on a restricted set of outgroups from a rooted species tree
-            $ twig tree-rooter -t NWK -s SPTREE -r Z Y > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -s SPTREE -r Z Y > rooted-trees.nwk
 
             # root trees on outgroups defined in IMAP given a rooted species tree
-            $ twig tree-rooter -t NWK -s SPTREE -I IMAP > rooted-trees.nwk
+            $ twig tree-root newick -i NWK -s SPTREE -I IMAP > rooted-trees.nwk
 
             # return trees that could not be rooted given the options
-            $ twig tree-rooter -t NWK -s SPTREE -x > unrooted-trees.nwk
+            $ twig tree-root newick -i NWK -s SPTREE -x > unrooted-trees.nwk
 
             # parallel process many files individually
             $ parallel -j 10 "twig tree-rooter -i {} -s SPTREE > ROOTED/{}" ::: TREES/*.nwk
@@ -3984,103 +3985,8 @@ def _reference_option(io):
         "--reference-map",
         type=Path,
         metavar="DIR",
-        help="Verified twig reference-map project for these prepared families (default: none).",
+        help="Override the prepared placements with a verified map directory.",
     )
-
-
-def get_parser_reference_map(parser: ArgumentParser | None = None) -> ArgumentParser:
-    """Build the reusable locus projection command.
-
-    Args
-    ----
-    parser : ArgumentParser, optional
-        Twig subcommand registry.
-
-    Returns
-    -------
-    ArgumentParser
-        Parser for mapping, resuming or finalizing a project.
-
-    Raises
-    ------
-    argparse.ArgumentError
-        If the command was registered twice.
-    """
-    parser = command_parser(
-        parser,
-        "reference-map",
-        "Project candidate isoforms onto annotated genomes.",
-        usage="twig reference-map -i PREP -o DIR [options]",
-        epilog=dedent("""\
-            Examples
-            --------
-              twig reference-map -i PREP -o REFS --threads 8
-              twig reference-map -i PREP -o REFS --slurm-init cpus-per-task=8
-              twig align -i PREP -o COPIES --reference-map REFS --split-copies
-
-              https://eaton-lab.org/twig/reference-map/
-        """),
-    )
-    parser.description = _command_outline(
-        "reference-map: compare loci before isoform selection",
-        "Use DIAMOND protein searches and minimap2 spliced alignments on all candidate isoforms. Register external targets with prepare -e or mark study genomes with reference_role.",
-        "Pass the completed directory to align-calibrate, align, families-refine or locus-revise. Projections are hypotheses about locus identity.",
-    )
-    io = parser.add_argument_group("Input and output")
-    io.add_argument(
-        "-i",
-        "--prepared",
-        type=Path,
-        metavar="DIR",
-        help="Prepared project for a new or resumed run.",
-    )
-    io.add_argument(
-        "-o",
-        "--output",
-        required=True,
-        type=Path,
-        metavar="DIR",
-        help="Reference mapping project.",
-    )
-    selection = io.add_mutually_exclusive_group()
-    selection.add_argument(
-        "--groups",
-        nargs="+",
-        metavar="ID",
-        help="Exact eligible groups (default: all).",
-    )
-    selection.add_argument(
-        "--group-range", metavar="START:END", help="Inclusive OG number range."
-    )
-    selection.add_argument(
-        "--batch", type=int, help="Prepared batch with -i, or Slurm worker without -i."
-    )
-    run = parser.add_argument_group("Execution")
-    run.add_argument(
-        "--threads", type=int, default=1, help="Threads per search (default: 1)."
-    )
-    run.add_argument(
-        "--diamond", type=Path, help="DIAMOND executable (default: diamond on PATH)."
-    )
-    run.add_argument(
-        "--minimap2", type=Path, help="Spliced aligner (default: minimap2 on PATH)."
-    )
-    mode = run.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--resume", action="store_true", help="Reuse verified batches of a local run."
-    )
-    mode.add_argument(
-        "--slurm-init",
-        nargs="*",
-        metavar="KEY=VALUE",
-        help="Write a Slurm array template without submitting jobs.",
-    )
-    mode.add_argument(
-        "--finalize",
-        action="store_true",
-        help="Check all Slurm batches and publish the map.",
-    )
-    return parser
 
 
 def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
@@ -4106,18 +4012,28 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         parser,
         "prepare",
         description,
-        usage="twig prepare -i TSV -o DIR [options]",
+        usage="twig prepare [-i TSV | --prepared DIR] -o DIR [options]",
         epilog=dedent(r"""
             Examples
             --------
               twig prepare \
                 -i samples.tsv \
-                -o input-review/
+                -g families/memberships.tsv \
+                -e references.tsv \
+                -o prepared/
 
               twig prepare \
                 -i samples.tsv \
                 -g families/memberships.tsv \
-                -o prepared/
+                -o native/
+
+              twig prepare \
+                --prepared prepared/ \
+                -e additional-references.tsv \
+                -o updated-placements/
+
+              twig prepare -o prepared/ --resume
+              twig prepare -o prepared/ --finalize
 
             Sample manifest
               Supply taxon and the available cds, pep, gff or genome paths.
@@ -4127,7 +4043,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               Use source_kind=transcriptome for assemblies of expressed transcripts.
               Optional columns include transcripts and assembler_parent_map.
               A reference row takes taxon, genome, gff, cds, pep and optional id_map.
-              Use reference_role=anchor or supplemental for reference-map.
+              Use reference_role=anchor or supplemental for automatic mapping.
               Mark study genomes directly in samples.tsv to keep them as study taxa.
               If GFF aliases do not link the reference FASTAs, supply an id_map TSV
               with transcript_id, cds_id and protein_id columns.
@@ -4148,17 +4064,24 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         "matches each protein and recover isoform parents from the supplied annotations.",
         "Supply family memberships to write a CDS FASTA per family. Use the "
         "eligible work list to start align-calibrate or align. Omit memberships "
-        "to review identity and translation evidence first.",
+        "to review identity and translation evidence first. Map all eligible copies "
+        "to declared references before isoform selection.",
     )
     io = parser.add_argument_group("Input and output")
     groups = parser.add_argument_group("Family membership")
     rules = parser.add_argument_group("Taxon coverage")
     runtime = parser.add_argument_group("Execution")
-    io.add_argument(
+    source = io.add_mutually_exclusive_group()
+    source.add_argument(
+        "--prepared",
+        type=Path,
+        metavar="DIR",
+        help="Map an existing project to a new output without repeating CDS export.",
+    )
+    source.add_argument(
         "-i",
         "--samples",
         type=Path,
-        required=True,
         metavar="TSV",
         help="Taxon labels and input file paths.",
     )
@@ -4222,7 +4145,60 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=int,
         default=1,
         metavar="N",
-        help="Processes for preparation and export (default: %(default)s).",
+        help="Concurrent preparation, export or mapping batches (default: %(default)s).",
+    )
+    ref = parser.add_argument_group("Reference mapping")
+    ref.add_argument(
+        "--skip-mapping",
+        action="store_true",
+        help="Register references without searching.",
+    )
+    ref.add_argument(
+        "--threads",
+        type=int,
+        default=1,
+        help="Threads per mapping worker (default: 1).",
+    )
+    for tool in ("diamond", "minimap2"):
+        ref.add_argument(
+            "--" + tool,
+            type=Path,
+            metavar="PATH",
+            help=f"Override the {tool} executable.",
+        )
+    pick = ref.add_mutually_exclusive_group()
+    pick.add_argument(
+        "--map-groups",
+        nargs="+",
+        metavar="ID",
+        help="Map only these eligible families.",
+    )
+    pick.add_argument(
+        "--group-range",
+        metavar="START:END",
+        help="Map an inclusive range of OG numbers.",
+    )
+    pick.add_argument(
+        "--batch",
+        type=int,
+        help="Run one Slurm batch or select an existing batch with --prepared.",
+    )
+    mode = ref.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume verified local mapping batches using -o DIR.",
+    )
+    mode.add_argument(
+        "--slurm-init",
+        nargs="*",
+        metavar="KEY=VALUE",
+        help="Write a reference array script without submitting.",
+    )
+    mode.add_argument(
+        "--finalize",
+        action="store_true",
+        help="Verify all Slurm mapping batches and publish placements.",
     )
     return parser
 

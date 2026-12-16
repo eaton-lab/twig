@@ -178,11 +178,7 @@ def test_revise(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _study()
     assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
-    assert twig("reference-map -i PREP -o MAP") == 0
-    assert (
-        twig("align -i PREP -o ALIGNED --reference-map MAP --split-copies --workers 1")
-        == 0
-    )
+    assert twig("align -i PREP -o ALIGNED --split-copies --workers 1") == 0
     flags = list(_rows(Path("ALIGNED/locus-inputs/copy-switches.tsv")))
     assert len(flags) == 1 and flags[0]["action"] == "hold"
     g = flags[0]["orthogroup"]

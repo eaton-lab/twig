@@ -567,6 +567,10 @@ def run_align(args: Namespace) -> None:
     legacy_source = getattr(args, "resume_source", None)
     if legacy_source is not None and not args.resume:
         raise TwigError("--resume-source requires --resume")
+    from twig.seqlab.locus_evidence import _discover
+
+    if not retry:
+        reference_map = _discover(args.prepared, reference_map)
     profile = getattr(args, "settings", None)
     preset = getattr(args, "preset", None) or _DEFAULT_PRESET
     calibration_profile = None
@@ -617,7 +621,10 @@ def run_align(args: Namespace) -> None:
             raise TwigError("--enrichment-heap-gb requires hybrid alignment")
         settings["align-cds"]["enrichment-heap-gb"] = heap
         logger.info("MACSE enrichment Java heap limit: {} GiB per worker", heap)
-    adaptive = getattr(args, "adaptive_post", False)
+    adaptive = getattr(args, "adaptive_post", False) or settings["align-post"].get(
+        "adaptive-post", False
+    )
+    args.adaptive_post = adaptive
     copy_mask = getattr(args, "selection_copy_mask", False)
     insertions = getattr(args, "selection_insertions", False)
     compare_post = adaptive or getattr(args, "homology_preview", None) in TERMINAL_MODES

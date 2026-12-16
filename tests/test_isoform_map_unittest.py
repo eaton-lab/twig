@@ -71,7 +71,7 @@ class TestIsoformMap(unittest.TestCase):
 
     def _run(self, output, options):
         return main(
-            f"isoform-map {options} --protein-crosswalk {self.crosswalk} -o {output}"
+            f"prepare parents {options} --protein-crosswalk {self.crosswalk} -o {output}"
         )
 
     def test_annotation_inputs_produce_identical_maps(self):

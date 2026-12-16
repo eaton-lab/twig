@@ -144,7 +144,7 @@ def _local_trial(operation, parser, options, target, samples, policy, expanded, 
     return _describe(receipt, target, samples, policy)
 
 
-def _adaptive_post(operation, parser, options, prefix, cds, policy):
+def _adaptive_post(operation, parser, options, prefix, cds, policy, *, configured=None):
     """Run independent post stages and publish the winner with matching evidence."""
     start = monotonic()
     samples = {name.split("__", 1)[0] for name, _ in _unique_fasta(cds)}
@@ -156,9 +156,25 @@ def _adaptive_post(operation, parser, options, prefix, cds, policy):
         target = root / name / prefix.name
         args = list(options)
         args[args.index("-o") + 1] = target
-        receipt = _run_stage(
-            operation, parser, args + flags, target.with_suffix(".nt.fa"), target
-        )
+        if name == "configured" and configured:
+            source, cached, products = configured
+            target.parent.mkdir(parents=True)
+            # Keep the original provenance, including checksums on intermediate
+            # coordinates. _describe verifies each stage before scoring it.
+            for product, _ in products:
+                shutil.copyfile(product, target.parent / product.name)
+            prov = Path(cached["manifest"]).parent.parent
+            shutil.copytree(prov, target.parent / prov.name)
+            receipt = dict(
+                cached,
+                seconds=0.0,
+                reused_from=str(source),
+                source_seconds=cached["seconds"],
+            )
+        else:
+            receipt = _run_stage(
+                operation, parser, args + flags, target.with_suffix(".nt.fa"), target
+            )
         trials[name] = _describe(receipt, target, samples, policy)
         # A tool failure cannot serve as evidence for preferring another filter.
         if receipt["status"] not in {"completed", "rejected"}:
@@ -232,10 +248,19 @@ def _adaptive_post(operation, parser, options, prefix, cds, policy):
             schema=1, selected=selected, shared_weight=0.5, candidates=trials, **extra
         ),
     )
+    elapsed = round(monotonic() - start, 2)
     return dict(
         status=receipt["status"],
         error=receipt["error"],
         manifest=receipt["manifest"],
-        seconds=round(monotonic() - start, 2),
+        seconds=elapsed,
+        **(
+            {
+                "reused_configured": str(configured[0]),
+                "source_seconds": round(elapsed + configured[1]["seconds"], 2),
+            }
+            if configured
+            else {}
+        ),
         selected=selected,
     )

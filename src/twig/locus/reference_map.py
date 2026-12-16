@@ -1,6 +1,7 @@
 """Project a prepared panel of candidate copies before alignment."""
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ from tempfile import TemporaryDirectory
 from loguru import logger
 
 from twig.cli.receipt import _Invocation
-from twig.locus.annotation import _annotation
+from twig.locus.annotation import _annotation, _unique_fasta
 from twig.locus.projection_calls import _call, _placement, _protect
 from twig.locus.reference_ids import (
     _LINKED,
@@ -37,7 +38,7 @@ from twig.utils.slurm_plan import (
     _slurm_options,
 )
 
-_COMMAND = "reference-map"
+_COMMAND = "prepare"
 
 
 def _tools(args):
@@ -82,9 +83,21 @@ def _map_target(work, index, ref, groups, args):
     name = ref["taxon"]
     folder = work / name
     folder.mkdir()
+    # Never count an assembly's own sequence as independent support.
+    native = {r["pid"] for rows in groups.values() for r in rows if r["taxon"] == name}
     for f in ("peptides.fa", "coding.fa", "transcripts.fa"):
-        os.link(work / f, folder / f)
-    _search(folder, {}, args, index=index / name)
+        if not native or not (work / f).stat().st_size:
+            os.link(work / f, folder / f)
+        else:
+            with (folder / f).open("x") as stream:
+                for header, seq in _unique_fasta(work / f):
+                    if header.split()[0] not in native:
+                        stream.write(f">{header}\n{seq}\n")
+    if (folder / "peptides.fa").stat().st_size:
+        _search(folder, {}, args, index=index / name)
+    else:
+        for fname in ("hits.tsv", "coding.paf", "transcripts.paf"):
+            (folder / fname).touch()
     models, bins, exons, orders = _models(index / name)
     hits = _proteins(folder / "hits.tsv", models)
     coding = _genome(folder / "coding.paf", bins)
@@ -114,11 +127,13 @@ def _batch(root, batch, plan, pin, args):
     prep = json.loads(
         _locked_path(prepared / "prepare.json", plan["prepared_sha256"]).read_text()
     )
-    targets = _targets(prep)
+    targets = plan.get("targets") or _targets(prep)
     for ref in targets.values():
         ids = ref.get("id_links")
         if ids:
-            _locked_path(prepared / ids["path"], ids["sha256"])
+            _locked_path(
+                (root if ref.get("added") else prepared) / ids["path"], ids["sha256"]
+            )
     if plan["code"] != _code():
         raise TwigError("Reference mapping code changed. Start a new mapping project.")
     for key, tool in plan["tools"].items():
@@ -127,7 +142,9 @@ def _batch(root, batch, plan, pin, args):
     panel, _, _, _ = _load_panel(
         Namespace(prepared=prepared, groups=names), all_eligible=True
     )
-    index, links = _index(root, targets, args, pin)
+    index, links = getattr(args, "_shared_index", None) or _index(
+        root, targets, args, pin
+    )
     logger.info("Mapping {:,} families in batch {}", len(panel), batch)
     work = root / "searches" / batch
     work.mkdir(parents=True, exist_ok=True)
@@ -274,6 +291,19 @@ def _run(args):
     root = args.output.resolve()
     invocation = _Invocation(args)
     plan_path = root / "mapping-plan.json"
+    if getattr(args, "workers", 1) < 1:
+        raise TwigError("--workers must be positive")
+    if args.resume and (args.external_reference or args.batch is not None):
+        raise TwigError("Resume uses the original reference targets and batches")
+    if args.resume and not args.prepared:
+        if args.groups or args.group_range or args.batch is not None:
+            raise TwigError("Resume uses the original group selection")
+        previous = json.loads(plan_path.read_text())
+        args.prepared = Path(previous["prepared"])
+        args.groups = [g for names in previous["batches"].values() for g in names]
+        for tool, item in previous["tools"].items():
+            if not getattr(args, tool):
+                setattr(args, tool, Path(item["path"]))
     if args.threads < 1:
         raise TwigError("--threads must be positive")
     if args.prepared is None:
@@ -288,7 +318,7 @@ def _run(args):
             or args.minimap2
         ):
             raise TwigError(
-                "Supply -i PREP or use -o DIR with --batch N or --finalize alone"
+                "Supply --prepared PREP or use -o DIR with --batch N or --finalize alone"
             )
         slurm, token = _load_slurm(root, _COMMAND)
         pin = slurm["configuration"]["mapping_sha256"]
@@ -327,11 +357,28 @@ def _run(args):
         _finalize(root, slurm, token, publish, product=root / "map.json")
         return
     if args.finalize or (root / "slurm-plan.json").exists():
-        raise TwigError("Use -o DIR without -i for a Slurm worker or --finalize")
+        raise TwigError(
+            "Use -o DIR without --prepared for a Slurm worker or --finalize"
+        )
     prepared = args.prepared.resolve()
     prep = json.loads((prepared / "prepare.json").read_text())
-    _check_prepared_phases(prepared, _targets(prep))
+    if prep.get("reference_targets") or prep.get("external_reference"):
+        _check_prepared_phases(prepared, _targets(prep))
+    elif not args.external_reference and not args.resume:
+        raise TwigError("Declare a target with -e or reference_role")
     panel, *_ = _load_panel(_select_align_groups(args), all_eligible=True)
+    # Refuse incomplete query inputs before building any large index.
+    missing = {t for t, sample in prep["samples"].items() if "pep" not in sample}
+    if missing:
+        used = {
+            h.split("__", 1)[0]
+            for cds, _ in panel.values()
+            for h, _ in _unique_fasta(cds)
+        }
+        if bad := missing & used:
+            raise TwigError(
+                f"Reference mapping needs source PEP for {sorted(bad)}. Provide pep or use --skip-mapping."
+            )
     batches = _batches(panel, _batch_assignments(prepared))
     plan = dict(
         prepared=str(prepared),
@@ -345,9 +392,18 @@ def _run(args):
     if not args.resume:
         if root.exists():
             raise TwigError(f"Output already exists: {root}")
-        root.mkdir(parents=True)
-        (root / "families").mkdir()
-        _atomic_json(plan_path, plan)
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=root.parent) as work:
+            tmp = Path(work) / "map"
+            (tmp / "families").mkdir(parents=True)
+            if args.external_reference:
+                from twig.seqlab.prepare import _add_references
+
+                plan["targets"] = _add_references(prep, args.external_reference, tmp)
+            _atomic_json(tmp / "mapping-plan.json", plan)
+            tmp.rename(root)
+    elif targets := json.loads(plan_path.read_text()).get("targets"):
+        plan["targets"] = targets
     with _lock(root / ".map.lock", blocking=False):
         if json.loads(plan_path.read_text()) != plan:
             raise TwigError(
@@ -367,12 +423,34 @@ def _run(args):
                     '--threads "$SLURM_CPUS_PER_TASK"',
                 )
                 return
-            for batch in batches:
+            # A local worker pool shares the verified, read-only reference index.
+            targets = plan.get("targets") or _targets(prep)
+            for tool, item in plan["tools"].items():
+                setattr(args, tool, _locked_path(Path(item["path"]), item["sha256"]))
+            shared = _index(root, targets, args, pin)
+
+            def run_batch(batch):
                 if (root / "searches" / batch / "batch.json").is_file():
                     _verify_batch(root, plan, pin, batch)
                     logger.info("Reusing verified batch {}", batch)
                 else:
-                    _batch(root, batch, plan, pin, args)
+                    _batch(
+                        root,
+                        batch,
+                        plan,
+                        pin,
+                        Namespace(**vars(args), _shared_index=shared),
+                    )
+
+            workers = min(len(batches), getattr(args, "workers", 1))
+            logger.info(
+                "Mapping {} batches with {} workers and {} threads per search",
+                len(batches),
+                workers,
+                args.threads,
+            )
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(run_batch, batches))
             _publish(root, plan, pin)
 
 

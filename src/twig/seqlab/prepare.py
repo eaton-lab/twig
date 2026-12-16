@@ -367,6 +367,77 @@ def _pin_sample(files, parent_receipt):
     }
 
 
+def _register(targets, references, samples, sample_path, reference_path, source_states):
+    """Use identical identity and assembly rules on new and added panels."""
+    assemblies = {r["files"]["genome"]["sha256"]: t for t, r in references.items()}
+    for name, (files, metadata) in targets.items():
+        study = name in samples
+        role = metadata.get("reference_role", "anchor")
+        if role not in {"anchor", "supplemental"}:
+            raise TwigError(f"{name}: reference_role must be anchor or supplemental")
+        reference_files = {k: v for k, v in files.items() if k in {*_INPUTS, "id_map"}}
+        if (
+            not set(_INPUTS) <= reference_files.keys()
+            or metadata.get("source_kind", "genome") != "genome"
+            or metadata.get("genetic_code", "1") != "1"
+            or metadata.get("compartment", "nuclear") != "nuclear"
+            or (not study and files.keys() - reference_files.keys())
+        ):
+            raise TwigError(
+                "External review requires a nuclear code-1 genome, GFF, CDS and PEP; optional id_map"
+            )
+        source_states.update(
+            {path: _file_state(path) for path in reference_files.values()}
+        )
+        manifest = sample_path if study else reference_path
+        pins = _pin_sample(reference_files, {})
+        genome = pins["genome"]["sha256"]
+        if genome in assemblies:
+            raise TwigError(
+                f"{name} and {assemblies[genome]} share a reference assembly. Register it once."
+            )
+        assemblies[genome] = name
+        references[name] = dict(
+            taxon=name,
+            role=role,
+            study=study,
+            metadata=metadata,
+            files=pins,
+            manifest=str(manifest),
+            manifest_sha256=_sha256(manifest),
+        )
+    if references and not any(ref["role"] == "anchor" for ref in references.values()):
+        raise TwigError("Provide at least one anchor reference")
+
+
+def _add_references(meta, path, output):
+    """Append external targets to an independent map without changing the original project."""
+    path = path.resolve(strict=True)
+    refs = _read_samples(path)
+    targets = dict(meta.get("reference_targets", {}))
+    if not targets and meta.get("external_reference"):
+        from twig.locus.reference_index import _targets
+
+        targets = _targets(meta)
+    if duplicates := refs.keys() & (meta["samples"].keys() | targets.keys()):
+        raise TwigError(f"Reference names already registered: {sorted(duplicates)}")
+    states = {path: _file_state(path)}
+    _register(refs, targets, meta["samples"], None, path, states)
+    for name in refs:
+        ref = targets[name]
+        ref["id_links"] = _check_reference_ids(
+            {k: Path(p["path"]) for k, p in ref["files"].items()},
+            name,
+            path,
+            output / f"reference-id-links.{name}.tsv",
+        )
+        ref["added"] = True
+    for file, state in states.items():
+        if _file_state(file) != state:
+            raise TwigError(f"Reference input changed: {file}")
+    return targets
+
+
 def _prepare(args):
     invocation = _Invocation(args)
     output = args.output.absolute()
@@ -423,45 +494,14 @@ def _prepare(args):
                 f"Use reference_role in samples.tsv for study targets: {sorted(shared)}"
             )
         targets.update(refs)
-    assemblies = {}
-    for name, (files, metadata) in targets.items():
-        study = name in samples
-        role = metadata.get("reference_role", "anchor")
-        if role not in {"anchor", "supplemental"}:
-            raise TwigError(f"{name}: reference_role must be anchor or supplemental")
-        reference_files = {k: v for k, v in files.items() if k in {*_INPUTS, "id_map"}}
-        if (
-            not set(_INPUTS) <= reference_files.keys()
-            or metadata.get("source_kind", "genome") != "genome"
-            or metadata.get("genetic_code", "1") != "1"
-            or metadata.get("compartment", "nuclear") != "nuclear"
-            or (not study and files.keys() - reference_files.keys())
-        ):
-            raise TwigError(
-                "External review requires a nuclear code-1 genome, GFF, CDS and PEP; optional id_map"
-            )
-        source_states.update(
-            {path: _file_state(path) for path in reference_files.values()}
-        )
-        manifest = sample_path if study else reference_path
-        pins = _pin_sample(reference_files, {})
-        genome = pins["genome"]["sha256"]
-        if genome in assemblies:
-            raise TwigError(
-                f"{name} and {assemblies[genome]} share a reference assembly. Register it once."
-            )
-        assemblies[genome] = name
-        references[name] = dict(
-            taxon=name,
-            role=role,
-            study=study,
-            metadata=metadata,
-            files=pins,
-            manifest=str(manifest),
-            manifest_sha256=_sha256(manifest),
-        )
-    if references and not any(ref["role"] == "anchor" for ref in references.values()):
-        raise TwigError("Provide at least one anchor reference")
+    _register(
+        targets,
+        references,
+        samples,
+        sample_path,
+        reference_path if getattr(args, "external_reference", None) else None,
+        source_states,
+    )
     executor = (
         ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"))
         if args.workers > 1
@@ -681,12 +721,69 @@ def _prepare(args):
         for path, state in source_states.items():
             if _file_state(path) != state:
                 raise TwigError(f"Sample file changed during preparation: {path}")
+        if (
+            references
+            and receipt.get("orthogroups", {}).get("selection", {}).get("eligible")
+            and not getattr(args, "skip_mapping", False)
+        ):
+            if hasattr(args, "map_groups"):
+                from twig.locus.reference_map import _tools
+
+                # A missing executable should not strand a new preparation.
+                _tools(args)
+            receipt["automatic_mapping"] = "reference-map"
         receipt.update(invocation.fields())
         _write_json(root / "prepare.json", receipt)
         if output.exists() or output.is_symlink():
             raise TwigError(f"Output already exists: {output}")
         root.rename(output)
     return receipt
+
+
+def _map_options(args, prepared, output):
+    """Keep the membership table separate from the optional family selector."""
+    return Namespace(
+        **{
+            **vars(args),
+            "prepared": prepared,
+            "output": output,
+            "groups": getattr(args, "map_groups", None),
+        }
+    )
+
+
+def _existing(args):
+    """Handle remapping, restart and Slurm workers without re-exporting CDS."""
+    from twig.locus.reference_map import run_reference_map
+
+    if args.samples:
+        if args.finalize or args.resume or args.batch is not None:
+            raise TwigError("Use -o DIR alone with --resume, --batch or --finalize")
+        if args.workers < 1 or args.threads < 1:
+            raise TwigError("--workers and --threads must be positive")
+        return False
+    if any(
+        (
+            args.groups,
+            args.unassigned,
+            args.infer_unassigned,
+            args.min_taxa is not None,
+            args.min_taxa_map,
+            args.skip_mapping,
+        )
+    ):
+        raise TwigError("Family membership, coverage and --skip-mapping require -i TSV")
+    if args.prepared is None and not (
+        args.resume or args.finalize or args.batch is not None
+    ):
+        raise TwigError("Supply -i TSV or --prepared DIR")
+    if not args.prepared and args.external_reference:
+        raise TwigError("Use --prepared with a new output to add references")
+    root = args.output.resolve()
+    if not args.prepared and (root / "prepare.json").is_file():
+        root = root / "reference-map"
+    run_reference_map(_map_options(args, args.prepared, root))
+    return True
 
 
 def run_prepare(args: Namespace) -> None:
@@ -709,7 +806,30 @@ def run_prepare(args: Namespace) -> None:
         If an input or group membership cannot be verified.
     """
     try:
+        if hasattr(args, "map_groups") and _existing(args):
+            return
+        requested = any(
+            (
+                getattr(args, "map_groups", None),
+                getattr(args, "group_range", None),
+                getattr(args, "slurm_init", None) is not None,
+            )
+        )
+        if getattr(args, "skip_mapping", False) and (args.diamond or args.minimap2):
+            raise TwigError("Tool overrides require enabled reference mapping")
+        if requested and (not args.groups or args.skip_mapping):
+            raise TwigError(
+                "Mapping options need family membership and enabled reference mapping"
+            )
         receipt = _prepare(args)
+        if dest := receipt.get("automatic_mapping"):
+            from twig.locus.reference_map import run_reference_map
+
+            mapping = _map_options(args, args.output, args.output / dest)
+            mapping.external_reference = None
+            run_reference_map(mapping)
+        elif requested:
+            raise TwigError("No reference targets or eligible families for mapping")
     except (KeyError, OSError, ValueError) as error:
         raise TwigError(str(error)) from error
     if groups := receipt.get("orthogroups"):

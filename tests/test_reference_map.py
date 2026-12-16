@@ -65,7 +65,7 @@ def _fixture(root):
 def _prepare(root):
     _fixture(root)
     return twig(
-        f"prepare -i {root}/samples.tsv -e {root}/refs.tsv -g {root}/groups.tsv --batches 2 -o {root}/PREP"
+        f"prepare -i {root}/samples.tsv -e {root}/refs.tsv --skip-mapping -g {root}/groups.tsv --batches 2 -o {root}/PREP"
     )
 
 
@@ -103,7 +103,10 @@ def test_reference_phase_preflight(tmp_path, monkeypatch, phase_messages):
     )
     gff.write_text(text + "chr\t.\tCDS\t9\t19\t.\t+\t.\tParent=unused\n")
     original = digest_file(gff)
-    assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
+    assert (
+        twig("prepare -i samples.tsv -e refs.tsv --skip-mapping -g groups.tsv -o PREP")
+        == 0
+    )
     err = "".join(phase_messages)
     phase_messages.clear()
     assert "R: GFF CDS phase check failed for 1/4" in err
@@ -192,7 +195,7 @@ def test_reference_phase_order_and_failure(tmp_path, monkeypatch, phase_messages
 )
 def test_real_map(tmp_path):
     assert _prepare(tmp_path) == 0
-    command = f"reference-map -i {tmp_path}/PREP -o {tmp_path}/REFS"
+    command = f"prepare --prepared {tmp_path}/PREP -o {tmp_path}/REFS"
     assert twig(command) == 0
     files = tmp_path / "REFS/families"
     rows = json.loads((files / "OG1.json").read_text())["records"]
@@ -358,16 +361,16 @@ def test_slurm_resume_split_review(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)
     assert _prepare(tmp_path) == 0
-    assert twig("reference-map -i PREP -o MAP --slurm-init cpus-per-task=2") == 0
+    assert twig("prepare --prepared PREP -o MAP --slurm-init cpus-per-task=2") == 0
     assert (tmp_path / "MAP/logs").is_dir()
-    assert "twig reference-map -o" in Path("MAP/reference-map.sbatch").read_text()
-    assert twig("reference-map -o MAP --batch 0") == 0
-    assert twig("reference-map -o MAP --finalize") == 1
+    assert "twig prepare -o" in Path("MAP/prepare.sbatch").read_text()
+    assert twig("prepare -o MAP --batch 0") == 0
+    assert twig("prepare -o MAP --finalize") == 1
     assert not Path("MAP/map.json").exists()
-    assert twig("reference-map -o MAP --batch 0") == 0
-    assert twig("reference-map -o MAP --batch 1") == 0
+    assert twig("prepare -o MAP --batch 0") == 0
+    assert twig("prepare -o MAP --batch 1") == 0
     assert Path("MAP/map.json").is_file()
-    assert twig("reference-map -o MAP --finalize") == 0
+    assert twig("prepare -o MAP --finalize") == 0
     assert (
         twig(
             "align -i PREP --groups OG1 --reference-map MAP --split-copies -o COPIES --slurm-init"
@@ -419,11 +422,11 @@ def test_projected_refinement(tmp_path, monkeypatch):
     assert twig("families -i HITS -o FAMS") == 0
     assert (
         twig(
-            "prepare -i samples.tsv -e refs.tsv -g FAMS/memberships.tsv --batches 1 -o PREP"
+            "prepare -i samples.tsv -e refs.tsv --skip-mapping -g FAMS/memberships.tsv --batches 1 -o PREP"
         )
         == 0
     )
-    assert twig("reference-map -i PREP -o MAP") == 0
+    assert twig("prepare --prepared PREP -o MAP") == 0
     assert (
         twig("families-refine -i PREP -o REPORT --reference-map MAP --inflation 1.4")
         == 0
@@ -447,10 +450,12 @@ def test_mixed_targets_calibration_and_integrity(tmp_path, monkeypatch):
         "taxon\tcds\tpep\tgenome\tgff\treference_role\nZ\tcds\tpep\tS\tgff\tanchor\n"
     )
     assert (
-        twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv --batches 2 -o PREP")
+        twig(
+            "prepare -i samples.tsv -e refs.tsv --skip-mapping -g groups.tsv --batches 2 -o PREP"
+        )
         == 0
     )
-    assert twig("reference-map -i PREP -o MAP --group-range 1:1") == 0
+    assert twig("prepare --prepared PREP -o MAP --group-range 1:1") == 0
     rows = json.loads(Path("MAP/families/OG1.json").read_text())["records"]
     assert rows["A__t1"]["placements"]["A"]["disposition"] == "native_target"
     assert rows["A__t1"]["votes"] == {"Z": "g1"}
@@ -478,7 +483,7 @@ def test_mixed_targets_calibration_and_integrity(tmp_path, monkeypatch):
 def test_core_first_project(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert _prepare(tmp_path) == 0
-    assert twig("reference-map -i PREP --groups OG1 -o MAP") == 0
+    assert twig("prepare --prepared PREP --map-groups OG1 -o MAP") == 0
     table = Path("MAP/index/relationships.tsv")
     assert "reciprocal" in table.read_text()
     command = "align -i PREP --groups OG1 --reference-map MAP --split-copies --core-first --workers 1 "
@@ -543,8 +548,11 @@ def test_missing_first_anchor_in_real_map(tmp_path, monkeypatch):
     Path("M").write_text(Path("R").read_text() + "GG")
     with Path("refs.tsv").open("a") as stream:
         stream.write("M\tM\tM.gff\tM.cds\tM.pep\tanchor\n")
-    assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
-    assert twig("reference-map -i PREP --groups OG1 -o MAP") == 0
+    assert (
+        twig("prepare -i samples.tsv -e refs.tsv --skip-mapping -g groups.tsv -o PREP")
+        == 0
+    )
+    assert twig("prepare --prepared PREP --map-groups OG1 -o MAP") == 0
     rows = json.loads(Path("MAP/families/OG1.json").read_text())["records"]
     assert rows["A__t1"]["copy_loci"] == {"R": "g1", "S": "g1"}
     assert rows["A__t1"]["support"] == "anchors"
@@ -603,7 +611,9 @@ def test_ordered_gene_real_map(tmp_path, monkeypatch):
     path.write_text("\n".join(body) + "\n")
     original = path.read_bytes()
     assert (
-        twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv --batches 2 -o PREP")
+        twig(
+            "prepare -i samples.tsv -e refs.tsv --skip-mapping -g groups.tsv --batches 2 -o PREP"
+        )
         == 0
     )
     refs = json.loads(Path("PREP/prepare.json").read_text())["reference_targets"]
@@ -611,7 +621,7 @@ def test_ordered_gene_real_map(tmp_path, monkeypatch):
         r["id_links"]["multipart_genes"] == 1 and r["id_links"]["linked"] == 4
         for r in refs.values()
     )
-    assert twig("reference-map -i PREP -o MAP") == 0
+    assert twig("prepare --prepared PREP -o MAP") == 0
     from twig.locus.reference_index import _models
 
     for name in ("R", "S"):
@@ -620,3 +630,179 @@ def test_ordered_gene_real_map(tmp_path, monkeypatch):
         assert exons["t0"] == [[150, 300], [400, end + 100]]
         assert len(order) == 4 and order["g0"] == ["chr", 0]
     assert path.read_bytes() == original
+
+
+requires_mapping = pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["minimap2", "diamond"]),
+    reason="needs minimap2 and DIAMOND",
+)
+
+
+@requires_mapping
+def test_integrated_mapping_local_batch_and_added_targets(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    command = "prepare -i samples.tsv -g groups.tsv --batches 2 "
+    assert twig(command + "-e refs.tsv -o AUTO --workers 2") == 0
+    auto = Path("AUTO/reference-map")
+    before = digest_file(Path("AUTO/prepare.json"))
+    assert twig("prepare -o AUTO --resume") == 0
+    assert digest_file(Path("AUTO/prepare.json")) == before
+    assert twig(command + "-e refs.tsv -o BATCH --slurm-init") == 0
+    assert not Path("BATCH/reference-map/map.json").exists()
+    assert twig("align -i BATCH -o TOO_EARLY --slurm-init") == 1
+    assert not Path("TOO_EARLY").exists()
+    for task in ("--batch 1", "--batch 1", "--batch 0", "--finalize"):
+        assert twig("prepare -o BATCH " + task) == 0
+    assert twig(command + "-o LATER") == 0
+    before = digest_file(Path("LATER/prepare.json"))
+    assert twig("prepare --prepared LATER -e refs.tsv -o ADDED") == 0
+    assert twig("prepare -o ADDED --resume") == 0
+    assert digest_file(Path("LATER/prepare.json")) == before
+    for output in [Path("ADDED"), Path("BATCH/reference-map")]:
+        for part in ["assignments.tsv", "families/OG1.json", "families/OG2.json"]:
+            assert (output / part).read_bytes() == (auto / part).read_bytes()
+    assert twig("align -i AUTO -o FULL --slurm-init") == 0
+    assert twig("align -i AUTO -o SPLIT --split-copies --slurm-init") == 0
+    for name, n in [("FULL", 2), ("SPLIT", 4)]:
+        sig = json.loads(Path(name, "run.json").read_text())["signature"]
+        assert len(sig["groups"]) == n
+        assert sig["locus_evidence"]["reference_map"]["sha256"] == digest_file(
+            auto / "map.json"
+        )
+    (auto / "families/OG1.json").write_text("{}")
+    assert twig("align -i AUTO -o STALE --slurm-init") == 1
+
+
+@requires_mapping
+@pytest.mark.skipif(
+    not all(shutil.which(name) for name in ["mafft", "macse", "trimal"]),
+    reason="needs alignment tools",
+)
+def test_calibration_replays_each_filter(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _fixture(tmp_path)
+    assert twig("prepare -i samples.tsv -e refs.tsv -g groups.tsv -o PREP") == 0
+    assert twig("align-calibrate -i PREP --groups OG1 -o CAL --workers 1") == 0
+    with Path("CAL/comparison.tsv").open() as stream:
+        rows = {row["setting"]: row for row in csv.DictReader(stream, delimiter="\t")}
+    best = json.loads(Path("CAL/recommendation.json").read_text())["by_filter"]
+    assert set(best) == {"trimal", "adaptive", "local"}
+    assert len(rows) == 20
+    assert sum("align-cds" not in r["reused_stages"] for r in rows.values()) == 4
+    for mode, winner in best.items():
+        profile = Path("CAL") / winner["preferred_profile"]
+        row = rows[profile.stem]
+        assert (
+            twig(
+                f"align -i PREP --groups OG1 -o {mode} --workers 1 --settings {profile}"
+            )
+            == 0
+        )
+        post = Path(mode, "twig-post/OG1")
+        for kind in ("nt", "aa"):
+            assert digest_file(post / f"filtered.{kind}.fa") == row[f"{kind}_sha256"]
+
+        # Verify the position of every retained base as well as both exports.
+        def evidence(prefix):
+            (manifest,) = prefix.glob("filtered.provenance/*/manifest.json")
+            return [
+                (a["role"], a["sha256"])
+                for a in json.loads(manifest.read_text())["artifacts"]
+                if a["role"]
+                in {"input", "edge_trim", "trimal", "local_homology", "final_export"}
+            ]
+
+        trial = Path("CAL", "OG1", profile.stem)
+        if (trial / "filtered.nt.fa").is_symlink():
+            trial = (trial / "filtered.nt.fa").resolve().parent
+        assert evidence(post) == evidence(trial)
+        assert row["coverage"] == "eligible"
+        assert "eligible" in Path(mode, "families.tsv").read_text()
+        if mode == "adaptive":
+            assert row["reused_configured"]
+            assert (
+                json.loads((post / "filtered.adaptive.json").read_text())["selected"]
+                == row["adaptive_choice"]
+            )
+    assert twig("locus-revise --reference-baseline trimal -o REPORT") == 0
+    assert Path("REPORT/projected-placements.tsv").is_file()
+
+
+@pytest.mark.parametrize("seed", [27031, 86029, 90611, 101473])
+def test_independent_placement_controls(tmp_path, seed):
+    """Separate protection, representative ranking and trimming on unseen inputs."""
+    from twig.seqlab.align_pre import filter_sequences
+    from twig.locus.annotation import _unique_fasta
+
+    # Two true loci and an overextended alternative for the first locus.
+    # Both loci share an assembler parent. Feed verified placements directly
+    # to isolate downstream effects from search sensitivity.
+    rng = random.Random(seed)
+    first, extra, second = ["A__" + p for p in ("canonical", "extended", "paralog")]
+    codons = ["GAC", "TTT", "AGC", "AAC", "CAA", "TTC", "AGT", "GCC", "GTT", "CGC"]
+    known = "".join(rng.choices(codons, k=52))
+    sequences = {
+        first: known,
+        extra: known + "CAA" * 6,
+        second: "".join(rng.choices(codons, k=54)),
+    }
+    src = tmp_path / "inputs.fa"
+    src.write_text("".join(f">{k}\n{v}\n" for k, v in sequences.items()))
+    parents = tmp_path / "parents.tsv"
+    parents.write_text(
+        "protein_id\ttaxon\tcontig\tgene_id\tparent_type\n"
+        + "".join(f"{p}\tA\t\tshared\tassembler\n" for p in sequences)
+    )
+    for protected, ranked, expected in (
+        (False, False, {extra}),
+        (False, True, {first}),
+        (True, False, {extra, second}),
+        (True, True, {first, second}),
+    ):
+        records = {
+            key: dict(
+                taxon="A",
+                parent_type="assembler",
+                parent="shared",
+                contig="",
+                rank=int(ranked and key == first),
+                flags=[],
+                support="single_anchor",
+                votes={"R": "Q" if key == second else "P"},
+                copy="",
+                protect="",
+            )
+            for key in sequences
+        }
+        if protected:
+            _protect(records)
+        out = tmp_path / f"{protected}-{ranked}.fa"
+        filter_sequences(
+            src,
+            out,
+            "__",
+            [0],
+            "",
+            None,
+            None,
+            3,
+            1,
+            use_trim_info=False,
+            parent_map=parents,
+            locus_records=records if protected or ranked else None,
+        )
+        assert {n for n, _ in _unique_fasta(out)} == expected
+    # A real mask at the added end and a false positive within the true CDS.
+    for status in ("review", "single_anchor"):
+        report = {"masked": [(30, 42), (156, 174)], "retained": True}
+        row = dict(
+            support=status,
+            votes={"R": "P"},
+            placements={"R": {"query_blocks": [[0, 52]]}},
+            flags=[],
+        )
+        _protect_mapped_codons(report, row, len(sequences[extra]), 3)
+        assert report["masked"] == (
+            [(156, 174)] if status == "single_anchor" else [(30, 42), (156, 174)]
+        )

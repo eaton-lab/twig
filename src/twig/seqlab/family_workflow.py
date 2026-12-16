@@ -205,6 +205,7 @@ def _align_steps(
         # Cache only within one family, keyed by every upstream scientific option.
         # Each consumer retains its own path and the original execution receipt.
         prefix_key += ((name, tuple(sorted(settings.get(name, {}).items()))),)
+        configured = None
         if cache is not None and name == "align-post":
             # Coverage rules and sample metadata are fixed for this family worker.
             # Equivalent upstream engines may produce exactly the same NT rows.
@@ -214,6 +215,21 @@ def _align_steps(
                 prefix_key[-1],
                 tuple(map(str, post_options)),
             )
+            # Only share the fixed arm of an adaptive comparison when the
+            # raw rows and every active post-filter option agree.
+            if adaptive_policy is not None:
+                fixed = tuple(
+                    (k, v) for k, v in prefix_key[2][1] if k != "adaptive-post"
+                )
+                key = (name, prefix_key[1], (name, fixed), prefix_key[3])
+                if hit := cache.get(key):
+                    source, receipt, products = hit
+                    if receipt.get("manifest") and all(
+                        path.is_file() and _sha256(path) == pin
+                        for path, pin in products
+                    ):
+                        configured = (source, receipt, products)
+                prefix_key += ("adaptive",)
             if prefix_key in cache:
                 source, receipt, products = cache[prefix_key]
                 if all(
@@ -270,7 +286,13 @@ def _align_steps(
 
                 status.update(
                     _adaptive_post(
-                        operation, parser, options, prefix, cds, adaptive_policy
+                        operation,
+                        parser,
+                        options,
+                        prefix,
+                        cds,
+                        adaptive_policy,
+                        configured=configured,
                     )
                 )
             else:
@@ -281,6 +303,8 @@ def _align_steps(
             and status["status"] == "completed"
         ):
             products = [expected, post.with_suffix(".aa.fa")]
+            if adaptive_policy is not None:
+                products.append(post.with_suffix(".adaptive.json"))
             if "--local-post" in options:
                 products.append(post.with_suffix(".local-post.json"))
             if "--min-taxa-map" in options:

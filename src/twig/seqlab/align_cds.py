@@ -543,7 +543,12 @@ def run_align_cds(args, *, guide=None) -> int:
     """
     set_log_level(args.log_level)
 
-    engine = getattr(args, "engine", "macse")
+    # Bare CDS inputs may lack the evidence needed for a hybrid backbone.
+    engine = getattr(args, "engine", None) or (
+        "hybrid" if getattr(args, "pre_evidence", None) else "macse"
+    )
+    args = copy(args)
+    args.engine = engine
     _validate_cds(
         {k.replace("_", "-"): v for k, v in vars(args).items()},
         evidence=bool(getattr(args, "pre_evidence", None)),

@@ -18,4 +18,7 @@ jobs:
           cd "$RUNNER_TEMP"
           twig prepare --help
           twig align --help
-          python -m pytest -q "$GITHUB_WORKSPACE/tests"
+          python -c "import twig; print(twig.__file__)"
+      # The installed package lives under src/. Only the test fixtures and
+      # independent benchmark helpers need the repository root on sys.path.
+      - run: python -m pytest -q tests

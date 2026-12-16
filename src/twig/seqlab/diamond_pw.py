@@ -12,7 +12,7 @@ import subprocess
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from time import monotonic
 from uuid import uuid4
 
@@ -300,6 +300,11 @@ def _blast_pair(binary, query, database, output, args):
         str(output),
         "--threads",
         str(args.threads),
+        # DIAMOND otherwise writes its scratch files beside --out. On NFS-backed
+        # project folders those writes stalled whole Slurm arrays, so use the
+        # node's temp directory (TMPDIR, else /tmp).
+        "--tmpdir",
+        gettempdir(),
         "--outfmt",
         "6",
         "qseqid",

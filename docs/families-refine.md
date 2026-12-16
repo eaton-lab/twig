@@ -8,7 +8,7 @@ Use this optional step after [twig families](families.md) and
 
 Keep the original families for HGT inference. A transfer and a native homolog may fall into different subgroups. The command writes a separate report directory. It never edits family memberships or starts alignments.
 
-To compare partitions with [projected loci](reference-map.md), add `--reference-map REFS`. Inspect `projected-copies.tsv` for mixed clusters, fragmented candidate copies and unresolved proteins at each inflation. Native neighborhood scores and the recommendations remain independent of this comparison.
+Twig compares partitions with [projected loci](reference-map.md) when the prepared project includes a verified map. Use `--reference-map EXTRA/` to select a separate map. Inspect `projected-copies.tsv` for mixed clusters, fragmented candidate copies and unresolved proteins at each inflation. Native neighborhood scores and the recommendations remain independent of this comparison.
 
 ## Compare nested recipient hypotheses
 

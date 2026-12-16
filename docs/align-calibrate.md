@@ -2,17 +2,21 @@
 
 Use `align-calibrate` after `prepare` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.
 
-For [reference-guided isoform selection](reference-map.md), pass the same `--reference-map REFS` to calibration and alignment. The calibration receipt records the pinned family evidence separately from the settings profiles.
+Twig uses [reference placements](reference-map.md) from the prepared directory automatically. If using a separate map, pass the same `--reference-map EXTRA/` to calibration and alignment. The calibration receipt pins the evidence separately from the settings.
 
 ## Compare engines or tune settings within an engine
 
-With no `--vary` options, Twig tests 12 combinations on the same families. All use reviewed homolog-blocks trimming and hybrid codon alignment. Each family runs pretrimming twice, once per homology quorum. For each quorum it tests two backbone lengths. The three post-filters share the resulting raw alignment, so comparing them costs only the post-filter step.
+Without `--vary`, Twig evaluates **20 profiles**. Two homology quorums and two hybrid backbone settings yield four raw alignments per family when every stage completes. Each raw alignment is reused for five post-filter comparisons. `twig align` without a profile still uses trimAl `automated1`.
 
 | Setting | Default calibration grid | What changes |
 | --- | --- | --- |
 | `align-pre.min-homology-coverage` | 3, 2 | Distinct peer taxa required to support an interval during trimming |
 | `align-cds.backbone-min-sites` | 25, 40 | Shared amino-acid positions required in every clean backbone row |
 | `align-post.trimal-algorithm` | `automated1`, `gappyout`, `strict` | Column filtering on the same raw codon alignment |
+| `align-post.adaptive-post` | profiles 13–16 | Compare automated1 with skipping trimAl per family, favoring the configured filter on a tie |
+| `align-post.local-post` | profiles 17–20 | Check local homology after edge trimming |
+
+`recommendation.json` lists the overall winner and `by_filter` winners, including ties. Each winner has a replayable settings path. `comparison.tsv` records the filter, adaptive choice, reused stages, gains and losses of IDs, residual frame markers and NT/AA checksums. `setting-usage.tsv` shows which settings were active. Adaptive trials can reuse verified automated1 outputs. A higher score means better coverage and occupancy under the selected weights. It does **not** establish correct homology, gene trees or selection inference. Validate biological accuracy independently.
 
 For a comparison with joint MACSE **alignment**, include `--vary align-cds.engine=hybrid,macse`. For MACSE **pretrimming**, select `--preset macse` or explicitly vary `align-pre.trim-method`. The two choices act at different stages.
 
@@ -72,7 +76,7 @@ twig align-calibrate \
   -o calibration-paired/
 ```
 
-Without explicit axes the flag doubles the 12-profile grid to 24. It
+Without explicit axes the flag doubles the 20-profile grid to 40. It
 requires the hybrid engine and supplies the enrichment axis itself. To test
 other methods, omit the flag and use an explicit axis such as
 `--vary align-cds.enrichment-method=macse,guarded,independent-local`.
@@ -151,7 +155,9 @@ To check alternate-frame hits against other taxa, add
 engine receipt. Both reports are advisory and leave profile ranking rules
 unchanged.
 
-## Default hybrid grid on 200 families
+## Replaying the original 12-profile comparison on 200 families
+
+This archived run tested the three fixed trimAl algorithms. Use these explicit axes to repeat it. Omit the three `--vary` lines for the expanded grid with 4,000 trials on the same 200 families. The archived scores do not include adaptive or local filtering.
 
 The [prepared example](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run
 
@@ -162,6 +168,9 @@ twig align-calibrate \
   --max-members 80 \
   --seed 2026 \
   --workers 24 \
+  --vary align-pre.min-homology-coverage=3,2 \
+  --vary align-cds.backbone-min-sites=25,40 \
+  --vary align-post.trimal-algorithm=automated1,gappyout,strict \
   -o calibration-hybrid-grid/ \
   > calibration-hybrid-grid.stdout.log 2> calibration-hybrid-grid.log
 ```
@@ -194,7 +203,7 @@ A separate control used OG0010936 to check the fallback controls. Requiring 100 
 
 ## Worked example — 200 families
 
-**Earlier hybrid versus joint-MACSE benchmark.** This explicit grid is useful for comparing alignment engines. The [current default calibration](#default-hybrid-grid-on-200-families) tunes the hybrid workflow.
+**Earlier hybrid versus joint-MACSE benchmark.** This explicit grid is useful for comparing alignment engines. The [current default calibration](#replaying-the-original-12-profile-comparison-on-200-families) tunes the hybrid workflow.
 
 The [public plant panel](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 200 families from 50 genome-backed samples. The project requires at least three parasite taxa, three named outgroups and ten other taxa in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and **800 family trials**. The lookup order is the order of the two `--vary` axes and the values within them.
 

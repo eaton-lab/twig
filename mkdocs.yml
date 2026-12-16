@@ -18,6 +18,7 @@ markdown_extensions:
 nav:
   - index.md
   - installation.md
+  - Release 0.0.8a1: release-0.0.8a1.md
   - Orthology workflow:
     - protein-families.md
     - Data preparation:
@@ -28,7 +29,7 @@ nav:
       - diamond-pw.md
       - families.md
       - prepare.md
-      - reference-map.md
+      - Reference mapping with prepare: reference-map.md
       - families-refine.md
       - align-calibrate.md
       - align.md

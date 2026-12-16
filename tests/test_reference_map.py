@@ -725,6 +725,28 @@ def test_calibration_replays_each_filter(tmp_path, monkeypatch):
                 json.loads((post / "filtered.adaptive.json").read_text())["selected"]
                 == row["adaptive_choice"]
             )
+    # Compare standalone commands to the corresponding default project profile.
+    assert (
+        twig(
+            "align-pre -i PREP/orthogroups/OG1/input.cds.fa --prepared PREP --trim-method homolog-blocks --fragment-policy reviewed --locus-evidence CAL/locus-inputs/OG1/evidence.json --isoform-parent-map PREP/orthogroups/OG1/isoform-parents.tsv -o single.fa"
+        )
+        == 0
+    )
+    assert (
+        twig(
+            "align-cds -i single.fa --pre-evidence single.fa.homolog-blocks.json -o single.aln.fa"
+        )
+        == 0
+    )
+    assert twig("align-post -i single.aln.fa -o direct") == 0
+    trial = Path("CAL/OG1/profile-01")
+    for left, right in [
+        ("single.fa", "pre.nt.fa"),
+        ("single.aln.fa", "aligned.nt.fa"),
+        ("direct.nt.fa", "filtered.nt.fa"),
+        ("direct.aa.fa", "filtered.aa.fa"),
+    ]:
+        assert Path(left).read_bytes() == (trial / right).read_bytes()
     assert twig("locus-revise --reference-baseline trimal -o REPORT") == 0
     assert Path("REPORT/projected-placements.tsv").is_file()
 

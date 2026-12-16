@@ -1,6 +1,6 @@
-# twig reference-map
+# Reference mapping in twig prepare
 
-Use this optional step between [prepare](prepare.md) and [align](align.md) to compare every eligible coding isoform against one or more annotated genomes. The map records where each sequence might originate, which assignments disagree and which alternatives should be protected during isoform selection.
+Declare one or more annotated genomes during [preparation](prepare.md). With family memberships, Twig maps **all eligible copies before isoform selection**. DIAMOND and minimap2 must be available. Each reference is indexed once per mapping project. Calibration and alignment automatically use verified placements to protect potential paralogs, rank representatives within parents and protect supported codons during trimming. Native GFF loci stay distinct even when they hit the same reference gene.
 
 | Data in the study | Suggested starting point |
 | --- | --- |
@@ -35,15 +35,35 @@ changed. Recheck copy membership and alignments before reusing trees.
 ## Compare full and copy-specific alignments
 
 ```bash
-twig prepare -i samples.tsv -g FAMS/memberships.tsv -e references.tsv -o PREP
-twig reference-map -i PREP -o REFS --threads 8
-twig align-calibrate -i PREP -o CAL --reference-map REFS
-twig align -i PREP -o FULL --settings CAL --reference-map REFS
-twig align -i PREP -o COPIES --settings CAL --reference-map REFS --split-copies
-twig tree-infer -i COPIES -o TREES
+twig prepare \
+    -i samples.tsv \
+    -g FAMS/memberships.tsv \
+    -e references.tsv \
+    --workers 2 \
+    --threads 4 \
+    -o PREP/
+
+twig align-calibrate \
+    -i PREP/ \
+    -o CAL/
+
+twig align \
+    -i PREP/ \
+    --settings CAL/ \
+    -o FULL/
+
+twig align \
+    -i PREP/ \
+    --settings CAL/ \
+    --split-copies \
+    -o COPIES/
+
+twig tree-infer \
+    -i COPIES/ \
+    -o TREES/
 ```
 
-The calibration step is optional. Pass the same reference map explicitly when aligning. For a pilot, restrict mapping and downstream commands to the same families with `--groups OG1 OG5`. Mapping also supports `--group-range 1:30` and `--batch 0`. Each selected family must have a verified mapping result.
+Look for `Published ... mapped families` and check `PREP/reference-map/map.json`. `prepare.json` identifies the submitted sources and eligible families. It remains unchanged during mapping. When a mapping run is incomplete, Twig stops downstream processing. To restrict the pilot, use `--map-groups OG1 OG5` at preparation and `--groups OG1 OG5` downstream. An inclusive `--group-range 1:30` also works for mapping. The default covers all eligible families. Use `--skip-mapping` to register targets and postpone projection.
 
 The full-family run preserves the original group boundaries for reconciliation and HGT analysis. The separate copy run creates identifiers such as `OG1.1` and `OG1.2`. Numeric suffixes are local to a parent and its evidence panel. Compare the component genes in `copy_loci` across different panels. The displayed gene label can change when you rename a reference. Each copy must pass the original taxon coverage criteria. Unassigned sequences stay in the original prepared family. A blank alignment in `COPIES/locus-inputs/copy-assignments.tsv` identifies a sequence omitted from the copy run. Analyze the two projects separately to avoid counting the same sequences twice.
 
@@ -73,16 +93,21 @@ An assembly and a gene identify a node in the reference graph. Each pair of geno
 
 Twig uses unique reciprocal gene pairs as neighborhood markers, excluding the focal gene. It examines up to ten genes on each side and accepts inverted order. A tied pair must have support on both sides, unique among reciprocal alternatives at **both** genes. Two tandem candidates bracketed by the same markers remain ambiguous. An unverified near competitor prevents tie resolution. A candidate far outside the interval suggested by two markers on each side is flagged for review. Missing flanks alone provide no evidence of loss.
 
-`REFS/index/relationships.tsv` reports the candidate graph. The relationship and layout columns describe how many near candidates each endpoint has in the two searches and whether multiple candidates are adjacent. Directional hits are retained for inspection. `reciprocal` and `synteny_resolved` pairs enter `correspondence.tsv`. `competing`, `directional`, `unverified_competitor` and `neighborhood_conflict` remain outside the one-to-one set. An `empty_interval` row denotes a gene without a candidate where the nearest projected flanks are adjacent in the other genome. Assembly or annotation gaps can produce the same pattern as deletion. These records describe hypotheses. They cannot establish the timing of duplications or losses.
+`PREP/reference-map/index/relationships.tsv` reports the candidate graph. The relationship and layout columns describe how many near candidates each endpoint has in the two searches and whether multiple candidates are adjacent. Directional hits are retained for inspection. `reciprocal` and `synteny_resolved` pairs enter `correspondence.tsv`. `competing`, `directional`, `unverified_competitor` and `neighborhood_conflict` remain outside the one-to-one set. An `empty_interval` row denotes a gene without a candidate where the nearest projected flanks are adjacent in the other genome. Assembly or annotation gaps can produce the same pattern as deletion. These records describe hypotheses. They cannot establish the timing of duplications or losses.
 
 ## Core-first copy alignment
 
 Enable this experimental option to hold designated study samples and less certain assignments out of the initial protein alignment. Replace the illustrative IDs with exact sample IDs in your study manifest.
 
 ```bash
-twig align -i PREP -o CORE --reference-map REFS --split-copies \
-    --core-first --add-after-core M_roseum L_muraria \
-    --core-min-overlap 0.5 --core-min-identity 0.4
+twig align \
+    -i PREP/ \
+    -o CORE/ \
+    --split-copies \
+    --core-first \
+    --add-after-core M_roseum L_muraria \
+    --core-min-overlap 0.5 \
+    --core-min-identity 0.4
 ```
 
 - Pretrimming and representative selection still consider the assigned members of each copy. Core construction starts **after** those steps. Clean, strongly supported representatives and supported native groups qualify for the core. A held sample cannot contribute to it.
@@ -114,19 +139,46 @@ Use a fresh alignment output directory when changing alignment code. Existing co
 
 ## Inspect or reuse evidence
 
-- `REFS/assignments.tsv` summarizes every query, parent, candidate and review flag. It also lists corresponding anchor genes, missing and ambiguous observations, and corroborating supplemental genomes. `REFS/families/OG1.json` records competing loci, genomic intervals and reference-specific observations. `REFS/index/correspondence.tsv` lists reciprocal genes and flanking support.
+- `PREP/reference-map/assignments.tsv` summarizes every query, parent, candidate and review flag. It also lists corresponding anchor genes, missing and ambiguous observations, and corroborating supplemental genomes. `PREP/reference-map/families/OG1.json` records competing loci, genomic intervals and reference-specific observations. `PREP/reference-map/index/correspondence.tsv` lists reciprocal genes and flanking support.
 - Open the alignment in [twig review](align-review.md) to inspect the archived evidence for individual copies. The reference table includes the source parent, target locus, candidate copy, support and review flags.
-- `twig locus-revise --reference-baseline FULL --reference-map REFS -o CHECK` joins verified placements to observed filtering decisions. Compare `projected-placements.tsv`, `proposals.tsv` and `fragments.tsv`. This report runs no new searches or trials.
-- `twig families-refine -i PREP -o REPORT --reference-map REFS --inflation 1.4` reports candidate copies mixed within clusters or split across clusters in `projected-copies.tsv`. These diagnostics remain separate from native neighborhood scores and advisory recommendations.
+- `twig locus-revise --reference-baseline FULL/ -o CHECK/` joins verified placements to observed filtering decisions. Compare `projected-placements.tsv`, `proposals.tsv` and `fragments.tsv`. This report runs no new searches or trials.
+- `twig families-refine -i PREP/ -o REPORT/ --inflation 1.4` reports candidate copies mixed within clusters or split across clusters in `projected-copies.tsv`. These diagnostics remain separate from native neighborhood scores and advisory recommendations.
 
 ## Resume or distribute mapping
 
-Repeat a local mapping command with `--resume` to reuse verified batches. Search inputs and executables must match. The mapping plan pins tool and code identities. `reference-map.json` records invocation timing and status. A completed `map.json` binds the family evidence to its prepared project.
+Resume a local run with `twig prepare -o PREP/ --resume`. Twig checks input, executable and code identities, reuses completed batches and retries unfinished ones. Inspect `PREP/reference-map/reference-map.json` for timing and status. To add targets later, create a **separate** map. Give the new manifest only the additional targets. Keep existing maps for reproducibility.
 
 ```bash
-twig reference-map -i PREP -o REFS --slurm-init cpus-per-task=8 mem=32G time=12:00:00
-cd REFS
-sbatch reference-map.sbatch
+twig prepare \
+    --prepared PREP/ \
+    -e additional-references.tsv \
+    --map-groups OG1 OG5 \
+    -o EXTRA/
+
+twig align \
+    -i PREP/ \
+    --reference-map EXTRA/ \
+    --groups OG1 OG5 \
+    -o EXTRA-ALIGN/
 ```
 
-Review the account, memory and partition before submitting. Initialization generates the template and uses `sbatch --test-only` when available. A worker builds shared indexes under a lock. Workers write separate search logs and batch receipts. The last successful batch publishes the map. Rerun a failed task using the same template and batch index. Use `twig reference-map -o ./ --finalize` from the mapping directory to check for missing batches. See [Running Twig on HPC](hpc.md).
+For a Slurm array, initialize once. The initial command exports CDS locally and writes a mapping script. It does not submit jobs. Set the cluster account, memory and partition before submission. The first worker builds the shared index under a lock. Each writes a separate log and receipt. Retry a failed batch by its original array index. The last successful worker publishes the map. Use `--finalize` to check completeness explicitly.
+
+```bash
+twig prepare \
+    -i samples.tsv \
+    -g FAMS/memberships.tsv \
+    -e references.tsv \
+    -o PREP/ \
+    --batches 32 \
+    --slurm-init cpus-per-task=8 mem=32G time=12:00:00
+
+(cd PREP/reference-map/ && sbatch prepare.sbatch)
+
+# After the array finishes
+twig prepare \
+    -o PREP/ \
+    --finalize
+```
+
+See [Running Twig on HPC](hpc.md).

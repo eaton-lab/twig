@@ -3,7 +3,7 @@
 `twig prepare` links proteins to their source CDS and records available
 isoform parents. It can audit a [sample manifest](data-guide.md) on its own or
 export per-family CDS FASTAs and an alignment work list. Use a new output
-directory for each invocation.
+directory for each new project. Supply `-o` alone with `--resume` or `--finalize` for mapping retries and checks.
 
 Supply the protein and CDS FASTAs and their matching annotation in the sample
 manifest. Twig builds `protein-to-cds.tsv` from FASTA identifiers and supported
@@ -229,7 +229,7 @@ contig and strand, and nonoverlapping segments. It counts the gene once in
 neighborhoods and preserves the original CDS segments for translation.
 The reference entry in `prepare.json` reports `id_links.multipart_genes`.
 For conflicting reference gene IDs, check the reported annotation lines
-before running `reference-map`. An ID map cannot repair conflicting gene
+before running preparation again. An ID map cannot repair conflicting gene
 coordinates.
 
 An ID match alone cannot establish a usable gene model. For each linked
@@ -258,6 +258,8 @@ twig prepare \
   -e reference.tsv \
   -o prepared-with-reference/
 ```
+
+With memberships and declared targets, `prepare` searches every eligible copy. Plan for `--workers` concurrent batches of `--threads` threads each. Open [reference mapping](reference-map.md) for expected outputs, subset mapping, restart and Slurm instructions. `--skip-mapping` postpones searches. Supplying a genome and GFF alone indexes native loci without activating genome-wide searches.
 
 The optional `reference_role` column accepts `anchor` or `supplemental`. To use an annotated study genome as a target, set its role in the study manifest and leave it out of the external manifest. Each target has a checksummed ID table in `prepare.json` under `reference_targets`. Multiple targets use `reference-id-links.<taxon>.tsv`.
 

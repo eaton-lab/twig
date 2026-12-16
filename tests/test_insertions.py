@@ -18,7 +18,7 @@ def test_paired_grid():
             parser.parse_args(["-i", "prep", "-o", "out", "--compare-guarded", *axes])
         )[0]
 
-    assert len(parse()) == 24
+    assert len(parse()) == 40
     original = _load_settings(parser.parse_args(["-i", "prep", "-o", "out"]))[0]
     assert list(original.values()) == list(parse().values())[::2]
     profiles = parse("--vary", "align-post.trimal-algorithm=gappyout")

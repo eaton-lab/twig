@@ -203,7 +203,28 @@ def test_defaults_and_controlled_no_loss_fallback(tmp_path, monkeypatch):
     args = get_parser_align_cds().parse_args(
         ["-i", str(src), "-o", str(tmp_path / "out")]
     )
-    assert args.engine == "macse" and not args.pre_evidence
+    assert not args.pre_evidence
+    # Check the resolved backend, including a command with explicit pretrim
+    # evidence and an explicit override independent of flag order.
+    with monkeypatch.context() as patch:
+
+        class EngineSeen(Exception):
+            pass
+
+        def capture(options, **kwargs):
+            raise EngineSeen(options["engine"])
+
+        patch.setattr(align_cds, "_validate_cds", capture)
+        for flags, engine in (
+            ([], "macse"),
+            (["--pre-evidence", "proof.json"], "hybrid"),
+            (["--engine", "macse", "--pre-evidence", "proof.json"], "macse"),
+        ):
+            direct = get_parser_align_cds().parse_args(
+                ["-i", str(src), "-o", str(tmp_path / "direct"), *flags]
+            )
+            with pytest.raises(EngineSeen, match=engine):
+                align_cds.run_align_cds(direct)
     defs = get_parser_align_pre().parse_args(
         ["-i", str(src), "-o", str(tmp_path / "pre")]
     )

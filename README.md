@@ -4,15 +4,6 @@
 ### IN DEVELOPMENT (use with caution)
 
 
-### TODO
-1. write stats file from PREP as tsv.
-2. isoform collapse in separate function.
-
-$ twig macse-trim ...
-$ twig isoform-collapse -i SEQ -o OUT -s STATS -r '...' -R '...' -d '|' -di 0
-...
-
-
 ### Tree-based workflow for integrative genomics
 `twig` provides a toolkit of commands for comparative genomic analyses.
 
@@ -32,36 +23,13 @@ twig --help
 See the [installation guide](docs/installation.md) for dependency inspection,
 development ToyTree versions, and building a release candidate.
 
-### Top-level command
-```bash
------------------------------------------------------
-|  twig: tree-based workflows for integrative genomics |
------------------------------------------------------
+### Workflow
 
-options:
-  -h, --help         show this help message and exit
-  -v, --version      show program's version number and exit
-
-subcommands:
-  --------------     -----------------------------------------------------
-    csubst           run csubst in wrapper
-    diamond-bl       search blastp hits of one protein fasta to another
-    diamond-pw       write .tsv blast hits for all pairs of fasta sequence files
-    filter-concat    filter loci and genes, concatenate down or right, convert .fa/.phy/.nex
-    format-fasta     format fasta to sort/filter/subset/relabel/modify sequences
-    format-gff       format gff to filter and relabel genes and scaffolds
-    genome-table     write table with chrom/scaff [names lengths ngenes]
-    isoform-prune    ...
-    macse-trim       trim/filter/score CDS for macse alignment
-    macse-align      run macse alignment (CDS/AA)
-    macse-refine     trim/filter/convert alignments
-    partition-cds    write a partition file for phylogenetic inference
-    tree-filter      filter and relabel a set of trees for downstream analyses
-    tree-rooter      Re-root gene trees by outgroup, species tree, and/or MAD
-    tree-skeleton    Force gene tree to match species tree topology
-```
-
-### Subcommands
+Run `twig --help` for the main workflow and `twig --help-all` for specialist tools.
+See [release 0.0.8a1](docs/release-0.0.8a1.md) for command migrations.
+[Prepare](docs/prepare.md) can now map all eligible copies to declared references.
+[Calibration](docs/align-calibrate.md) compares fixed, adaptive and local filtering
+before [alignment](docs/align.md).
 
 ### Testing
 Run the annotation-transfer unit tests with:
@@ -85,7 +53,7 @@ diamond-bl -q group.fa -t Araport11_pep.fa \
 
 `twig locus-validate` audits genome/GFF/CDS/PEP consistency. `twig locus-export`
 creates explicit reviewed CDS/PEP releases while retaining unresolved source
-records. `twig homolog-recover` searches selected genomes using validated protein
+records. `twig locus-revise recover` searches selected genomes using validated protein
 references and preserves candidate alignments, genomic windows and provenance.
 See [supported commands and limitations](docs/homolog-recovery.md).
 These commands do not launch OrthoFinder or change alignment filtering.

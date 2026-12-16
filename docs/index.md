@@ -9,5 +9,5 @@ building and reviewing codon alignments, and inferring and rooting gene trees.
 - [Follow the orthology workflow](protein-families.md) to see what each command reads
   and writes.
 - [Run on HPC](hpc.md) with Slurm arrays and per-stage resource settings.
-- Use `twig -h` to list the core workflow and supplemental tools, or
+- Use `twig -h` for the core workflow, `twig --help-all` for specialist tools, or
   `twig align -h` to see the options for a specific command.

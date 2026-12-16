@@ -59,7 +59,7 @@ use a [coverage map](prepare.md#require-coverage-in-particular-taxon-sets).
 
 ## Calibrate and align
 
-For a complete run on 50 public plant genomes, see the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes), the [200-family hybrid calibration](align-calibrate.md#default-hybrid-grid-on-200-families), and the [alignment run using the selected profile](align.md).
+For a complete run on 50 public plant genomes, see the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes), the [200-family hybrid calibration](align-calibrate.md#replaying-the-original-12-profile-comparison-on-200-families), and the [alignment run using the selected profile](align.md).
 
 By default, `twig align` uses reviewed homolog-blocks for pretrimming, hybrid
 codon alignment, and trimAl for post-filtering. Hybrid aligns clean CDSs by

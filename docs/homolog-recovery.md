@@ -9,7 +9,7 @@ controls use Orobanchaceae. Existing alignment filtering is unchanged.
 1. Run baseline `locus-validate` on the selected genome, annotation and CDS/PEP.
 2. Review extraction and phase conventions; retain the original assessment.
 3. Export reviewed sequences with `locus-export`, separating unresolved models.
-4. Run `homolog-recover` with explicitly validated reference proteins and selected
+4. Run `twig locus-revise recover` with explicitly validated reference proteins and selected
    family/taxon requests. This can precede orthogroup inference.
 5. Inspect candidate loci and their evidence before adding models to any protein
    input release. An initial orthogroup run can later identify additional targets.
@@ -53,7 +53,7 @@ original source-file checksums and retained source files remain linked.
 ## Recovery inputs and command
 
 ```bash
-twig homolog-recover --manifest pilot-manifest.json \
+twig locus-revise recover --manifest pilot-manifest.json \
   --references pilot-references.json --targets pilot-targets.tsv \
   --miniprot /path/to/miniprot --threads 4 \
   --cache-dir cache/homolog-recovery -o recovery/pilot

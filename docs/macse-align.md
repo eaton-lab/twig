@@ -35,13 +35,13 @@ matches, `twig` warns and falls back to a normal `align-cds` run without
 
 ## Reviewing a targeted rescue
 
-`twig align-rescue` tests additions to a completed alignment after a
+`twig locus-revise add-copies` tests additions to a completed alignment after a
 required taxon was lost or evidence nominates a copy for review. It reads
 the original raw codon backbone and filtering settings from the completed
 `align-post` provenance and verifies the checksums before a trial.
 
 ```bash
-twig align-rescue \
+twig locus-revise add-copies \
   -i prepare/orthogroups/OG0001234/input.cds.fa \
   --pre twig-pre/OG0001234/pre.nt.fa \
   --baseline twig-post/OG0001234/filtered.nt.fa \
@@ -96,7 +96,7 @@ held alternatives are saved separately from the baseline.
 
 ### Review excluded loci across taxa
 
-Add `--review-all-loci` to the same `twig align-rescue` command to review all gene parents in a family, including parents from taxa that already pass coverage. Supply the prepared parent map and checksum-bound evidence as usual. A retained transcript represents its parent. Other transcripts from that parent enter the isoform ledger. An unknown parent remains unresolved. For each absent, identified parent with supported homology and an intact, partial or disrupted model, Twig runs an independent trial against the same baseline and records the path to its decision.
+Add `--review-all-loci` to the same `twig locus-revise add-copies` command to review all gene parents in a family, including parents from taxa that already pass coverage. Supply the prepared parent map and checksum-bound evidence as usual. A retained transcript represents its parent. Other transcripts from that parent enter the isoform ledger. An unknown parent remains unresolved. For each absent, identified parent with supported homology and an intact, partial or disrupted model, Twig runs an independent trial against the same baseline and records the path to its decision.
 
 `excluded.tsv` links transcripts to exclusion events and evidence. `loci.tsv` reports one row per affected parent or unresolved record. For trial alignments it includes the number of unambiguous codons, the 1-based codon columns shared with at least two other baseline taxa, and how many retained alignment rows changed. A change in aligned width counts as a row change. Blank metrics mean no assessable trial. `taxa.tsv` counts absent, identified parents reviewed, rescued for review, and held, separately from represented parents with excluded isoforms and records lacking a parent. Each `trials/*/decision.json` can be inspected for a subsequent alignment decision. This review produces independent alternatives; selecting one for a tree and assessing suitability for codon-selection analysis are separate decisions.
 

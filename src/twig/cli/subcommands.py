@@ -2618,6 +2618,69 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
 #     return parser
 
 
+def get_parser_align_refine(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Build the optional codon boundary review command.
+
+    Args
+    ----
+    parser : argparse._SubParsersAction or None
+        Parent command registry, or None for a standalone parser.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser for one pre-filter codon alignment.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If the command is already registered.
+    """
+    cmd = command_parser(
+        parser,
+        "align-refine",
+        "Audit insertion boundaries and test local codon realignment.",
+        usage="twig align-refine -i aligned.nt.fa -o OUT/ [--realign]",
+        epilog=dedent("""\
+            Examples
+            --------
+            twig align-refine -i aligned.nt.fa -o audit/
+            twig align-refine -i aligned.nt.fa -o trial/ --realign
+            twig align-post -i trial/refined.nt.fa -o trial/post
+        """),
+    )
+    cmd.description = _command_outline(
+        "align-refine  |  Experimental insertion boundary review",
+        "Audit one unfiltered CDS alignment between conserved codons. "
+        "Compare local gap placements using flanking similarity and "
+        "independent pairs of taxa. Each sample prefix before __ counts "
+        "as one taxon. Unscoped identifiers count as separate taxa.",
+        "Inspect intervals.tsv and audit.json first. Request --realign "
+        "to write a separate candidate FASTA. No residues are removed. "
+        "This trial does not change twig align or its defaults.",
+    )
+    cmd.add_argument(
+        "-i",
+        "--input",
+        type=Path,
+        required=True,
+        metavar="FASTA",
+        help="Codon alignment from align-cds",
+    )
+    cmd.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New directory for evidence and optional FASTA",
+    )
+    cmd.add_argument(
+        "--realign", action="store_true", help="Also write refined.nt.fa for comparison"
+    )
+    return cmd
+
+
 def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return a parser for relabel tool."""
     KWARGS = dict(

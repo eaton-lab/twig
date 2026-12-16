@@ -31,6 +31,7 @@ from twig.utils.provenance_schema import _now, digest_file
 # Structural problems that make a reconstructed CDS meaningless. Models with
 # only phase or convention flags are still written and reported.
 _EXCLUDE = {
+    "excluded_seqid",
     "missing_genome_contig",
     "CDS_out_of_bounds",
     "multi_contig_or_strand_model",
@@ -327,20 +328,27 @@ def _match(sequence, digests, normal):
 
 def _derive(task):
     """Write one sample's CDS and protein FASTAs and return its receipt entry."""
-    name, genome, gff, aliases_path, provided, folder = task
+    name, genome, gff, aliases_path, provided, folder, skip = task
     try:
-        return _derive_sample(name, genome, gff, aliases_path, provided, Path(folder))
+        return _derive_sample(
+            name, genome, gff, aliases_path, provided, Path(folder), set(skip)
+        )
     except TwigError as exc:
         raise TwigError(f"{name}: {exc}") from exc
 
 
-def _derive_sample(name, genome, gff, aliases_path, provided, folder):
+def _derive_sample(name, genome, gff, aliases_path, provided, folder, skip):
     aliases = _seqid_map(Path(aliases_path)) if aliases_path else {}
     staged = folder / f".{name}.gff3.gz"
     normal = _normalize(Path(gff), staged, aliases)
     source = staged if normal else Path(gff)
     models = _annotation(source)
     _extract(Path(genome), models)
+    for model in models.values():
+        # Excluded contigs (e.g. organelles) stay in the genome and GFF but
+        # contribute no proteins to family inference.
+        if model["features"][0]["contig"] in skip:
+            model["issues"].append("excluded_seqid")
     phases = {}
     cds_hashes = _provided(provided.get("cds"), _normal_cds)
     pep_hashes = _provided(provided.get("pep"), _normal_pep)
@@ -352,6 +360,7 @@ def _derive_sample(name, genome, gff, aliases_path, provided, folder):
             "models",
             "written",
             "excluded",
+            "excluded_seqid",
             "initial_partial",
             "terminal_partial",
             "internal_stop",
@@ -383,6 +392,7 @@ def _derive_sample(name, genome, gff, aliases_path, provided, folder):
             )
             if fatal:
                 counts["excluded"] += 1
+                counts["excluded_seqid"] += "excluded_seqid" in issues
                 writer.writerow([*row, "", "", "excluded", ",".join(issues), "", ""])
                 continue
             coding, initial, inferred, filled = _coding(model)
@@ -448,7 +458,8 @@ def run_extract(args):
     Parameters
     ----------
     args : argparse.Namespace
-        Parsed ``samples``, ``output``, ``derive`` and ``workers`` options.
+        Parsed ``samples``, ``output``, ``derive``, ``exclude_seqids`` and
+        ``workers`` options.
 
     Returns
     -------
@@ -529,7 +540,11 @@ def run_extract(args):
         derive=args.derive,
         samples={},
     )
-    jobs = [(*task, str(folder)) for task in tasks]
+    skip = sorted(getattr(args, "exclude_seqids", None) or [])
+    receipt["exclude_seqids"] = skip
+    if skip:
+        logger.info("Excluding models on contigs named {}", ", ".join(skip))
+    jobs = [(*task, str(folder), skip) for task in tasks]
     if args.workers > 1:
         pool = ProcessPoolExecutor(
             max_workers=args.workers, mp_context=get_context("spawn")

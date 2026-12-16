@@ -73,9 +73,14 @@ def _panel(tmp_path):
     return genome, gff, aliases, provided
 
 
-def _args(samples, out, derive="missing"):
+def _args(samples, out, derive="missing", skip=None):
     return Namespace(
-        samples=samples, output=out, derive=derive, workers=1, log_level="WARNING"
+        samples=samples,
+        output=out,
+        derive=derive,
+        workers=1,
+        log_level="WARNING",
+        exclude_seqids=skip,
     )
 
 
@@ -204,3 +209,16 @@ def test_coge_parentless_cds_and_missing_phases(tmp_path):
     )
     run_extract(_args(second, tmp_path / "again"))
     assert _read(tmp_path / "again" / "derived" / "P.cds.fa.gz") == cds
+
+
+def test_exclude_seqids(tmp_path):
+    genome, gff, aliases, provided = _panel(tmp_path)
+    samples = tmp_path / "samples.tsv"
+    samples.write_text(
+        f"taxon\tgenome\tgff\tseqid_map\nA\t{genome.name}\t{gff.name}\t{aliases.name}\n"
+    )
+    out = tmp_path / "out"
+    run_extract(_args(samples, out, skip=["chr2"]))
+    assert set(_read(out / "derived" / "A.pep.fa.gz")) == {"g1.t1", "g1.t2"}
+    counts = json.loads((out / "extract.json").read_text())["samples"]["A"]["counts"]
+    assert counts["excluded_seqid"] == 1 and counts["excluded"] == 2

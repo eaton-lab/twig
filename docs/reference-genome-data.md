@@ -53,6 +53,9 @@ transcript with that alias or adds a gene and mRNA marked
 kept unless it has internal stops and exactly one other frame has none.
 The normalized GFF in `derived/` records the inferred phases, and each
 model's flags say whether its phase was inferred or unresolved.
+Use `--exclude-seqids ChrC ChrM` (names as in the genome FASTA) to keep
+organellar or other contigs out of the protein set; their models are listed
+as `excluded_seqid` and the genome and GFF are left unchanged.
 `extract.json` records input and output checksums and per-sample counts.
 
 ## Format the sample table

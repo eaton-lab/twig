@@ -542,6 +542,12 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="MODE",
         help="missing (default) derives rows lacking cds or pep; all rebuilds every genome row and compares with provided files.",
     )
+    options.add_argument(
+        "--exclude-seqids",
+        nargs="+",
+        metavar="ID",
+        help="Skip models on these genome contigs (after any seqid_map), for example ChrC ChrM. They are listed as excluded.",
+    )
     runtime.add_argument(
         "--workers",
         type=int,

@@ -33,3 +33,9 @@ Anchors define candidate copies. Supplemental genomes can corroborate compatible
 Use the original 32 comparison families as controls. Add families independently selected for discordant reference copy number and conserved flanks, including plausible reciprocal loss. Investigate OG764 runtime separately. Compare the original two Pedicularis anchors with a panel adding P. kansuensis. Assess Phtheirospermum, Striga and Lindenbergia individually as supplemental references after annotation checks. Hold family membership fixed for a mapping comparison before changing which genomes supply tips.
 
 Report correct copy separation, ambiguous and excluded placements, aligned codon coverage, disruptive additions, branch lengths, matched-tip support and compute cost by family. Count retained outgroups as a secondary outcome. Keep suspected contamination and specimen identity issues separate. Schedule the biological pilot separately from software tests.
+
+### Validate RNA masking thresholds on independent families
+
+The 40-family Pedicularis pilot informed the masking rules, including the handling of internal differences in DE157. Keep these families as regression cases. Evaluate the current 12-codon cap, 90% callable-codon retention, two assigned markers per flank, Q20 minimum and three distinct spanning starts per library on held-out families across different read depths and copy divergences.
+
+Compare exclusion, intact and masked alignments. Measure false retention of misassembled transcripts, loss of genuine variation, callable codons, placement and matched-tip bootstrap support. Include independently supported transcripts and known switch boundaries so shorter branches alone cannot count as evidence of improvement.

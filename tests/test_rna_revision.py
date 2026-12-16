@@ -10,7 +10,7 @@ import pytest
 
 from twig.cli.main import main as twig
 from twig.locus.annotation import _translate
-from twig.locus.rna_evidence import _case, _libraries, _scan
+from twig.locus.rna_evidence import _case, _libraries, _scan, _weak_context
 from twig.locus.rna_revision import _assess
 from twig.locus.transcript_review import _rows
 from twig.seqlab.copy_switch import _screen
@@ -77,9 +77,12 @@ def test_screen():
     assert _screen(seqs, records, {}, {})["A__t0"]["action"] == "review"
 
 
-def _markers():
+def _markers(extra=None):
     seqs, rows = _data()
     finding = _screen(seqs, rows, {}, {})["A__t0"]
+    for p, seq in (extra or {}).items():
+        seqs[p] = seq
+        rows[p] = rows["A__t2"]
     # A long insertion in another sequence must not disrupt the query coordinates.
     seqs = {p: s[:180] + "-" * 60 + s[180:] for p, s in seqs.items()}
     return _case(
@@ -88,7 +91,7 @@ def _markers():
         {p: r["taxon"] for p, r in rows.items()},
         "A__t0",
         finding,
-        ["A__t2"],
+        [*(extra or {}), "A__t2"],
     )
 
 
@@ -192,7 +195,16 @@ def test_revise(tmp_path, monkeypatch):
     assert twig(command + "REVISED") == 0
     result = list(_rows(Path("REVISED/junctions.tsv")))[0]
     assert result["replacement"] == "A__t2" and result["trial"] == "proposed"
-    assert json.loads(Path("REVISED/revision.json").read_text())["trials"] == 1
+    receipt = json.loads(Path("REVISED/revision.json").read_text())
+    assert receipt["trials"] == 1 and receipt["mask_policy"]["max_codons"] == 12
+    assert result["mask_status"] == "replacement_preferred"
+    # The opt-out must preserve the linkage assessment and isoform rescue.
+    assert twig(command + "UNMASKED --no-rna-mask") == 0
+    control = list(_rows(Path("UNMASKED/junctions.tsv")))[0]
+    assert "mask_status" not in control
+    assert control["assessment"] == result["assessment"]
+    assert control["replacement"] == result["replacement"]
+    assert json.loads(Path("UNMASKED/revision.json").read_text())["mask_policy"] is None
     assert (
         twig("review apply --align ALIGNED --reviews REVISED/proposals.tsv -o APPROVED")
         == 0
@@ -240,3 +252,72 @@ def test_relocated_manifest(tmp_path):
     local.write_text("taxon\tgenetic_code\nA\t1\n")
     with pytest.raises(TwigError, match="checksum"):
         _reference_context(meta, tmp_path)
+
+
+def test_identical_cds_counted_once(tmp_path):
+    a, b, _ = _copies()
+    manifest = _reads(tmp_path, [a, b])
+    libs = _libraries(manifest, ["A"])["A"]
+    # A distinct CDS with the same local window must still block a rescue.
+    for duplicate in (True, False):
+        case = _markers({"A__t4": a[:450] if duplicate else a[:453]})
+        obs = _scan(("A", libs, {"A__t0": case}))
+        row = {"protein_id": "A__t0"}
+        _assess(row, obs)
+        assert obs[0]["counts"]["A__t2"] == 12
+        if duplicate:
+            assert row["replacement"] == "A__t2"
+            assert case["equivalent_alternatives"] == {"A__t2": ["A__t4"]}
+            assert "A__t4" not in obs[0]["counts"]
+        else:
+            assert "replacement" not in row and not case["equivalent_alternatives"]
+            assert len(row["supported_alternatives"]) == 2
+
+
+def test_flank_quality():
+    case = _markers()
+    a, b, mixed = _copies()
+
+    def weak(seq, quality):
+        return _weak_context(case, [(1, 0, seq, quality)])
+
+    qual = b"I" * len(a)
+    assert not weak(mixed.encode(), qual)
+    assert not weak((a[:180] + b[180:]).encode(), qual)
+    # Corrupt just the non-marker context on one side of the switch.
+    arm = case["sites"][1]
+    seq = bytearray(mixed.encode())
+    q = bytearray(qual)
+    for i in range(arm - 36, arm - 6):
+        if i not in case["sites"]:
+            seq[i] = ord("A") if seq[i] != ord("A") else ord("C")
+            q[i] = 33
+    assert weak(bytes(seq), qual)
+    assert not weak(bytes(seq), bytes(q))
+    assert not _weak_context(case, [(1, arm - 8, seq[arm - 8 :], qual[arm - 8 :])])
+
+
+@pytest.mark.parametrize(
+    "weak,good,exact,expected",
+    [
+        (1, 0, 0, True),
+        (2, 0, 0, False),
+        (1, 1, 0, False),
+        (0, 1, 0, False),
+        (1, 0, 1, False),
+    ],
+)
+def test_singleton_only(weak, good, exact, expected):
+    row = {"protein_id": "A__t0"}
+    control = dict(
+        counts={"LL": 15, "RR": 15, "LR": good, "A__t0": exact},
+        starts={"LL": 10, "RR": 10, "A__t0": exact, "A__t2": 3},
+    )
+    # Weak links must be aggregated across libraries, including reciprocal ones.
+    obs = [control] + [
+        dict(counts={}, starts={"LL": 0, "RR": 0, "A__t0": 0}, weak_links={k: 1})
+        for k in ("LR", "RL")[:weak]
+    ]
+    _assess(row, obs)
+    assert (row.get("replacement") == "A__t2") == expected
+    assert sum(row["weak_links"].values()) == weak

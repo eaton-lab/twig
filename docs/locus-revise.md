@@ -28,7 +28,7 @@ twig locus-revise -i ALIGNED -o REVISED \
     --rna-libraries libraries.tsv --workers 4 --groups OG2537
 ```
 
-Omit `--groups` to check all flagged groups, or select a specific child such as `OG2537.2`. The parent provides the competing copies even when checking one child. Twig verifies the baseline and uses MAFFT to locate markers in each relevant parent. Only held representatives and retained warnings get read tests. Twig streams each relevant library once against all targets for that sample. `--workers` limits simultaneous samples and defaults to one. `--timeout` limits each marker alignment and family trial. Genome-search options and per-family calibration overrides are incompatible with RNA revision.
+Omit `--groups` to check all flagged groups, or select a specific child such as `OG2537.2`. The parent provides the competing copies even when checking one child. Twig verifies the baseline and uses MAFFT to locate markers in each relevant parent. Only held representatives and retained warnings get read tests. Twig streams each relevant library once against all targets for that sample. Read placements exist only in memory. Twig writes no BAM, SAM or extracted FASTQ files and leaves the supplied reads untouched. `--workers` limits simultaneous samples and defaults to one. `--timeout` limits each marker alignment and family trial. Genome-search options and per-family calibration overrides are incompatible with RNA revision.
 
 ### Reading the evidence
 
@@ -36,9 +36,31 @@ Omit `--groups` to check all flagged groups, or select a specific child such as 
 - `libraries.tsv` lists input digests, pairs, fragment counts and distinct mapped starts per library and target. **L** and **R** identify the copy supported by each arm of the flagged transcript. **LL** and **RR** are the two unmixed paths. **LR** is the assembled switch, **RL** its reciprocal. Transcript IDs in the count columns denote exact continuous spans in a single read. A pair counts once per target. Counts across targets can overlap.
 - `revision.json` records the command, timing, input provenance and output checksums. `trials/` holds separate realignments and `proposals.tsv` lists those that passed. Inspect these before accepting a change.
 
-Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other biological taxa in its copy. A **likely assembly artifact** requires zero mixed links across libraries, plus at least 20 unmixed links in one library with at least three distinct fragment starts for each copy. Mixed links prompt review. Even consistent junction support cannot establish genomic gene conversion. Divergent or indel-rich transcripts and short reads may be uninformative.
+Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other biological taxa in its copy. For fragments without an exact span, Twig checks up to 40 bases outward from each inner marker on mates covering that marker. Each arm can match a different homolog in the parent alignment. A flank is weak when every comparable template has at least four mismatches and less than 90% identity at the mapped offset. A comparison requires at least 16 Q20 bases outside the diagnostic sites. Sparse context alone never disqualifies a link.
 
-A replacement must be a unique, unflagged alternative from the original selection group, sample, parent and assigned copy. One qualifying library must show at least three distinct starts spanning the alternative's exact junction. Twig replays the affected family with its saved settings and coverage rule. A proposal requires the requested membership change, no other tip changes and eligible final coverage. An already withheld transcript without a replacement needs no trial.
+The `weak_links` columns report these fragments separately by path. Add them to the accepted counts to recover the original four-marker totals. Weak LL and RR links do not count toward the controls. A **likely assembly artifact** requires no accepted mixed links across libraries, plus at least 20 accepted unmixed links in one library with at least three distinct fragment starts for each copy. One weak mixed fragment can be discounted. Two or more across all libraries prompt review, as does any accepted mixed link or exact span of the flagged junction. Even consistent junction support cannot establish genomic gene conversion. Divergent or indel-rich transcripts and short reads may be uninformative.
+
+A replacement must be a unique, unflagged coding sequence from the original selection group, sample, parent and assigned copy. When eligible IDs have the same complete, unambiguous CDS, Twig counts their evidence once under the lexicographically first ID and records the other IDs in `equivalent_alternatives`. A shared junction alone does not merge distinct coding sequences. One qualifying library must show at least three distinct starts spanning the alternative's exact junction. Twig replays the affected family with its saved settings and coverage rule. A proposal requires the requested membership change, no other tip changes and eligible final coverage. An already withheld transcript without a replacement needs no trial.
+
+### Masking a short disputed tract
+
+With `--rna-libraries`, Twig proposes masking by default when the reads localize a disputed tract. A unique supported replacement still takes priority. You decide which proposals to accept with `twig review apply`.
+
+To keep the RNA linkage and replacement tests but disable masking, run
+
+```bash
+twig locus-revise -i ALIGNED --rna-libraries libraries.tsv --no-rna-mask --workers 4 -o REVISED
+```
+
+The usual linkage controls and vetoes apply first. Masking applies only to a retained transcript classified as a likely assembly artifact. It cannot reinstate a held transcript.
+
+1. In the local marker panel (110 bases on either side of the switch), all diagnostic sites matching the competing copy must form one uninterrupted run among the informative sites, inside the competing block. Two consecutive diagnostics on each flank must agree with the assigned copy.
+2. At least three distinct fragment starts in one library passing both controls must support the assigned path. Each fragment needs one continuous Q20 read spanning the outer anchors, matching both transcript flanks and every assigned-copy diagnostic allele. Non-diagnostic bases between the first and last disputed sites may differ from the assembly because they will be masked. Count starts separately for each observed sequence across that interval. Conflicting qualifying sequences, including across libraries, block a mask. Twig never substitutes read bases into the alignment.
+3. Twig locates the unique, gap-free anchor interval in the CDS and final alignment in the same frame. It rounds the first and last disputed bases outward to whole codons and writes `NNN` in this row only. At most 12 codons can be masked and at least 90% of previously callable codons must remain. The limits describe the diagnostic differences. They do not establish the exact biological breakpoints.
+
+A mask alone preserves the published alignment columns. When the same family also needs a replacement or exclusion, Twig repeats the projection after realignment and withholds the proposal if that fails. An unresolved tract or insufficient spanning evidence leaves the ordinary RNA exclusion decision in place.
+
+Inspect `mask_status`, `mask_sites` and `mask_anchors` (one-based CDS bases), `mask_support` (qualifying starts per library), `mask_internal_differences` (additional CDS positions where the supported path differs) and `mask_codons` (one-based inclusive alignment interval) in `junctions.tsv`. The per-library counts are in `libraries.tsv`. The proposed alignment is `trials/<group>/masked.nt.fa`. For example, in the DE476 i9 regression, CDS bases 628, 629, 631 and 639 project to aligned codons 219–222.
 
 ### Accepting a proposal
 

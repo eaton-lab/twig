@@ -1,6 +1,6 @@
 """Argument parsers for report-only locus workflows."""
 
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 from pathlib import Path
 
 from twig.cli.help import _command_outline, command_parser
@@ -347,7 +347,7 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
         "taxa. Search each target genome and compare its annotated CDS and "
         "protein-guided projections in separate family alignments. "
         "With --rna-libraries, examine flagged transcript switches and test "
-        "read-supported alternatives in a separate alignment. "
+        "read-supported alternatives or local codon masks for review. "
         "Each trial uses the baseline alignment settings and coverage rule.",
         "Test a coding model or transcript choice in the context of its family. "
         "Manifest mode runs the alignment stages for the original CDS and each "
@@ -400,6 +400,12 @@ Guide
         type=Path,
         metavar="TSV",
         help="Paired FASTQ libraries with taxon, library, r1, r2 columns. Requires -i. Default skips RNA review.",
+    )
+    rna.add_argument(
+        "--rna-mask",
+        action=BooleanOptionalAction,
+        default=None,
+        help="Propose masking short, read-supported tracts when no unique replacement is available. Enabled by default with --rna-libraries. Use --no-rna-mask to skip masking.",
     )
     rna.add_argument(
         "--workers",

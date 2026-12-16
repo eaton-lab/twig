@@ -68,7 +68,7 @@ def _array(ids):
     return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges)
 
 
-def _slurm_options(tokens, command, batches, cpus):
+def _slurm_resources(tokens, command, cpus):
     options = {}
     # Keep commas in Slurm array, partition, and constraint values. A comma
     # before another key introduces a separate KEY=VALUE token.
@@ -90,6 +90,11 @@ def _slurm_options(tokens, command, batches, cpus):
         raise TwigError("Slurm cpus-per-task must be a positive integer")
     if {"mem", "mem-per-cpu"} <= options.keys():
         raise TwigError("Choose either Slurm mem or mem-per-cpu")
+    return options
+
+
+def _slurm_options(tokens, command, batches, cpus):
+    options = _slurm_resources(tokens, command, cpus)
     array = options.setdefault("array", _array(batches))
     indices, throttle, limit = array.partition("%")
     if throttle and not re.fullmatch(r"[1-9][0-9]*", limit):

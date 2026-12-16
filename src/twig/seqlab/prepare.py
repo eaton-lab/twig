@@ -806,6 +806,11 @@ def run_prepare(args: Namespace) -> None:
         If an input or group membership cannot be verified.
     """
     try:
+        if getattr(args, "slurm_scripts", None):
+            from twig.seqlab.prepare_slurm import _write_scripts
+
+            _write_scripts(args)
+            return
         if hasattr(args, "map_groups") and _existing(args):
             return
         requested = any(

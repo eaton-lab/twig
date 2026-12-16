@@ -648,12 +648,17 @@ def test_integrated_mapping_local_batch_and_added_targets(tmp_path, monkeypatch)
     before = digest_file(Path("AUTO/prepare.json"))
     assert twig("prepare -o AUTO --resume") == 0
     assert digest_file(Path("AUTO/prepare.json")) == before
-    assert twig(command + "-e refs.tsv -o BATCH --slurm-init") == 0
+    import subprocess
+
+    assert twig(command + "-e refs.tsv -o BATCH --slurm-scripts jobs --slurm-init") == 0
+    assert not Path("BATCH").exists()
+    subprocess.run(["bash", "jobs/prepare.sbatch"], check=True)
     assert not Path("BATCH/reference-map/map.json").exists()
     assert twig("align -i BATCH -o TOO_EARLY --slurm-init") == 1
     assert not Path("TOO_EARLY").exists()
     for task in ("--batch 1", "--batch 1", "--batch 0", "--finalize"):
         assert twig("prepare -o BATCH " + task) == 0
+    subprocess.run(["bash", "jobs/verify.sbatch"], check=True)
     assert twig(command + "-o LATER") == 0
     before = digest_file(Path("LATER/prepare.json"))
     assert twig("prepare --prepared LATER -e refs.tsv -o ADDED") == 0

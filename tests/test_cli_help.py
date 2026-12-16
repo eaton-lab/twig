@@ -328,3 +328,48 @@ def test_newick_specialist_preserves_support(tmp_path):
         assert main(f"tree-root newick -i {trees} -o {out} {args}") == 0
         assert len(out.read_text().splitlines()) == count
         assert all(label in out.read_text() for label in labels)
+
+
+def test_prepare_deferred_slurm_quotes_inputs_and_does_not_submit(
+    tmp_path, monkeypatch
+):
+    import subprocess
+
+    monkeypatch.chdir(tmp_path)
+    command = [
+        "twig",
+        "prepare",
+        "-i",
+        "taxa $foo.tsv",
+        "-g",
+        "families.tsv",
+        "-o",
+        "PREP",
+        "--workers",
+        "3",
+        "--slurm-scripts=JOBS",
+        "--slurm-init",
+        "cpus-per-task=8",
+        "partition=short",
+    ]
+    monkeypatch.setattr("sys.argv", command)
+    assert main() == 0
+    job = Path("JOBS/prepare.sbatch").read_text()
+    assert "#SBATCH --cpus-per-task=3" in job
+    assert "#SBATCH --partition=short" in job
+    assert shlex.split(job.splitlines()[-1]) == [
+        "exec",
+        *[a for a in command if not a.startswith("--slurm-scripts")],
+    ]
+    for path in Path("JOBS").glob("*.sbatch"):
+        subprocess.run(["bash", "-n", str(path)], check=True)
+    assert not Path("PREP").exists()
+    assert main() == 1
+    assert main("prepare -o OUT --slurm-scripts scripts --slurm-init") == 1
+    assert (
+        main(
+            "prepare -i missing -g groups -o OUT --slurm-scripts scripts --slurm-init array=0"
+        )
+        == 1
+    )
+    assert not Path("scripts").exists()

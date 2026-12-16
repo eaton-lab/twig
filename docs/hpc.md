@@ -5,9 +5,9 @@ The workflow guide shows direct commands so you can see what each stage reads
 and writes. Switching to Slurm changes how work is scheduled. The search,
 prepared-family, alignment, and tree directories still serve as the handoffs.
 
-Twig can generate Slurm arrays for `diamond-pw`, `align`, and `tree-infer`
+Twig can generate Slurm arrays for `diamond-pw`, reference mapping in `prepare`, `align` and `tree-infer`
 with `--slurm-init`. Run `families` and `prepare` as individual jobs in compute
-allocations. Review the alignments before submitting tree inference.
+allocations. For references, see the [three-stage submission example](reference-map.md#prepare-on-a-compute-node). Review the alignments before submitting tree inference.
 Run initialization with Twig and its tools available, using a new output
 directory on a filesystem shared by the compute nodes. Use a compute allocation
 for initialization if your cluster restricts work on login nodes. Activate the

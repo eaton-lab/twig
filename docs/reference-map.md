@@ -182,3 +182,25 @@ twig prepare \
 ```
 
 See [Running Twig on HPC](hpc.md).
+
+## Prepare on a compute node
+
+On a login node, generate scripts without reading the sequence files or submitting jobs. Use the full flag `--slurm-scripts`. The setup job requests `--workers` CPUs. Array jobs use the requested `cpus-per-task`. Let Twig determine array IDs once the eligible families are known.
+
+```bash
+twig prepare \
+    -i samples.tsv \
+    -g families/memberships.tsv \
+    -e references.tsv \
+    -o PREP/ \
+    --workers 4 \
+    --batches 32 \
+    --slurm-scripts jobs/ \
+    --slurm-init cpus-per-task=8 mem=32G time=12:00:00
+```
+
+1. Inspect `jobs/prepare.sbatch` and `jobs/verify.sbatch`. Check paths, memory and account. Activate the Twig environment and submit `sbatch jobs/prepare.sbatch`.
+2. After setup succeeds, inspect the eligible batches and submit `sbatch PREP/reference-map/prepare.sbatch`.
+3. After the array succeeds, submit `sbatch jobs/verify.sbatch`. Check `PREP/reference-map/map.json` before starting alignment.
+
+Keep the initialization directory accessible on compute nodes. The scripts return to it to resolve relative paths. If no references are declared or no families qualify, there is no array to run.

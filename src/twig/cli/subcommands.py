@@ -4183,6 +4183,12 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=int,
         help="Run one Slurm batch or select an existing batch with --prepared.",
     )
+    ref.add_argument(
+        "--slurm-scripts",
+        type=Path,
+        metavar="DIR",
+        help="With --slurm-init, write setup and verification jobs. Defer preparation to a compute node.",
+    )
     mode = ref.add_mutually_exclusive_group()
     mode.add_argument(
         "--resume",

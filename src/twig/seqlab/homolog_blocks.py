@@ -506,8 +506,11 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     proteins = {key: p for p, ids in targets.items() for key in ids} if reviewed else {}
     external = prepared.get("external_reference")
     projections = {}
+    core_first = False
     if locus := getattr(args, "locus_evidence", None):
-        projections = json.loads(locus.read_text())["records"]
+        evidence_input = json.loads(locus.read_text())
+        projections = evidence_input["records"]
+        core_first = bool(evidence_input.get("core_first"))
         if prepared.get("reference_targets") or any(
             r["placements"] for r in projections.values()
         ):
@@ -594,9 +597,10 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         evidence["diamond_version"] = _command("version")
         ranking = {}
         all_taxa = {mapping.get(t, t) for t in taxa.values()}
-        with out.open("w") as f, Path(f"{prefix}.trim_info").open(
-            "w", newline=""
-        ) as info:
+        with (
+            out.open("w") as f,
+            Path(f"{prefix}.trim_info").open("w", newline="") as info,
+        ):
             writer = csv.writer(info, delimiter=";", lineterminator="\n")
             writer.writerow(_INFO)
             for name, sequence in seqs.items():
@@ -648,6 +652,12 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                         native=kind == "genome"
                         or (index is not None and taxon in coords["validation_runs"]),
                     )
+                if core_first and report["alternate_frame"]:
+                    from twig.seqlab.core_frames import _peer_blocks
+
+                    # Preserve the scored panel before isoform selection. Summary
+                    # coverage mixes all frames, so it cannot adjudicate a local hit.
+                    report["peer_blocks"] = _peer_blocks(report, peers)
                 if projections:
                     row = projections[name.split()[0]]
                     _protect_mapped_codons(report, row, len(seq), args.mem_length)

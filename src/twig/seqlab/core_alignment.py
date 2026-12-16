@@ -10,6 +10,7 @@ from loguru import logger
 from twig.locus.annotation import _translate
 from twig.seqlab.adaptive_enrichment import _extend
 from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.core_frames import _check_frames, _review_frame
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, record_stage
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -117,7 +118,19 @@ def _assess(sequence, profile, minimum, options):
     )
 
 
-def _extend_core(msa, additions, guide, min_taxa, min_sites, work, decisions):
+def _extend_core(
+    msa,
+    additions,
+    guide,
+    min_taxa,
+    min_sites,
+    work,
+    decisions,
+    *,
+    args,
+    records,
+    reviews,
+):
     """Fit query fragments to a fixed alignment and remove rejected-only columns."""
     taxa = {n: _sample_taxon(n, guide) for n in msa}
     profile = _profile(msa, taxa, min_taxa)
@@ -125,6 +138,17 @@ def _extend_core(msa, additions, guide, min_taxa, min_sites, work, decisions):
         return {}, "insufficient_informative_core"
     if not additions:
         return msa, None
+    pending = {n: records[n] for n, r in reviews.items() if r["route"] == "macse"}
+    if pending:
+        from twig.seqlab.protein_alignment import _project
+
+        projected = _project({n: records[n] for n in msa}, msa)
+        excluded = _check_frames(args, projected, pending, work, reviews)
+        for name, reason in excluded.items():
+            decisions[name] = dict(placed_by="excluded", reason=reason)
+            del additions[name]
+        if not additions:
+            return msa, None
     expanded = _extend(msa, additions, "addfragments", work)
     # MAFFT may insert all-gap columns in the original rows. Such columns
     # carry no evidence for or against identity to an ancestral core residue.
@@ -150,7 +174,7 @@ def _extend_core(msa, additions, guide, min_taxa, min_sites, work, decisions):
     return {n: "".join(expanded[n][i] for i in columns) for n in sorted(keep)}, None
 
 
-def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha):
+def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha, rows):
     """Keep the core fixed and record exclusions before the ordinary post-filter."""
     from twig.seqlab.align_cds import _write_fasta_records
     from twig.seqlab.protein_alignment import _project, _protein_msa, _shared_backbone
@@ -159,11 +183,14 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha)
     min_taxa, min_sites = settings["backbone-min-taxa"], settings["backbone-min-sites"]
     core, additions, decisions = {}, {}, {}
     nominated = set(guide["core"])
+    selected = {
+        n.split()[0]: rows.get(n, {}).get("retained_intervals", []) for n in records
+    }
+    reviews = {}
     for name in sorted(records):
         pid = name.split()[0]
         if set(flags[name]) & {
             "ambiguous_partial_or_internal_stop",
-            "alternative_frame_hit",
             "user_designated_uncertain",
             "internal_stop",
             "partial_terminal_codon",
@@ -172,8 +199,14 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha)
                 placed_by="excluded", reason="uncertain_coding_frame"
             )
             continue
+        remaining = set(flags[name])
+        if "alternative_frame_hit" in remaining:
+            review = _review_frame(name, rows[name], selected, guide, min_taxa)
+            reviews[name] = review
+            if review["route"] == "original_frame":
+                remaining.remove("alternative_frame_hit")
         protein = _translate(records[name]).removesuffix("*")
-        if pid in nominated and not flags[name]:
+        if pid in nominated and not remaining:
             core[name] = protein
             decisions[name] = dict(placed_by="backbone", reason=None)
         else:
@@ -191,7 +224,16 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha)
                 reason = "insufficient_shared_core"
             else:
                 msa, reason = _extend_core(
-                    msa, additions, guide, min_taxa, min_sites, work, decisions
+                    msa,
+                    additions,
+                    guide,
+                    min_taxa,
+                    min_sites,
+                    work,
+                    decisions,
+                    args=args,
+                    records=records,
+                    reviews=reviews,
                 )
         if digest_file(args.input) != source_sha or (
             evidence_sha and digest_file(args.pre_evidence) != evidence_sha
@@ -204,6 +246,19 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha)
         else:
             projected = _project({n: records[n] for n in msa}, msa)
             aligned = _write_fasta_records(list(projected.items()), work / "result.fa")
+        for name, review in reviews.items():
+            decisions[name]["frame_review"] = review
+        if reviews:
+            logger.info(
+                "Reviewed {} alternative-frame flags. Cleared {} before alignment, checked {} with MACSE, excluded {} after MACSE.",
+                len(reviews),
+                sum(r["route"] == "original_frame" for r in reviews.values()),
+                sum("macse" in r for r in reviews.values()),
+                sum(
+                    r.get("macse") in {"internal_partial_codon", "not_placed"}
+                    for r in reviews.values()
+                ),
+            )
         excluded = [n for n, p in decisions.items() if p["placed_by"] == "excluded"]
         for n in excluded:
             record_event(

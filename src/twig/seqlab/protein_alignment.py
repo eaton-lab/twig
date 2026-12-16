@@ -206,7 +206,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
         from twig.seqlab.core_alignment import _align_core
 
         return _align_core(
-            args, records, flags, guide, settings, source_sha, evidence_sha
+            args, records, flags, guide, settings, source_sha, evidence_sha, rows
         )
     method = settings.get("enrichment-method", "macse")
     policy = settings.get("insertion-policy", "all")
@@ -253,9 +253,11 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
                 msa = _cached_operation(
                     "backbone",
                     (fast, proteins),
-                    lambda: _protein_msa(proteins, work, fast=True)
-                    if fast
-                    else _protein_msa(proteins, work),
+                    lambda: (
+                        _protein_msa(proteins, work, fast=True)
+                        if fast
+                        else _protein_msa(proteins, work)
+                    ),
                 )
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":

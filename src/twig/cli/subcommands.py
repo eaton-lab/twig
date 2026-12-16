@@ -1786,7 +1786,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     scientific.add_argument(
         "--core-first",
         action="store_true",
-        help="With --split-copies, align supported representatives first and screen additions against the fixed core (experimental, default off).",
+        help="With --split-copies, recheck alternative frames after representative selection, align supported copies first and screen additions against the fixed core (experimental, default off).",
     )
     scientific.add_argument(
         "--add-after-core",

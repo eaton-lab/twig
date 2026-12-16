@@ -32,9 +32,17 @@ See [release 0.0.8a1](docs/release-0.0.8a1.md) for command migrations.
 before [alignment](docs/align.md).
 
 ### Testing
-Run the annotation-transfer unit tests with:
+Run the full test suite from the repository root with the editable install:
 ```bash
-python -m unittest -v tests/test_diamond_bl_annotate_unittest.py
+python -m pytest -q tests
+```
+
+Tests that call external tools such as DIAMOND, MAFFT, MCL, trimAl, BLAST+ or
+IQ-TREE are skipped when those executables are not on `PATH`. Use the
+development environment above to run all of them. To run one module, pass its
+path:
+```bash
+python -m pytest -q tests/test_diamond_bl_annotate_unittest.py
 ```
 
 ### Consensus GO vote output

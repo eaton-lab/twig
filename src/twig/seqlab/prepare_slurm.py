@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from twig.utils import TwigError
-from twig.utils.slurm_plan import _slurm_resources
+from twig.utils.slurm_plan import _sbatch_headers, _scratch_export, _slurm_resources
 
 
 def _write_scripts(args):
@@ -56,11 +56,7 @@ def _write_scripts(args):
         raise TwigError(
             "Omit array with --slurm-scripts. Eligible batch IDs are determined by the setup job."
         )
-    resources = [
-        f"#SBATCH --{k}={v}"
-        for k, v in options.items()
-        if k not in {"array", "job-name", "cpus-per-task"}
-    ]
+    resources = _sbatch_headers(options, skip={"array", "job-name", "cpus-per-task"})
     if "account" not in options:
         resources.append("##SBATCH --account=YOUR_ACCOUNT")
     jobs = [
@@ -82,6 +78,7 @@ def _write_scripts(args):
                 f'#SBATCH --chdir="{cwd}"',
                 "#SBATCH --export=ALL",
                 "set -euo pipefail",
+                *_scratch_export(options),
                 "cd -- " + shlex.quote(str(cwd)),
                 "exec " + shlex.join(["twig", "prepare", *arguments]),
             ]

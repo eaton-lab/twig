@@ -9,8 +9,19 @@
 
 
 ### Installation
-Create a Conda environment from the repository root and install the checkout in
-editable mode. Source edits then take effect the next time you run `twig`.
+Create the `twig` Conda environment from the repository root. It installs the
+external tools (DIAMOND 2.2.9 or newer, MCL, MAFFT, MACSE, trimAl, IQ-TREE 2,
+minimap2, miniprot, BLAST+) and the checkout itself.
+
+```bash
+conda env create -f environment.yml
+conda activate twig
+twig --help
+```
+
+For development, use `environment-dev.yml`, which adds testing and build tools,
+and install the checkout in editable mode. Source edits then take effect the
+next time you run `twig`.
 
 ```bash
 conda env create -f environment-dev.yml

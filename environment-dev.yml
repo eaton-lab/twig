@@ -11,7 +11,7 @@ dependencies:
   - pytest
   - jsonschema
   - ruff
-  - diamond
+  - diamond>=2.2.9
   - mcl
   - macse
   - trimal
@@ -27,3 +27,4 @@ dependencies:
   - minimap2
   - miniprot
   - samtools
+  - blast

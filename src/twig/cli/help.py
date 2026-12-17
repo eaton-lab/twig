@@ -72,6 +72,7 @@ class TwigHelpFormatter(RawDescriptionHelpFormatter):
 
 # Display order follows the handoffs between commands.
 WORKFLOW_COMMANDS = (
+    "extract",
     "diamond-pw",
     "families",
     "prepare",

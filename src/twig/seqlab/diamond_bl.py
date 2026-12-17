@@ -21,6 +21,7 @@ from loguru import logger
 
 from ..utils.exceptions import TwigError
 from ..utils.logger_setup import set_log_level
+from ..utils.scratch import resolve_scratch
 from .diamond_bl_annotate import (
     detect_annotation_format,
     expand_rows_with_annotations,
@@ -158,6 +159,7 @@ def run_blastp(
     internal_fields: list[str],
     kwargs: list[str] | None,
     stdout: TextIO | None = None,
+    tmpdir: Path | None = None,
 ) -> str:
     """Run BLASTP and optionally stream the TSV into an open file.
 
@@ -212,6 +214,9 @@ def run_blastp(
 
     if ultra_sensitive:
         cmd += ["--ultra-sensitive"]
+    if tmpdir is not None:
+        # Keep DIAMOND scratch out of the working directory (often shared disk).
+        cmd += ["--tmpdir", str(tmpdir)]
     logger.debug(" ".join(cmd))
 
     proc = run(
@@ -441,6 +446,7 @@ def _preflight(args, saved_db, binary):
         "--unfmt",
         "--alfmt",
         "--log",
+        "--tmpdir",
     }
     for option in split_raw_kwargs(args.kwargs_makedb) + split_raw_kwargs(
         args.kwargs_blastp
@@ -514,6 +520,11 @@ def _publish(staged, exclusive):
 
 def _run_diamond_bl(args):
     set_log_level(args.log_level)
+    # --tmpdir is created if named; otherwise TWIG_TMPDIR, Slurm or system temp.
+    if args.tmpdir is not None:
+        args.tmpdir.mkdir(parents=True, exist_ok=True)
+    chosen = resolve_scratch(args.tmpdir)
+    args.tmpdir = chosen.base
     saved_db = (
         Path(str(make_db_prefix(args.target, args.tmpdir)) + ".dmnd").resolve()
         if args.save_db and not is_db_target(args.target, args.target_is_db)
@@ -521,6 +532,8 @@ def _run_diamond_bl(args):
     )
     diamond_bin = resolve_diamond_binary(args.binary)
     _preflight(args, saved_db, diamond_bin)
+    for message in chosen.warnings:
+        logger.warning(message)
     annotation = _annotations(args)
     fields = _fields(args)
 
@@ -559,6 +572,7 @@ def _run_diamond_bl(args):
                 fields[1],
                 args.kwargs_blastp,
                 stdout=output,
+                tmpdir=work,
             )
         hits_output = staged[args.out.resolve()] if args.out else work / "stdout.tsv"
         go_output = (

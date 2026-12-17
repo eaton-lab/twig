@@ -22,6 +22,53 @@ Choose coding sequences from the CDS export rather than the full transcript
 FASTA, which can contain untranslated regions. The protein and CDS FASTAs
 can use different IDs if Twig can link them through annotation evidence.
 
+### Derive missing CDS and protein FASTAs
+
+If a release provides only a genome and GFF, `twig extract` rebuilds each
+CDS model from the genome using the GFF coordinates and phases and
+translates it with the standard genetic code. It writes the FASTAs under
+`derived/` in a new output directory together with a completed
+`samples.tsv` that points to them. Use that manifest for `diamond-pw` and
+`prepare`.
+
+```bash
+twig extract -i samples.tsv -o extracted/
+twig diamond-pw --samples extracted/samples.tsv --check-only
+```
+
+Rows that already supply both `cds` and `pep` are copied unchanged. Use
+`--derive all` to rebuild every genome row; any provided files are then
+compared by sequence and recorded in `provided_cds` and `provided_pep`.
+`derived/<sample>.models.tsv` lists every model with its status: models on
+missing contigs or with out-of-bounds or overlapping CDS are excluded, and
+partial models, internal stops and special-translation annotations are
+kept and flagged. When the GFF names contigs differently from the genome
+FASTA, add a `seqid_map` column pointing to a two-column TSV
+(`gff_seqid`, `fasta_seqid`); Twig writes a renamed GFF to `derived/` and
+uses it in the completed manifest. Some repository exports, such as CoGe
+GFFs, list CDS rows without a `Parent` (often with no gene or mRNA row) and
+without phases. Twig groups such rows by their `Alias`, links them to a
+transcript with that alias or adds a gene and mRNA marked
+`twig_inferred_parent=true`, and infers the first-codon frame: frame 0 is
+kept unless it has internal stops and exactly one other frame has none.
+The normalized GFF in `derived/` records the inferred phases, and each
+model's flags say whether its phase was inferred or unresolved.
+Use `--exclude-seqids ChrC ChrM` (names as in the genome FASTA) to keep
+organellar or other contigs out of the protein set; their models are listed
+as `excluded_seqid` and the genome and GFF are left unchanged.
+
+**Wrong phase column.** Some GFF exports give a nonzero phase to CDS that
+start at ATG, which shifts every protein by one or two bases. `twig extract`
+checks each sample: models whose stated phase leaves internal stops but whose
+sequence alone gives a clean frame are flagged `gff_phase_suspect`. When that
+covers at least 20 models and 1% of the sample, it logs a warning naming the
+sample. Nothing changes until you opt in by adding a `cds_phase` column to
+`samples.tsv` with `infer` for that sample (`gff`, the default, uses the GFF).
+Inferred frames are logged, flagged `phase_inferred_N`, counted as
+`phase_changed` in `extract.json`, and written into the sample's normalized GFF.
+Confirm against the authors' CDS when one is available.
+`extract.json` records input and output checksums and per-sample counts.
+
 ## Format the sample table
 
 - Include a header row with the exact column names shown below.

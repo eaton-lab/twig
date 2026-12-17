@@ -497,6 +497,41 @@ def _infer(g, family, copies, review, out, binary, args):
 def run_tree_infer(args: Namespace) -> Path:
     """Infer and verify full-family trees, preserving reviewed copy assessments.
 
+    Inference runs and Slurm workers send temporary files to one node-local
+    scratch directory chosen by ``--tmpdir`` or ``TWIG_TMPDIR`` (see
+    :mod:`twig.utils.scratch`).
+
+    Args
+    ----
+    args : Namespace
+        Disjoint alignment projects or one reviewed handoff, sequence type, model and codon
+        partitions, IQ-TREE executable, workers, threads, seed and output directory.
+
+    Returns
+    -------
+    Path
+        Output directory with tree and copy tables and per-family evidence.
+
+    Raises
+    ------
+    TwigError
+        If the review is inconsistent, inputs change, or inference fails.
+    OSError
+        If required files or outputs cannot be accessed.
+    """
+    if getattr(args, "slurm_init", None) is not None or getattr(
+        args, "finalize", False
+    ):
+        return _run_tree_infer(args)
+    from twig.utils.scratch import process_scratch
+
+    with process_scratch(getattr(args, "tmpdir", None), command="tree-infer"):
+        return _run_tree_infer(args)
+
+
+def _run_tree_infer(args: Namespace) -> Path:
+    """Infer and verify full-family trees, preserving reviewed copy assessments.
+
     Args
     ----
     args : Namespace

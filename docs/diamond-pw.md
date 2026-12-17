@@ -210,6 +210,17 @@ for `twig families`. Retry a batch with
 after the last batch finished.
 
 
+### Hung searches
+
+DIAMOND 2.1 can occasionally stop partway through a search while using no CPU
+([diamond#732](https://github.com/bbuchfink/diamond/issues/732)). Twig checks
+each search's CPU time every minute. A search with no CPU progress for
+`--stall-minutes` (default 30) is stopped, logged with its query and target,
+and retried up to twice. A pair that stalls on all three attempts fails its
+batch with an explicit message, and the batch can be resubmitted. Use
+`--stall-minutes 0` to disable the check. For Slurm searches the value is set at
+`--slurm-init`.
+
 ### Check array progress
 
 ```bash

@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
@@ -136,32 +135,24 @@ def _checked_panel(signature, groups, root=None):
 @contextmanager
 def _task_hit_cache():
     """Share a disposable DIAMOND hit cache only among workers on this task."""
-    local_filesystems = {"ext2/ext3", "xfs", "btrfs", "zfs", "tmpfs", "ramfs", "f2fs"}
-    for candidate in dict.fromkeys(
-        (os.environ.get("SLURM_TMPDIR"), os.environ.get("TMPDIR"), "/tmp")
-    ):
-        if not candidate or not Path(candidate).is_absolute():
-            continue
-        # Scratch environment variables can point at the same shared filesystem.
-        try:
-            filesystem = subprocess.check_output(
-                ["stat", "-f", "-c", "%T", "--", candidate],
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ).strip()
-            if filesystem not in local_filesystems:
-                continue
-            scratch = TemporaryDirectory(
-                prefix="twig-align-hits-", dir=candidate, ignore_cleanup_errors=True
-            )
-        except (OSError, subprocess.CalledProcessError):
-            continue
-        with scratch as path:
-            logger.info("Using task-local DIAMOND hit cache in {}", path)
-            yield Path(path)
+    from twig.utils.scratch import resolve_scratch
+
+    try:
+        chosen = resolve_scratch()
+    except TwigError:
+        chosen = None
+    # A cache on shared storage would be slower than recomputing hits.
+    if chosen is None or chosen.shared:
+        logger.info(
+            "No node-local scratch detected. Running DIAMOND without a hit cache."
+        )
+        yield None
         return
-    logger.info("No node-local scratch detected. Running DIAMOND without a hit cache.")
-    yield None
+    with TemporaryDirectory(
+        prefix="twig-align-hits-", dir=chosen.base, ignore_cleanup_errors=True
+    ) as path:
+        logger.info("Using task-local DIAMOND hit cache in {}", path)
+        yield Path(path)
 
 
 def _align_batch(args):

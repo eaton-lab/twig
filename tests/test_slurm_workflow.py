@@ -80,12 +80,15 @@ def test_slurm_hit_cache_uses_only_private_local_scratch(tmp_path, monkeypatch):
     shared, local = tmp_path / "shared", tmp_path / "local"
     for directory in (shared, local):
         directory.mkdir()
+    from twig.utils import scratch
+
+    monkeypatch.delenv("TWIG_TMPDIR", raising=False)
     monkeypatch.setenv("SLURM_TMPDIR", str(shared))
     monkeypatch.setenv("TMPDIR", str(local))
     monkeypatch.setattr(
-        subprocess,
-        "check_output",
-        lambda cmd, **kw: "xfs" if cmd[-1] == str(local) else "lustre",
+        scratch,
+        "filesystem_type",
+        lambda path: "xfs" if str(path) == str(local) else "lustre",
     )
     with align_slurm._task_hit_cache() as first, align_slurm._task_hit_cache() as second:
         assert first.parent == second.parent == local
@@ -93,7 +96,7 @@ def test_slurm_hit_cache_uses_only_private_local_scratch(tmp_path, monkeypatch):
         assert first.is_dir() and second.is_dir()
     assert not first.exists() and not second.exists()
     assert not list(shared.iterdir())
-    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "lustre")
+    monkeypatch.setattr(scratch, "filesystem_type", lambda path: "lustre")
     with align_slurm._task_hit_cache() as cache:
         assert cache is None
 

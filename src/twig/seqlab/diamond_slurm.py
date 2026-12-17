@@ -15,6 +15,7 @@ from loguru import logger
 from twig.cli.receipt import _Invocation
 from twig.seqlab.diamond_bl import resolve_diamond_binary
 from twig.seqlab.diamond_pw import (
+    STALL_MINUTES,
     _blast_pair,
     _databases,
     _extension,
@@ -29,6 +30,7 @@ from twig.seqlab.diamond_pw import (
     _settings,
 )
 from twig.utils import TwigError
+from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
 from twig.utils.slurm_plan import (
     _array,
@@ -117,6 +119,7 @@ def _initialize_diamond(args):
                 else str(root / "databases"),
                 "jobs": args.jobs,
                 "threads": args.threads,
+                "stall_minutes": getattr(args, "stall_minutes", STALL_MINUTES),
                 "parent_pairs": {f"{i}:{j}": r for (i, j), r in inherited.items()},
                 "invocation": {
                     k: attempt[k] for k in ("command", "started_at", "attempt_id")
@@ -278,6 +281,7 @@ def _search_batch(root, args, pairs, cfg, fd):
         min_bitscore=config["min_score"],
         evalue=config["evalue"],
         max_target_seqs=config["max_targets"],
+        stall_minutes=cfg.get("stall_minutes", STALL_MINUTES),
     )
     invocation = _Invocation(args)
     with (
@@ -291,7 +295,12 @@ def _search_batch(root, args, pairs, cfg, fd):
             history=True,
         ) as receipt,
         TemporaryDirectory(prefix=".diamond-batch-", dir=root) as tmp,
+        scratch_dir(getattr(args, "tmpdir", None), command="diamond-pw") as chosen,
     ):
+        # Hits are staged beside the results (same filesystem, atomic rename);
+        # DIAMOND's own large scratch files go to node-local temp.
+        settings.scratch = chosen.run
+        receipt["scratch"] = chosen.receipt()
         logger.info(
             "DIAMOND batch {}: {} of {} pairs to complete",
             args.batch,

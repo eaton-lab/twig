@@ -58,6 +58,44 @@ repeated runs. On clusters with Slurm accounting, `sacct` can report `Elapsed`,
 use the measured resource usage to adjust future requests.
 [Slurm job arrays](https://slurm.schedmd.com/job_array.html) · [Slurm accounting](https://slurm.schedmd.com/sacct.html)
 
+## Temporary files and scratch
+
+Keep outputs on the shared project volume and temporary files on node-local
+disk. DIAMOND, MAFFT, MACSE and IQ-TREE can write gigabytes of short-lived
+files. When many array tasks write them over NFS, GPFS or Lustre, every task
+can slow down or stall. `diamond-pw`, `diamond-bl`, `prepare`, `align` and
+`tree-infer` choose one directory per run, in this order:
+
+| Order | Source | If unsuitable |
+| --- | --- | --- |
+| 1 | `--tmpdir DIR` | Error if missing or unwritable. Warning if on shared storage. |
+| 2 | `TWIG_TMPDIR` environment variable | Same as `--tmpdir`. |
+| 3 | `SLURM_TMPDIR`, then `TMPDIR`, then `/tmp` | Skipped if on shared storage or unwritable. If none is local, Twig uses the first writable one and warns. |
+
+Each run creates a private `twig-<command>-*` folder there and removes it when
+the run ends, including when Slurm stops a task with `SIGTERM` at its time
+limit. The log names the folder, its filesystem, its free space and which
+source chose it. A warning appears below 10 GB free. Invocation receipts record
+the same fields under `scratch`. The location is never part of a search or
+alignment key, so moving it does not invalidate a resume.
+
+Twig sets `TMPDIR`, `TMP`, `TEMP` and the Java temporary directory for the
+tools it starts, and passes `--tmpdir` to DIAMOND, which otherwise writes its
+scratch files beside its output.
+
+Clusters differ in where node-local scratch lives, and Twig does not guess
+site-specific paths. Name it once in the generated array script with the
+`tmpdir=` key of `--slurm-init`. `%j` expands to the job ID and `%u` to the
+user when the task starts:
+
+```bash
+twig align -i prepared/ -o aligned/ \
+  --slurm-init account=eaton partition=short,burst tmpdir=/local/slurm-job-%j
+```
+
+The template then exports `TWIG_TMPDIR="/local/slurm-job-${SLURM_JOB_ID}"`
+before running Twig. For your own scripts, export `TWIG_TMPDIR` yourself.
+
 ## diamond-pw on Slurm
 
 Twig keeps all queries for a target proteome in the same batch so they can

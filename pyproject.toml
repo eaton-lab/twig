@@ -40,7 +40,8 @@ Repository = "https://github.com/eaton-lab/twig"
 Issues = "https://github.com/eaton-lab/twig/issues"
 # Changelog = "https://github.com/me/spam/blob/master/CHANGELOG.md"
 
-# External command-line tools are supplied by environment-dev.yml.
+# External command-line tools are supplied by environment.yml (users) and
+# environment-dev.yml (development).
 [project.optional-dependencies]
 full = ["mkdocs-material"]
 

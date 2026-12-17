@@ -804,7 +804,23 @@ def run_prepare(args: Namespace) -> None:
     ------
     TwigError
         If an input or group membership cannot be verified.
+
+    Notes
+    -----
+    Preparation and mapping workers send temporary files, including DIAMOND
+    and minimap2 scratch, to a node-local directory chosen by ``--tmpdir`` or
+    ``TWIG_TMPDIR`` (see :mod:`twig.utils.scratch`).
     """
+    if getattr(args, "slurm_scripts", None) or getattr(args, "slurm_init", None):
+        return _run_prepare(args)
+    from twig.utils.scratch import process_scratch
+
+    with process_scratch(getattr(args, "tmpdir", None), command="prepare"):
+        return _run_prepare(args)
+
+
+def _run_prepare(args: Namespace) -> None:
+    """Run preparation; see :func:`run_prepare`."""
     try:
         if getattr(args, "slurm_scripts", None):
             from twig.seqlab.prepare_slurm import _write_scripts

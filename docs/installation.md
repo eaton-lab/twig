@@ -1,4 +1,39 @@
-# Installing Twig for development
+# Installing Twig
+
+## Users
+
+From a Twig checkout, create the `twig` environment. It installs the external
+tools Twig calls and then installs the checkout with pip.
+
+```bash
+conda env create -f environment.yml
+conda activate twig
+twig --help
+```
+
+`environment.yml` provides DIAMOND, MCL, MAFFT, MACSE, trimAl, IQ-TREE 2,
+minimap2, miniprot and BLAST+. Twig's Python requirements come from
+`pyproject.toml`.
+
+### Minimum DIAMOND version
+
+Twig requires DIAMOND 2.2.9 or newer. DIAMOND 2.1.21 hung repeatedly during
+a 20-genome `diamond-pw` search on a Slurm cluster: a pair would use about two
+minutes of CPU and then wait indefinitely with no output, on different pairs
+and nodes each time. The same search finished without hangs under 2.2.9.
+Similar intermittent hangs are reported upstream for 2.1.x
+([#732](https://github.com/bbuchfink/diamond/issues/732),
+[#801](https://github.com/bbuchfink/diamond/issues/801)). No release between
+2.1.21 and 2.2.9 has been tested. Check the active version with
+`diamond version`.
+
+### Optional tools
+
+Some specialist commands need tools that are not in `environment.yml`.
+Install them into the same environment when you use those commands:
+ASTRAL for species trees and FastTree for the HGT block comparisons.
+
+## Development
 
 From a Twig checkout, create the named environment and register the local package.
 
@@ -10,8 +45,8 @@ python -m pip check
 twig --help
 ```
 
-The Conda recipe installs Python, development tools, DIAMOND, MCL, MACSE, trimAl,
-MAFFT, and RAxML-NG. Pip reads Twig's Python requirements and installs the
+The development recipe installs the same tools and minimum versions as
+`environment.yml`, plus Python development tools, RAxML-NG and samtools. Pip reads Twig's Python requirements and installs the
 `twig` command from the checkout. For `twig tree-infer`, supply IQ-TREE 2 on
 your PATH as `iqtree2` or use `--iqtree` with its executable path.
 

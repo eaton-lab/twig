@@ -1,0 +1,701 @@
+"""Derive CDS and protein FASTAs from a genome and its GFF for each sample."""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import hashlib
+import json
+import re
+import shutil
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+from pathlib import Path
+from time import monotonic
+
+from loguru import logger
+
+from twig import __version__
+from twig.locus.annotation import (
+    _annotation,
+    _extract,
+    _fasta,
+    _open,
+    _strip_stop,
+    _translate,
+)
+from twig.utils import TwigError, set_log_level
+from twig.utils.provenance_schema import _now, digest_file
+
+# Structural problems that make a reconstructed CDS meaningless. Models with
+# only phase or convention flags are still written and reported.
+_EXCLUDE = {
+    "excluded_seqid",
+    "missing_genome_contig",
+    "CDS_out_of_bounds",
+    "multi_contig_or_strand_model",
+    "overlapping_or_duplicate_CDS",
+    "invalid_feature_coordinates_or_strand",
+    "duplicate_annotation_id",
+}
+_PATH_COLUMNS = (
+    "pep",
+    "cds",
+    "gff",
+    "annotation",
+    "genome",
+    "transcripts",
+    "id_map",
+    "phase_review",
+    "validation_manifest",
+    "assembler_parent_map",
+    "seqid_map",
+)
+_MODELS = (
+    "sample",
+    "model_id",
+    "gene_id",
+    "contig",
+    "strand",
+    "cds_length",
+    "protein_length",
+    "status",
+    "issues",
+    "provided_cds",
+    "provided_pep",
+)
+
+
+def _rows(path):
+    """Read the manifest without validating columns that later steps own."""
+    with _open(path) as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        fields = list(reader.fieldnames or [])
+        if "taxon" not in fields or len(set(fields)) != len(fields):
+            raise TwigError(f"{path}: expected unique TSV columns including taxon")
+        rows = []
+        for line, row in enumerate(reader, 2):
+            if None in row or None in row.values():
+                raise TwigError(f"{path}:{line}: malformed sample row")
+            rows.append(row)
+    if not rows:
+        raise TwigError(f"{path}: the sample manifest is empty")
+    return fields, rows
+
+
+def _seqid_map(path):
+    """Read a two-column GFF seqid to FASTA seqid table, header optional."""
+    aliases = {}
+    with _open(path) as stream:
+        for number, line in enumerate(stream, 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) < 2:
+                raise TwigError(f"{path}:{number}: expected gff_seqid and fasta_seqid")
+            if number == 1 and fields[:2] == ["gff_seqid", "fasta_seqid"]:
+                continue
+            old, new = fields[0], fields[1]
+            if aliases.get(old, new) != new:
+                raise TwigError(f"{path}:{number}: conflicting alias for {old}")
+            aliases[old] = new
+    return aliases
+
+
+def _attrs(text):
+    return dict(f.split("=", 1) for f in text.split(";") if "=" in f)
+
+
+def _orphan_key(attrs):
+    """Name a parentless CDS group by its alias, or by its ID without a part suffix."""
+    alias = attrs.get("Alias", "").split(",")[0]
+    return alias or re.sub(r"\.CDS\d+$", "", attrs.get("ID", ""))
+
+
+def _scan(source):
+    """Index transcript names and parentless CDS groups in one GFF3 pass."""
+    tokens, genes, groups = defaultdict(set), set(), {}
+    with _open(source) as stream:
+        for line in stream:
+            if line.startswith("##FASTA"):
+                break
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) != 9 or line.startswith("#"):
+                continue
+            attrs = _attrs(fields[8])
+            if fields[2] == "gene" and attrs.get("ID"):
+                genes.add(attrs["ID"])
+            elif fields[2] in {"mRNA", "transcript"} and attrs.get("ID"):
+                for token in [attrs["ID"], *attrs.get("Alias", "").split(",")]:
+                    if token:
+                        tokens[token].add(attrs["ID"])
+            elif fields[2] == "CDS" and not (
+                attrs.get("Parent") or "transcript_id" in fields[8]
+            ):
+                key = _orphan_key(attrs)
+                if not key:
+                    continue
+                start, end = int(fields[3]), int(fields[4])
+                old = groups.get(key)
+                groups[key] = (
+                    (fields[0], fields[1], fields[6], start, end)
+                    if old is None
+                    else (*old[:3], min(old[3], start), max(old[4], end))
+                )
+    return tokens, genes, groups
+
+
+def _normalize(source, dest, aliases):
+    """Write a GFF with FASTA seqids and explicit parents for parentless CDS.
+
+    Some repository exports (for example CoGe) list CDS rows without a Parent
+    and without gene or mRNA rows. Such CDS rows are grouped by their Alias;
+    an alias naming one existing transcript links to it, otherwise Twig adds
+    an mRNA, and a gene unless one exists for the ``-mRNA-N`` stem. Added rows
+    carry ``twig_inferred_parent=true``.
+    """
+    tokens, genes, groups = _scan(source)
+    stats = dict(renamed=0, linked_cds=0, inferred_transcripts=0, inferred_genes=0)
+    if not aliases and not groups:
+        return None
+    stems, extents = {}, defaultdict(list)
+    for key, extent in groups.items():
+        if len(tokens.get(key, ())) == 1:
+            continue
+        stem = re.sub(r"[-.]mRNA-?\d+$", "", key)
+        stem = stem if stem != key else key + ".gene"
+        stems[key] = stem
+        extents[stem].append(extent)
+    emitted = set()
+
+    def rename(seqid):
+        return aliases.get(seqid, seqid)
+
+    with _open(source) as inp, gzip.open(dest, "wt", compresslevel=6) as out:
+        for line in inp:
+            if line.startswith("##FASTA"):
+                out.write(line)
+                out.writelines(inp)
+                break
+            if line.startswith("##sequence-region"):
+                parts = line.split()
+                if len(parts) > 1 and parts[1] in aliases:
+                    parts[1] = aliases[parts[1]]
+                    line = " ".join(parts) + "\n"
+                out.write(line)
+                continue
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) != 9 or line.startswith("#"):
+                out.write(line)
+                continue
+            if fields[0] in aliases:
+                fields[0] = aliases[fields[0]]
+                stats["renamed"] += 1
+            attrs = _attrs(fields[8])
+            if fields[2] == "CDS" and not (
+                attrs.get("Parent") or "transcript_id" in fields[8]
+            ):
+                key = _orphan_key(attrs)
+                if key in stems and key not in emitted:
+                    stem = stems[key]
+                    if stem not in genes and stem not in emitted:
+                        spans = extents[stem]
+                        out.write(
+                            "\t".join(
+                                [
+                                    rename(spans[0][0]),
+                                    spans[0][1],
+                                    "gene",
+                                    str(min(e[3] for e in spans)),
+                                    str(max(e[4] for e in spans)),
+                                    ".",
+                                    spans[0][2],
+                                    ".",
+                                    f"ID={stem};twig_inferred_parent=true",
+                                ]
+                            )
+                            + "\n"
+                        )
+                        emitted.add(stem)
+                        stats["inferred_genes"] += 1
+                    seqid, src, strand, start, end = groups[key]
+                    out.write(
+                        "\t".join(
+                            [
+                                rename(seqid),
+                                src,
+                                "mRNA",
+                                str(start),
+                                str(end),
+                                ".",
+                                strand,
+                                ".",
+                                f"ID={key};Parent={stem};twig_inferred_parent=true",
+                            ]
+                        )
+                        + "\n"
+                    )
+                    emitted.add(key)
+                    stats["inferred_transcripts"] += 1
+                if key:
+                    parent = next(iter(tokens[key])) if key not in stems else key
+                    fields[8] = fields[8].rstrip(";") + f";Parent={parent}"
+                    stats["linked_cds"] += 1
+            out.write("\t".join(fields) + "\n")
+    return stats
+
+
+def _fill_phases(source, dest, phases):
+    """Copy a GFF, writing inferred phases into column 8 of the listed lines."""
+    with _open(source) as inp, gzip.open(dest, "wt", compresslevel=6) as out:
+        for number, line in enumerate(inp, 1):
+            if number in phases:
+                fields = line.rstrip("\n").split("\t")
+                fields[7] = str(phases[number])
+                line = "\t".join(fields) + "\n"
+            out.write(line)
+
+
+def _infer_frame(raw):
+    """Return (frame, clean frames): frame 0 unless exactly one other is clean."""
+    clean = [o for o in range(3) if "*" not in _strip_stop(_translate(raw[o:]))]
+    return (0 if 0 in clean or len(clean) != 1 else clean[0]), clean
+
+
+# A wrong phase column is reported when it affects at least this many models
+# and this share of the sample; scattered partial models stay below both.
+_SUSPECT_MIN = 20
+_SUSPECT_FRACTION = 0.01
+
+
+def _coding(model, infer=False):
+    """Return phase-trimmed CDS in transcript order with any separate GTF stop.
+
+    When the GFF omits phases, or ``infer`` is set for a GFF whose phase column
+    is unreliable, the reading frame of the first CDS row is inferred: frame 0
+    is kept unless it has internal stops and exactly one other frame has none.
+    The inferred phases are returned for every row.
+    """
+    features = model["features"]
+    raw = "".join(f["sequence"] for f in features)
+    missing = infer or any(f["phase"] is None for f in features)
+    initial, flag = features[0]["phase"] or 0, ""
+    if missing:
+        initial, clean = _infer_frame(raw)
+        flag = f"phase_inferred_{initial}" if clean else "phase_unresolved"
+    coding = raw[initial:]
+    stops = sorted(
+        model.get("stop_features", []),
+        key=lambda f: f["start"],
+        reverse=features[0]["strand"] == "-",
+    )
+    stop = "".join(f.get("sequence", "") for f in stops)
+    # GTF can place the stop codon outside CDS; append only a single real stop.
+    if (
+        len(stop) == 3
+        and _translate(stop) == "*"
+        and not _translate(coding)[-1:] == "*"
+    ):
+        coding += stop
+    phases = {}
+    if missing:
+        used = -initial
+        for f in features:
+            # Phase counts bases to skip before the next complete codon.
+            phases[f["line"]] = (3 - used % 3) % 3 if used > 0 else -used
+            used += f["end"] - f["start"]
+    return coding, initial, flag, phases
+
+
+def _normal_cds(sequence):
+    """Compare CDS without case or a terminal stop codon."""
+    sequence = sequence.upper()
+    if len(sequence) >= 3 and _translate(sequence[-3:]) == "*":
+        sequence = sequence[:-3]
+    return sequence
+
+
+def _normal_pep(sequence):
+    """Compare proteins without case or a terminal stop symbol."""
+    return sequence.upper().rstrip("*.")
+
+
+def _provided(path, normal):
+    """Hash the provided sequences so comparison does not depend on their IDs."""
+    if not path:
+        return None
+    return {
+        hashlib.sha256(normal(sequence).encode()).hexdigest()
+        for _, sequence in _fasta(Path(path))
+    }
+
+
+def _match(sequence, digests, normal):
+    if digests is None:
+        return ""
+    digest = hashlib.sha256(normal(sequence).encode()).hexdigest()
+    return "identical" if digest in digests else "differs"
+
+
+def _derive(task):
+    """Write one sample's CDS and protein FASTAs and return its receipt entry."""
+    name, genome, gff, aliases_path, provided, policy, folder, skip = task
+    try:
+        return _derive_sample(
+            name, genome, gff, aliases_path, provided, policy, Path(folder), set(skip)
+        )
+    except TwigError as exc:
+        raise TwigError(f"{name}: {exc}") from exc
+
+
+def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, skip):  # noqa: E501
+    aliases = _seqid_map(Path(aliases_path)) if aliases_path else {}
+    staged = folder / f".{name}.gff3.gz"
+    normal = _normalize(Path(gff), staged, aliases)
+    source = staged if normal else Path(gff)
+    models = _annotation(source)
+    _extract(Path(genome), models)
+    for model in models.values():
+        # Excluded contigs (e.g. organelles) stay in the genome and GFF but
+        # contribute no proteins to family inference.
+        if model["features"][0]["contig"] in skip:
+            model["issues"].append("excluded_seqid")
+    phases = {}
+    cds_hashes = _provided(provided.get("cds"), _normal_cds)
+    pep_hashes = _provided(provided.get("pep"), _normal_pep)
+    cds_path = folder / f"{name}.cds.fa.gz"
+    pep_path = folder / f"{name}.pep.fa.gz"
+    table = folder / f"{name}.models.tsv"
+    counts = dict.fromkeys(
+        (
+            "models",
+            "written",
+            "excluded",
+            "excluded_seqid",
+            "initial_partial",
+            "terminal_partial",
+            "internal_stop",
+            "no_terminal_stop",
+            "unsupported_convention",
+            "phase_inferred",
+            "phase_unresolved",
+            "phase_changed",
+            "gff_phase_suspect",
+            "provided_cds_identical",
+            "provided_pep_identical",
+        ),
+        0,
+    )
+    with (
+        gzip.open(cds_path, "wt", compresslevel=6) as cds_out,
+        gzip.open(pep_path, "wt", compresslevel=6) as pep_out,
+        table.open("w", newline="") as stream,
+    ):
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(_MODELS)
+        for mid in sorted(models):
+            model = models[mid]
+            counts["models"] += 1
+            issues = sorted(set(model["issues"]))
+            first = model["features"][0]
+            row = [name, mid, model.get("native_gene") or "", first["contig"]]
+            row.append(first["strand"])
+            fatal = _EXCLUDE.intersection(issues) or not all(
+                "sequence" in f for f in model["features"]
+            )
+            if fatal:
+                counts["excluded"] += 1
+                counts["excluded_seqid"] += "excluded_seqid" in issues
+                writer.writerow([*row, "", "", "excluded", ",".join(issues), "", ""])
+                continue
+            infer = policy == "infer"
+            coding, initial, inferred, filled = _coding(model, infer=infer)
+            phases.update(filled)
+            translated = _translate(coding)
+            protein = _strip_stop(translated)
+            flags = [i for i in issues if not (inferred and i.endswith("_phase"))]
+            stated = first["phase"]
+            if infer and stated is not None and stated != initial:
+                counts["phase_changed"] += 1
+            elif not inferred and "*" in protein:
+                # Detection only: a stated phase that leaves internal stops while
+                # the sequence alone gives a clean frame points at a wrong phase
+                # column. Counted so run_extract can warn; output is unchanged.
+                frame, clean = _infer_frame(
+                    "".join(f["sequence"] for f in model["features"])
+                )
+                if frame in clean and frame != initial:
+                    flags.append("gff_phase_suspect")
+                    counts["gff_phase_suspect"] += 1
+            if inferred:
+                flags.append(inferred)
+                key = (
+                    "phase_unresolved"
+                    if inferred == "phase_unresolved"
+                    else "phase_inferred"
+                )
+                counts[key] += 1
+            if initial:
+                flags.append(f"initial_phase_{initial}")
+                counts["initial_partial"] += 1
+            if len(coding) % 3:
+                flags.append("terminal_partial_codon")
+                counts["terminal_partial"] += 1
+            if "*" in protein:
+                flags.append("internal_stop")
+                counts["internal_stop"] += 1
+            if not translated.endswith("*"):
+                flags.append("no_terminal_stop")
+                counts["no_terminal_stop"] += 1
+            if "unsupported_convention" in issues:
+                counts["unsupported_convention"] += 1
+            cds_status = _match(coding, cds_hashes, _normal_cds)
+            pep_status = _match(protein, pep_hashes, _normal_pep)
+            counts["provided_cds_identical"] += cds_status == "identical"
+            counts["provided_pep_identical"] += pep_status == "identical"
+            gene = f" gene={model['native_gene']}" if model.get("native_gene") else ""
+            cds_out.write(f">{mid}{gene}\n{coding}\n")
+            pep_out.write(f">{mid}{gene}\n{protein}\n")
+            counts["written"] += 1
+            writer.writerow(
+                [
+                    *row,
+                    len(coding),
+                    len(protein),
+                    "written",
+                    ",".join(flags),
+                    cds_status,
+                    pep_status,
+                ]
+            )
+    gff_out = None
+    if normal or phases:
+        gff_out = folder / f"{name}.gff3.gz"
+        if phases:
+            _fill_phases(source, gff_out, phases)
+            staged.unlink(missing_ok=True)
+        else:
+            staged.rename(gff_out)
+    return name, counts, normal or {}, gff_out is not None
+
+
+def run_extract(args):
+    """Derive CDS and protein FASTAs from genome and GFF paths in samples.tsv.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Parsed ``samples``, ``output``, ``derive``, ``exclude_seqids`` and
+        ``workers`` options.
+
+    Returns
+    -------
+    pathlib.Path
+        The completed sample manifest, also printed to stdout.
+
+    Raises
+    ------
+    TwigError
+        If the manifest or a referenced file is invalid, or the output exists.
+    """
+    set_log_level(getattr(args, "log_level", "INFO"))
+    started = monotonic()
+    samples = args.samples.resolve(strict=True)
+    output = args.output.absolute()
+    if output.exists() or output.is_symlink():
+        raise TwigError(f"Output path {output} already exists. Choose a new directory.")
+    if args.workers < 1:
+        raise TwigError(f"--workers must be at least 1 (got {args.workers}).")
+    fields, rows = _rows(samples)
+    base = samples.parent
+    tasks, plan = [], {}
+    for row in rows:
+        name = row.get("sample") or row["taxon"]
+        if name in plan:
+            raise TwigError(f"{samples}: repeated sample {name}")
+        paths = {
+            key: (base / row[key]).resolve() for key in _PATH_COLUMNS if row.get(key)
+        }
+        for key, path in paths.items():
+            if not path.is_file():
+                raise TwigError(f"{name}: {key} file is unavailable at {path}")
+        gff = paths.get("gff") or paths.get("annotation")
+        missing = [k for k in ("cds", "pep") if k not in paths]
+        derive = args.derive == "all" or bool(missing)
+        if row.get("source_kind", "genome") == "transcriptome":
+            derive = False
+        if derive and not (gff and "genome" in paths):
+            raise TwigError(
+                f"{name}: missing {' and '.join(missing) or 'CDS/PEP'}; "
+                "supply genome and gff columns to derive them"
+            )
+        if derive and row.get("genetic_code", "1") != "1":
+            raise TwigError(f"{name}: extraction supports genetic code 1 only")
+        policy = row.get("cds_phase") or "gff"
+        if policy not in ("gff", "infer"):
+            raise TwigError(f"{name}: cds_phase must be gff or infer (got {policy!r})")
+        plan[name] = dict(derive=derive, paths=paths, gff=gff, row=row, policy=policy)
+        if derive:
+            provided = {k: str(paths[k]) for k in ("cds", "pep") if k in paths}
+            tasks.append(
+                (
+                    name,
+                    str(paths["genome"]),
+                    str(gff),
+                    str(paths["seqid_map"]) if "seqid_map" in paths else "",
+                    provided,
+                    policy,
+                )
+            )
+    if not tasks:
+        raise TwigError(
+            "Every row already has CDS and PEP paths. Use --derive all to rebuild them."
+        )
+    work = output.with_name(output.name + ".partial")
+    if work.exists():
+        shutil.rmtree(work)
+    folder = work / "derived"
+    folder.mkdir(parents=True)
+    logger.info(
+        "Deriving CDS and proteins for {} of {} samples into {}",
+        len(tasks),
+        len(rows),
+        output / "derived",
+    )
+    receipt = dict(
+        format="twig-extract-v1",
+        twig_version=__version__,
+        created=_now(),
+        command=getattr(args, "_command", None),
+        source_manifest=dict(path=str(samples), sha256=digest_file(samples)),
+        derive=args.derive,
+        samples={},
+    )
+    skip = sorted(getattr(args, "exclude_seqids", None) or [])
+    receipt["exclude_seqids"] = skip
+    if skip:
+        logger.info("Excluding models on contigs named {}", ", ".join(skip))
+    jobs = [(*task, str(folder), skip) for task in tasks]
+    if args.workers > 1:
+        pool = ProcessPoolExecutor(
+            max_workers=args.workers, mp_context=get_context("spawn")
+        )
+        results = pool.map(_derive, jobs)
+    else:
+        pool, results = None, map(_derive, jobs)
+    try:
+        for name, counts, normal, gff_written in results:
+            logger.info(
+                "{}: wrote {:,} of {:,} models to {} and {} ({:,} excluded, "
+                "{:,} with internal stops)",
+                name,
+                counts["written"],
+                counts["models"],
+                output / "derived" / f"{name}.cds.fa.gz",
+                output / "derived" / f"{name}.pep.fa.gz",
+                counts["excluded"],
+                counts["internal_stop"],
+            )
+            if not counts["written"]:
+                raise TwigError(f"{name}: no CDS models could be reconstructed")
+            suspect = counts["gff_phase_suspect"]
+            if suspect >= max(_SUSPECT_MIN, _SUSPECT_FRACTION * counts["models"]):
+                logger.warning(
+                    "{}: {:,} of {:,} models ({:.0%}) have internal stops under the "
+                    "GFF phases but translate cleanly with the frame inferred from "
+                    "the sequence. The phase column is likely wrong in this GFF. "
+                    "To use inferred frames, set cds_phase=infer for this sample in "
+                    "samples.tsv and rerun. Affected models are flagged "
+                    "gff_phase_suspect in {}.",
+                    name,
+                    suspect,
+                    counts["models"],
+                    suspect / counts["models"],
+                    output / "derived" / f"{name}.models.tsv",
+                )
+            if plan[name]["policy"] == "infer":
+                logger.warning(
+                    "{}: using frames inferred from the sequence (cds_phase=infer); "
+                    "{:,} models changed from their GFF phase and are flagged "
+                    "phase_inferred_N.",
+                    name,
+                    counts["phase_changed"],
+                )
+            plan[name]["counts"] = counts
+            plan[name]["normalized"] = normal
+            plan[name]["gff_written"] = gff_written
+            if gff_written:
+                logger.info(
+                    "{}: wrote a normalized GFF to {} (seqids renamed {:,}, "
+                    "parentless CDS linked {:,}, inferred transcripts {:,}, "
+                    "inferred phases {:,})",
+                    name,
+                    output / "derived" / f"{name}.gff3.gz",
+                    normal.get("renamed", 0),
+                    normal.get("linked_cds", 0),
+                    normal.get("inferred_transcripts", 0),
+                    counts["phase_inferred"] + counts["phase_unresolved"],
+                )
+    finally:
+        if pool:
+            pool.shutdown()
+    out_fields = list(fields)
+    columns = ["cds", "pep", "provided_cds", "provided_pep"]
+    if any(item.get("gff_written") for item in plan.values()):
+        columns.append("gff")
+    for column in columns:
+        if column not in out_fields:
+            out_fields.append(column)
+    manifest = work / "samples.tsv"
+    with manifest.open("w", newline="") as stream:
+        writer = csv.DictWriter(
+            stream, out_fields, delimiter="\t", lineterminator="\n", restval=""
+        )
+        writer.writeheader()
+        for name, item in plan.items():
+            row = dict(item["row"])
+            # Point every original path at its absolute location so the new
+            # manifest can live in the output directory.
+            for key, path in item["paths"].items():
+                row[key] = str(path)
+            entry = dict(
+                derived=item["derive"],
+                phase_policy=item["policy"],
+                inputs={
+                    k: dict(path=str(p), sha256=digest_file(p))
+                    for k, p in item["paths"].items()
+                },
+            )
+            if item["derive"]:
+                row["provided_cds"] = row.get("cds", "") or ""
+                row["provided_pep"] = row.get("pep", "") or ""
+                files = {
+                    "cds": f"derived/{name}.cds.fa.gz",
+                    "pep": f"derived/{name}.pep.fa.gz",
+                    "models": f"derived/{name}.models.tsv",
+                }
+                if item["gff_written"]:
+                    gff_out = f"derived/{name}.gff3.gz"
+                    files["gff"] = gff_out
+                    row["gff"] = gff_out
+                    if row.get("annotation"):
+                        row["annotation"] = gff_out
+                row["cds"], row["pep"] = files["cds"], files["pep"]
+                entry["outputs"] = {
+                    k: dict(path=v, sha256=digest_file(work / v))
+                    for k, v in files.items()
+                }
+                entry["counts"] = item["counts"]
+                entry["normalized_gff"] = item["normalized"]
+            receipt["samples"][name] = entry
+            writer.writerow(row)
+    receipt["seconds"] = round(monotonic() - started, 1)
+    (work / "extract.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    work.rename(output)
+    logger.info(
+        "Wrote the completed manifest {}. Pass it to twig diamond-pw and twig prepare.",
+        output / "samples.tsv",
+    )
+    print(output / "samples.tsv")
+    return output / "samples.tsv"

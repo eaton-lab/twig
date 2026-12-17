@@ -11,6 +11,17 @@ from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, TERMINAL_MODES, _cl
 TMPDIR = gettempdir()
 
 
+TMPDIR_HELP = (
+    "Directory for large temporary files. Default: TWIG_TMPDIR, then "
+    "SLURM_TMPDIR, TMPDIR or /tmp, skipping shared network filesystems."
+)
+
+
+def _add_tmpdir(group):
+    """Add the shared --tmpdir option (see twig.utils.scratch)."""
+    group.add_argument("--tmpdir", type=Path, metavar="DIR", help=TMPDIR_HELP)
+
+
 def get_parser_csubst(parser: ArgumentParser | None = None) -> ArgumentParser:
     """Return a parser for relabel tool."""
     KWARGS = dict(
@@ -404,8 +415,9 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
         "--tmpdir",
         type=Path,
         metavar="path",
-        default=TMPDIR,
-        help="Directory for temporary databases, hits and ranking files [%(default)s].",
+        default=None,
+        help="Directory for temporary databases, hits and ranking files. "
+        "Default: TWIG_TMPDIR, then SLURM_TMPDIR, TMPDIR or /tmp.",
     )
     runtime.add_argument(
         "-f",
@@ -417,7 +429,7 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
         "-s",
         "--save-db",
         action="store_true",
-        help="Save the target DB as TMPDIR/<target filename>.diamond.dmnd.",
+        help="Save the target DB as <tmpdir>/<target filename>.diamond.dmnd.",
     )
     runtime.add_argument(
         "-B",
@@ -447,6 +459,121 @@ def get_parser_diamond_bl(parser: ArgumentParser | None = None) -> ArgumentParse
         metavar="level",
         default="INFO",
         help="stderr logging level [DEBUG|INFO|WARNING|EXCEPTION] [%(default)s]",
+    )
+    return parser
+
+
+def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
+    """Configure CDS and protein extraction from genome and GFF inputs.
+
+    Parameters
+    ----------
+    parser : ArgumentParser, optional
+        Parent subparser collection.
+
+    Returns
+    -------
+    ArgumentParser
+        Configured command.
+
+    Raises
+    ------
+    argparse.ArgumentError
+        If registration conflicts with another command.
+    """
+    parser = command_parser(
+        parser,
+        "extract",
+        "Derive CDS and protein FASTAs from genome and GFF paths in samples.tsv.",
+        usage="twig extract -i TSV -o DIR [options]",
+        epilog=dedent(r"""
+            Examples
+            --------
+              twig extract \
+                -i samples.tsv \
+                -o extracted/
+
+              twig extract \
+                -i samples.tsv \
+                -o extracted-all/ \
+                --derive all \
+                --workers 4
+
+            Sample manifest
+              Each row needs taxon (or sample), genome and gff. Rows that
+              already supply both cds and pep are copied unchanged unless
+              --derive all is given. An optional seqid_map column points to a
+              two-column TSV (gff_seqid, fasta_seqid) for GFFs whose contig
+              names differ from the genome FASTA. CDS rows without a Parent
+              (CoGe exports) are grouped by Alias and given a transcript, and
+              missing phases are inferred from the reading frame. Twig then
+              writes a normalized GFF to derived/ and uses it in samples.tsv.
+
+            Output
+              samples.tsv          completed manifest for diamond-pw and prepare
+              derived/S.cds.fa.gz  phase-trimmed CDS, one record per CDS model
+              derived/S.pep.fa.gz  code-1 translation without terminal stop
+              derived/S.models.tsv per-model status, flags and comparison
+                                   with any provided CDS or PEP
+              extract.json         input and output checksums and counts
+        """),
+    )
+    parser.description = _command_outline(
+        "derive CDS and proteins from a genome and GFF",
+        "Start here when an annotated genome lacks protein or CDS FASTAs. "
+        "Twig rebuilds every CDS model from the genome using the GFF "
+        "coordinates and phases, translates it with the standard code, and "
+        "writes a completed samples.tsv that points to the new files.",
+        "Models with missing contigs, out-of-bounds or overlapping CDS are "
+        "excluded and listed. Partial models and internal stops are kept and "
+        "flagged. Provided CDS or PEP files are compared by sequence.",
+    )
+    io = parser.add_argument_group("Input and output")
+    options = parser.add_argument_group("Extraction")
+    runtime = parser.add_argument_group("Execution")
+    io.add_argument(
+        "-i",
+        "--samples",
+        type=Path,
+        required=True,
+        metavar="TSV",
+        help="Sample manifest with genome and gff paths.",
+    )
+    io.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        metavar="DIR",
+        help="New directory for derived/, samples.tsv and extract.json.",
+    )
+    options.add_argument(
+        "--derive",
+        choices=("missing", "all"),
+        default="missing",
+        metavar="MODE",
+        help="missing (default) derives rows lacking cds or pep; all rebuilds every genome row and compares with provided files.",
+    )
+    options.add_argument(
+        "--exclude-seqids",
+        nargs="+",
+        metavar="ID",
+        help="Skip models on these genome contigs (after any seqid_map), for example ChrC ChrM. They are listed as excluded.",
+    )
+    runtime.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Samples processed concurrently (default: %(default)s).",
+    )
+    runtime.add_argument(
+        "-l",
+        "--log-level",
+        type=str,
+        metavar="level",
+        default="INFO",
+        help="stderr logging level (DEBUG, [INFO], WARNING, ERROR)",
     )
     return parser
 
@@ -612,6 +739,14 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Concurrent searches (default: %(default)s). Total search threads are jobs times threads.",
         metavar="N",
     )
+    runtime.add_argument(
+        "--stall-minutes",
+        type=int,
+        default=30,
+        metavar="N",
+        help="Stop and retry a DIAMOND search (twice) that uses no CPU for N minutes; 0 disables (default: %(default)s).",
+    )
+    _add_tmpdir(runtime)
     runtime.add_argument(
         "-d",
         "--dbdir",
@@ -1951,6 +2086,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         help="Families to align concurrently (default: %(default)s).",
         metavar="N",
     )
+    _add_tmpdir(runtime)
     runtime.add_argument(
         "--timeout",
         type=int,
@@ -3086,6 +3222,7 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
         help="Concurrent families (default: %(default)s).",
         metavar="N",
     )
+    _add_tmpdir(infer)
     infer.add_argument(
         "--seed",
         type=int,
@@ -4147,6 +4284,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         metavar="N",
         help="Concurrent preparation, export or mapping batches (default: %(default)s).",
     )
+    _add_tmpdir(runtime)
     ref = parser.add_argument_group("Reference mapping")
     ref.add_argument(
         "--skip-mapping",

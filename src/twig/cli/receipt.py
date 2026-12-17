@@ -6,6 +6,7 @@ from time import monotonic
 from uuid import uuid4
 
 from twig.utils.provenance_schema import _atomic_json, _now
+from twig.utils.scratch import current_scratch
 
 
 class _Invocation:
@@ -15,7 +16,10 @@ class _Invocation:
         self.started = monotonic()
 
     def fields(self, *, finished=True):
+        scratch = current_scratch()
+        extra = {"scratch": scratch} if scratch else {}
         return {
+            **extra,
             "command": self.command,
             "started_at": self.started_at,
             "finished_at": _now() if finished else None,

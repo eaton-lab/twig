@@ -1,0 +1,29 @@
+# Twig runtime environment: external command-line tools plus Python.
+# Python packages come from pyproject.toml through the pip line below.
+#
+#   conda env create -f environment.yml
+#   conda activate twig
+#
+# Run from the repository root so pip installs this checkout.
+# DIAMOND 2.1.x intermittently hangs in multi-pair diamond-pw searches;
+# 2.2.9 is the oldest release tested without hangs (see docs/installation.md).
+name: twig
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11  # the version the test suite runs on; newer is untested
+  - pip
+  - git
+  - diamond>=2.2.9
+  - mcl
+  - mafft
+  - macse
+  - trimal
+  - "iqtree>=2,<3"
+  - minimap2
+  - miniprot
+  - blast
+  - pip:
+      - -e .

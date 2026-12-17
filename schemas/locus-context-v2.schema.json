@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Twig experimental locus context record",
+  "type": "object",
+  "required": ["schema_version", "rule_version", "entity", "original_CDS_ambiguous_bases", "candidate_metrics", "lesions", "strong_frame_support_by_offset", "priority_interior_lesions", "uncertainty_flags", "biological_classification", "analysis_eligibility", "orthology", "DNA_read_validation"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "rule_version": {"enum": ["locus-context-1", "locus-context-2"]},
+    "entity": {"type": "object", "required": ["taxon_id", "assembly_id", "model_id"]},
+    "original_CDS_ambiguous_bases": {"type": "integer", "minimum": 0},
+    "candidate_metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["evidence_id", "candidate_id", "reference_id", "reference_taxon", "independent_reference", "shared_original_coding_bases", "original_CDS_coverage", "query_coverage", "phase_support", "strong_frame_support"],
+        "properties": {
+          "evidence_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "query_coverage": {"type": "number", "minimum": 0, "maximum": 1},
+          "original_CDS_coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+          "independent_reference": {"type": "boolean"},
+          "strong_frame_support": {"type": "boolean"}
+        }
+      }
+    },
+    "lesions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "operator", "contig", "strand", "segments", "observations", "supporting_reference_taxa", "interior_concordant_candidate", "DNA_read_validation"],
+        "properties": {
+          "kind": {"enum": ["alignment_frameshift", "inferred_translation_stop"]},
+          "operator": {"enum": ["F", "G", null]},
+          "strand": {"enum": ["+", "-"]},
+          "segments": {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}}},
+          "observations": {"type": "array", "minItems": 1},
+          "supporting_reference_taxa": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+          "interior_concordant_candidate": {"type": "boolean"},
+          "DNA_read_validation": {"const": "not_assessed"}
+        }
+      }
+    },
+    "strong_frame_support_by_offset": {"type": "object", "patternProperties": {"^[012]$": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}}, "additionalProperties": false},
+    "priority_interior_lesions": {"type": "integer", "minimum": 0},
+    "uncertainty_flags": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+    "biological_classification": {"type": "null"},
+    "analysis_eligibility": {"const": "not_evaluated"},
+    "orthology": {"const": "not_established"},
+    "DNA_read_validation": {"const": "not_assessed"}
+  },
+  "additionalProperties": false
+}

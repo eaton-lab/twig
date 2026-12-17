@@ -1,0 +1,2375 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/locus-revise/">
+      
+      
+        <link rel="prev" href="../hpc/">
+      
+      
+        <link rel="next" href="../hgt-evidence/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>twig locus-revise - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#twig-locus-revise" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              twig locus-revise
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-0.0.8a1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release 0.0.8a1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthology workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthology workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference mapping with prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-calibrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../species-tree/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig species-tree
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig tree-root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example runs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Example runs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/reference-genome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference-genome panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/transcriptome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    De novo transcriptome panel with an external reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/mixed-genome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mixed genome panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supplemental tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Supplemental tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig locus-revise
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig locus-revise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#checking-transcript-switches-with-rna-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking transcript switches with RNA reads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking transcript switches with RNA reads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#masking-a-short-disputed-tract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Masking a short disputed tract
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accepting-a-proposal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accepting a proposal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-the-missing-lettuce-homolog-in-og0012322" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — the missing lettuce homolog in OG0012322
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Worked example — the missing lettuce homolog in OG0012322">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selecting-candidates-from-different-loci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selecting candidates from different loci
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#does-a-projection-cross-native-gene-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does a projection cross native gene boundaries?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-blind-run-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the blind run found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-the-results-and-choose-the-next-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the results and choose the next step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#revising-a-copy-already-in-the-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Revising a copy already in the family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alternatives-and-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alternatives and decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outputs-and-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outputs and provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cache-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cache behavior
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#use-an-external-annotated-genome-to-review-transcriptome-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use an external annotated genome to review transcriptome families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Use an external annotated genome to review transcriptome families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#review-pairs-that-survived-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review pairs that survived alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#screening-a-rescue-tree-before-recruiting-more-homologs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Screening a rescue tree before recruiting more homologs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-prep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#checking-transcript-switches-with-rna-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking transcript switches with RNA reads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking transcript switches with RNA reads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#masking-a-short-disputed-tract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Masking a short disputed tract
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accepting-a-proposal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accepting a proposal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-the-missing-lettuce-homolog-in-og0012322" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — the missing lettuce homolog in OG0012322
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Worked example — the missing lettuce homolog in OG0012322">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selecting-candidates-from-different-loci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selecting candidates from different loci
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#does-a-projection-cross-native-gene-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Does a projection cross native gene boundaries?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-blind-run-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the blind run found
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-the-results-and-choose-the-next-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read the results and choose the next step
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#revising-a-copy-already-in-the-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Revising a copy already in the family
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alternatives-and-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alternatives and decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#outputs-and-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Outputs and provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cache-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cache behavior
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#use-an-external-annotated-genome-to-review-transcriptome-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use an external annotated genome to review transcriptome families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Use an external annotated genome to review transcriptome families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#review-pairs-that-survived-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review pairs that survived alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#screening-a-rescue-tree-before-recruiting-more-homologs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Screening a rescue tree before recruiting more homologs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="twig-locus-revise">twig locus-revise</h1>
+<p>Use <code>twig locus-revise</code> when a particular family warrants another look. A close relative might be missing from its gene tree, a transcript might map to a competing locus, or a released coding model might disagree with its genome. For a missing taxon, supply an existing alignment project, the family, and the sample name. Twig finds candidate loci and <strong>runs the family alignments</strong>. You decide which comparisons merit a <strong>separate</strong> <a href="../tree-infer/">gene-tree fit</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Input mode</th>
+<th>What Twig does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-i aligned/</code> with family–taxon targets</td>
+<td>Searches the target genome, replays the baseline for families with hits, and aligns one alternative CDS at a time. Publishes ordinary alignment projects for tree inference.</td>
+</tr>
+<tr>
+<td><code>-i aligned/ --rna-libraries libraries.tsv</code></td>
+<td>Checks transcript switches with paired reads and proposes separate family alignments for review.</td>
+</tr>
+<tr>
+<td><code>--manifest revision.json</code></td>
+<td>Tests replacements for an exact CDS already present in a frozen family input. Runs the pre-alignment, codon-alignment and post-filtering stages, with verified cache reuse. Writes a revision evidence bundle.</td>
+</tr>
+<tr>
+<td><code>--reference-baseline aligned/</code></td>
+<td>Checks previously submitted transcripts against an external genome. Reuses the original alignment and realigns at most one proposed representative or parent change per family.</td>
+</tr>
+<tr>
+<td><code>--retained-copy-review reference-review/</code></td>
+<td>Reads saved placements to report retained copies with overlapping reference spans. This is a report-only pass.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="checking-transcript-switches-with-rna-reads">Checking transcript switches with RNA reads</h2>
+<p>Supply reads <strong>only to this step</strong>. The prepared project and alignment can live on a cluster without the libraries. To check a flagged family on a machine with the reads, use a finalized alignment that includes <code>locus-inputs/copy-switches.tsv</code> and its original prepared project. Keep the same alignment code and executables. Use <code>--reference-prepared PREP</code> to specify a relocated, checksum-identical prepared project. If the original sample sheet is unavailable there, place its unchanged copy in <code>PREP/coverage/samples.tsv</code> (or <code>samples.tsv.gz</code> for a gzipped original). Older alignments lacking the screen require a separate new <code>align</code> run with copy evidence.</p>
+<p>Create a tab-separated file with these four columns. Each <code>taxon</code> is the exact sample ID in the study, including any accession suffix. Paths are relative to this sheet or absolute. Supply synchronized paired-end, four-line Phred+33 FASTQ files, plain or gzip compressed. A subset of samples is fine. Use a unique library name per sample and a distinct pair of files per row.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>taxon   library r1  r2
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>plant_A leaf    reads/A_leaf_R1.fq.gz   reads/A_leaf_R2.fq.gz
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>plant_A flower  reads/A_flower_R1.fq.gz reads/A_flower_R2.fq.gz
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>plant_B flower  reads/B_flower_R1.fq.gz reads/B_flower_R2.fq.gz
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span>-i<span class="w"> </span>ALIGNED<span class="w"> </span>-o<span class="w"> </span>REVISED<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span>--rna-libraries<span class="w"> </span>libraries.tsv<span class="w"> </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span>--groups<span class="w"> </span>OG2537
+</code></pre></div>
+<p>Omit <code>--groups</code> to check all flagged groups, or select a specific child such as <code>OG2537.2</code>. The parent provides the competing copies even when checking one child. Twig verifies the baseline and uses MAFFT to locate markers in each relevant parent. Only held representatives and retained warnings get read tests. Twig streams each relevant library once against all targets for that sample. Read placements exist only in memory. Twig writes no BAM, SAM or extracted FASTQ files and leaves the supplied reads untouched. <code>--workers</code> limits simultaneous samples and defaults to one. <code>--timeout</code> limits each marker alignment and family trial. Genome-search options and per-family calibration overrides are incompatible with RNA revision.</p>
+<h3 id="reading-the-evidence">Reading the evidence</h3>
+<ul>
+<li><code>junctions.tsv</code> gives the screen action, diagnostic positions in the original CDS, link counts, assessment, possible replacement and trial outcome. No registered library, insufficient markers or inadequate linkage leaves the baseline unchanged.</li>
+<li><code>libraries.tsv</code> lists input digests, pairs, fragment counts and distinct mapped starts per library and target. <strong>L</strong> and <strong>R</strong> identify the copy supported by each arm of the flagged transcript. <strong>LL</strong> and <strong>RR</strong> are the two unmixed paths. <strong>LR</strong> is the assembled switch, <strong>RL</strong> its reciprocal. Transcript IDs in the count columns denote exact continuous spans in a single read. A pair counts once per target. Counts across targets can overlap.</li>
+<li><code>revision.json</code> records the command, timing, input provenance and output checksums. <code>trials/</code> holds separate realignments and <code>proposals.tsv</code> lists those that passed. Inspect these before accepting a change.</li>
+</ul>
+<p>Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other biological taxa in its copy. For fragments without an exact span, Twig checks up to 40 bases outward from each inner marker on mates covering that marker. Each arm can match a different homolog in the parent alignment. A flank is weak when every comparable template has at least four mismatches and less than 90% identity at the mapped offset. A comparison requires at least 16 Q20 bases outside the diagnostic sites. Sparse context alone never disqualifies a link.</p>
+<p>The <code>weak_links</code> columns report these fragments separately by path. Add them to the accepted counts to recover the original four-marker totals. Weak LL and RR links do not count toward the controls. A <strong>likely assembly artifact</strong> requires no accepted mixed links across libraries, plus at least 20 accepted unmixed links in one library with at least three distinct fragment starts for each copy. One weak mixed fragment can be discounted. Two or more across all libraries prompt review, as does any accepted mixed link or exact span of the flagged junction. Even consistent junction support cannot establish genomic gene conversion. Divergent or indel-rich transcripts and short reads may be uninformative.</p>
+<p>A replacement must be a unique, unflagged coding sequence from the original selection group, sample, parent and assigned copy. When eligible IDs have the same complete, unambiguous CDS, Twig counts their evidence once under the lexicographically first ID and records the other IDs in <code>equivalent_alternatives</code>. A shared junction alone does not merge distinct coding sequences. One qualifying library must show at least three distinct starts spanning the alternative's exact junction. Twig replays the affected family with its saved settings and coverage rule. A proposal requires the requested membership change, no other tip changes and eligible final coverage. An already withheld transcript without a replacement needs no trial.</p>
+<h3 id="masking-a-short-disputed-tract">Masking a short disputed tract</h3>
+<p>With <code>--rna-libraries</code>, Twig proposes masking by default when the reads localize a disputed tract. A unique supported replacement still takes priority. You decide which proposals to accept with <code>twig review apply</code>.</p>
+<p>To keep the RNA linkage and replacement tests but disable masking, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span>-i<span class="w"> </span>ALIGNED<span class="w"> </span>--rna-libraries<span class="w"> </span>libraries.tsv<span class="w"> </span>--no-rna-mask<span class="w"> </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span>-o<span class="w"> </span>REVISED
+</code></pre></div>
+<p>The usual linkage controls and vetoes apply first. Masking applies only to a retained transcript classified as a likely assembly artifact. It cannot reinstate a held transcript.</p>
+<ol>
+<li>In the local marker panel (110 bases on either side of the switch), all diagnostic sites matching the competing copy must form one uninterrupted run among the informative sites, inside the competing block. Two consecutive diagnostics on each flank must agree with the assigned copy.</li>
+<li>At least three distinct fragment starts in one library passing both controls must support the assigned path. Each fragment needs one continuous Q20 read spanning the outer anchors, matching both transcript flanks and every assigned-copy diagnostic allele. Non-diagnostic bases between the first and last disputed sites may differ from the assembly because they will be masked. Count starts separately for each observed sequence across that interval. Conflicting qualifying sequences, including across libraries, block a mask. Twig never substitutes read bases into the alignment.</li>
+<li>Twig locates the unique, gap-free anchor interval in the CDS and final alignment in the same frame. It rounds the first and last disputed bases outward to whole codons and writes <code>NNN</code> in this row only. At most 12 codons can be masked and at least 90% of previously callable codons must remain. The limits describe the diagnostic differences. They do not establish the exact biological breakpoints.</li>
+</ol>
+<p>A mask alone preserves the published alignment columns. When the same family also needs a replacement or exclusion, Twig repeats the projection after realignment and withholds the proposal if that fails. An unresolved tract or insufficient spanning evidence leaves the ordinary RNA exclusion decision in place.</p>
+<p>Inspect <code>mask_status</code>, <code>mask_sites</code> and <code>mask_anchors</code> (one-based CDS bases), <code>mask_support</code> (qualifying starts per library), <code>mask_internal_differences</code> (additional CDS positions where the supported path differs) and <code>mask_codons</code> (one-based inclusive alignment interval) in <code>junctions.tsv</code>. The per-library counts are in <code>libraries.tsv</code>. The proposed alignment is <code>trials/&lt;group&gt;/masked.nt.fa</code>. For example, in the DE476 i9 regression, CDS bases 628, 629, 631 and 639 project to aligned codons 219–222.</p>
+<h3 id="accepting-a-proposal">Accepting a proposal</h3>
+<p>Review the proposed FASTAs and keep only the rows you approve in a copy of <code>proposals.tsv</code> named <code>approved.tsv</code> in the same directory. Other families keep their baseline decisions. To publish a separate handoff, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>twig<span class="w"> </span>review<span class="w"> </span>apply<span class="w"> </span>--align<span class="w"> </span>ALIGNED<span class="w"> </span>--reviews<span class="w"> </span>REVISED/approved.tsv<span class="w"> </span>-o<span class="w"> </span>REVIEWED
+</code></pre></div>
+<p>The original alignments, prepared CDS and tree inputs are preserved. A revised alignment requires a new tree fit if you adopt it.</p>
+<h2 id="worked-example-the-missing-lettuce-homolog-in-og0012322">Worked example — the missing lettuce homolog in OG0012322</h2>
+<p>The original family had 38 submitted sequences. The alignment retained 34, including the sunflower copy, <em>Helianthus annuus</em> HanXRQChr16g0501351. Lettuce (<em>Lactuca sativa</em>) was on the study roster but had no member assigned to this family. The source OrthoFinder table listed its released protein among the unassigned sequences. No lettuce sequence reached alignment filtering.</p>
+<p><strong>“Baseline plus” specifies the input to a new alignment.</strong> These are independent comparisons. The two lettuce sequences describe competing models of the same physical locus and each enters its own trial.</p>
+<table>
+<thead>
+<tr>
+<th>Comparison</th>
+<th>Input to the aligner</th>
+<th>Question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>The 38 original family CDSs, with their original parent map</td>
+<td>Can we reproduce the archived filtered NT and AA alignments under the saved settings?</td>
+</tr>
+<tr>
+<td>Baseline plus released CDS</td>
+<td>Those same 38, plus the lettuce CDS extracted using the released GFF exon coordinates</td>
+<td>How much homologous sequence does the published annotation contribute?</td>
+</tr>
+<tr>
+<td>Baseline plus projection</td>
+<td>Those same 38, plus a CDS extracted from lettuce genomic bases at exon coordinates proposed by protein-to-genome alignment</td>
+<td>Does a different exon or splice model change the supported coding span?</td>
+</tr>
+</tbody>
+</table>
+<p>“Plus” does not freeze the existing alignment columns. Each alternative goes through trimming, isoform selection, alignment and post-filtering with the original settings and taxon-coverage rule. Existing sequences can change alignment or fall out. The output records changes in copy membership.</p>
+<p>From the public example project on brain, using its development environment with miniprot on PATH:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-i<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG0012322<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span>--rescue-taxa<span class="w"> </span>Lactuca_sativa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span>--threads<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span>--timeout<span class="w"> </span><span class="m">1800</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>--cache-dir<span class="w"> </span>targeted-rescue-cache/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span>-o<span class="w"> </span>revision-lettuce/
+</code></pre></div>
+<p>The family and taxon are the only biological targets supplied. Twig reads the target genome and optional GFF from the prepared study. It translates the original CDSs of retained family members and uses proteins of at least 30 residues without internal stops as miniprot queries. This lets a genomic hit reveal a missed locus even when the annotated peptide gives a weak match. The mode currently assumes the standard nuclear genetic code. It addresses taxa missing from the submitted family. For a submitted copy that dropped out during alignment, inspect its copy ledger first.</p>
+<p>Twig groups identical projected exon chains, ranks them by the number of distinct query taxa supporting them and then by best query coverage, and tests the leading two by default. It also tests annotated transcripts whose coding exons overlap those projections on the same strand. A released-model trial uses the supplied GFF and genome; a reduced pilot CDS FASTA may omit that transcript. Candidates with unsupported annotation conventions or incomplete initial codons remain unresolved. Projection support measures agreement among related sequences. It does not verify that the plant expressed that splice form.</p>
+<p>For a batch, replace <code>--groups</code> and <code>--rescue-taxa</code> with <code>--targets requests.tsv</code>, a tab-separated table with <code>family</code> and <code>taxon</code> columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, <code>--max-genomic-candidates</code> accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (<code>not_assessable</code>).</p>
+<h3 id="selecting-candidates-from-different-loci">Selecting candidates from different loci</h3>
+<p>The default tests the highest-ranked exon chains, which can be alternative models of one gene. Add <code>--one-per-locus</code> when a missing taxon may have multiple copies. With a two-projection budget, Twig keeps the first chain and selects the highest-ranked chain on a distinct coding footprint. Two chains share a locus if they are on the same contig and strand and overlap at least half the coding bases of the shorter chain. If every hit shares the first locus, Twig tests the second-ranked chain there.</p>
+<p>With a one-projection budget the first choice is identical in both modes. The budget applies to projections; overlapping released annotations are still tested separately. Inspect the <code>selected</code> field in <code>chains.json</code> or the original projected model rank in <code>comparison.tsv</code>. This option applies to family–taxon targets missing from the submitted family.</p>
+<p>For example, with <em>Mimulus guttatus</em> withheld from OG0011037:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-i<span class="w"> </span>held-out-alignment/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG0011037<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>--rescue-taxa<span class="w"> </span>Mimulus_guttatus<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span>--one-per-locus<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span>-o<span class="w"> </span>rescue-distinct/
+</code></pre></div>
+<h3 id="does-a-projection-cross-native-gene-boundaries">Does a projection cross native gene boundaries?</h3>
+<p>Each projected exon chain gets a native fusion check when a GFF is supplied. Twig flags a <strong>possible fusion</strong> when projected exons cover at least 90 coding bases unique to <strong>each</strong> of two or more same-strand native genes. Isoforms of one gene share a parent. Introns and coding bases shared by two genes do not contribute. An unlinked native CDS can prevent a unique assignment. A confirmed coding region split between two annotated gene IDs can trigger the same warning as a fused projection.</p>
+<p>Open the baseline alignment and the completed rescue together:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-i<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--rescue<span class="w"> </span>targeted-rescue/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>-o<span class="w"> </span>review/
+</code></pre></div>
+<p>Select the family and look under <strong>Targeted rescue projections</strong>. Check which gene IDs contribute coding bases, which splice boundaries would connect them, and how the model ranks. The panel shows the selected projections and any additional flagged ranks. Exon coordinates in the browser are one-based inclusive. In <code>chains.json</code> they are zero-based half-open. <code>comparison.tsv</code> records the check for each projected trial. <strong>Unassessed</strong> indicates missing overlapping native CDS evidence or an unresolved parent. <strong>No fusion warning</strong> means fewer than two linked gene models met the threshold. Neither outcome establishes that a projection is correct. Use splice evidence or curated copy boundaries when the native annotation may itself be fragmented or fused. The warning preserves the candidate and its replay eligibility.</p>
+<h3 id="what-the-blind-run-found">What the blind run found</h3>
+<p>Twig rediscovered <em>Lactuca sativa</em> Lsat_1_v5_gn_8_121381.1 on linkage group 8 with no lettuce gene ID, coordinates or sunflower query specified. Its search with all 34 retained family proteins reported ten distinct projected exon chains. The two leading chains overlapped the same released transcript. The default limit therefore produced three candidate alignments in addition to the baseline.</p>
+<table>
+<thead>
+<tr>
+<th>Trial</th>
+<th style="text-align: right;">Retained copies</th>
+<th style="text-align: right;">Alignment length</th>
+<th style="text-align: right;">Shared lettuce codons</th>
+<th style="text-align: right;">Of those, in the submitted frame</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Original family</td>
+<td style="text-align: right;">34</td>
+<td style="text-align: right;">81 codons</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>Released annotation (228 nt)</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">81 codons</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">17</td>
+</tr>
+<tr>
+<td>Projection 1 (237 nt, five query taxa)</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">81 codons</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;">74</td>
+</tr>
+<tr>
+<td>Projection 2 (264 nt, four query taxa)</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">81 codons</td>
+<td style="text-align: right;">79</td>
+<td style="text-align: right;">79</td>
+</tr>
+</tbody>
+</table>
+<p>All three trials retained every original tip. The baseline, released model and projection 2 reproduced the NT <strong>and</strong> AA files of the earlier independently staged comparisons byte for byte. The released model preserved all original columns; projection 2 changed five columns among the original tips. Projection 1 is an additional splice hypothesis surfaced by the multi-query search. The numbers support a lettuce homolog, but independent lettuce RNA spanning the disputed junction would be needed to distinguish the expressed models.</p>
+<p>The first run on brain took 6 min 3 s with four miniprot threads and a peak of 20.1 GiB, including creation of the lettuce genome index. With the index available, the complete comparison took 2 min 37 s and peaked at 4.4 GiB. These timings apply to this family and genome.</p>
+<p>We also withheld all lettuce members from two other families. Every other input CDS and parent assignment was retained, and both masked baselines passed the original coverage rule. In OG0013600, Twig recovered the known chromosome 4 CDS exactly. In OG0011900, it recovered the known chromosome 2 CDS exactly and found the second known locus on chromosome 9. The chromosome 9 hit ranked 11th among 23 exon chains, so it did not enter the two default projection trials. Thus all three known loci had genomic hits and two of the three were realigned. In a multicopy family, inspect the competing loci in <code>chains.json</code> before interpreting a missing copy as a loss.</p>
+<p>Selected log lines from the warm run:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>[locus-revise] OG0012322 / Lactuca_sativa: searching the target genome with 34 retained family proteins.
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>[locus-revise] OG0012322 / Lactuca_sativa: 10 distinct projected exon chains; testing 3 projected and annotated models. Replaying the original family.
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>[locus-revise] OG0012322 / Lactuca_sativa: released trial retained 35 copies, 64 shared candidate codons; coverage eligible.
+</code></pre></div>
+<h3 id="read-the-results-and-choose-the-next-step">Read the results and choose the next step</h3>
+<p>Open <code>comparison.tsv</code> at the output root. Each row identifies the model, whether the candidate survived filtering, the number of shared codons and the alignment project for that comparison. A shared codon has three callable sense bases in the candidate and a callable sense codon in at least two other taxa at the same column. <code>shared_in_source_frame</code> counts the subset aligned in the candidate's submitted reading frame when an exact coordinate trace is available. <code>unassessed</code> means the trace could not be established. Check <code>coverage</code> before submitting a tree.</p>
+<p>Under each family/taxon directory, <code>queries.fa</code> and <code>hits.gff</code> record which proteins hit the target and where. <code>chains.json</code> lists the distinct exon chains, query support and overlapping annotations when hits were found. <code>candidates.json</code> preserves both the genomic coordinates (zero-based, half-open) and extracted sequence of the trial models. A search with no reported hit leaves absence unresolved.</p>
+<p>For an eligible candidate, pass the <strong>alignment directory from its row</strong> to tree inference. For example, to fit the tree for the first released annotation trial:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>twig<span class="w"> </span>tree-infer<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>-i<span class="w"> </span>revision-lettuce/OG0012322/Lactuca_sativa/released-01/aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--iqtree<span class="w"> </span>./iqtree3_intel<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span>-o<span class="w"> </span>revision-lettuce/tree-released/
+</code></pre></div>
+<p>This separate command reproduced the earlier 35-tip released-model tree byte for byte. Sunflower and lettuce were sisters with 95.8% SH-aLRT and 99% ultrafast bootstrap support. The baseline tree paired sunflower with <em>Cornus florida</em> at 0% and 11%, respectively.</p>
+<p>Use the same tree settings for the baseline and each projection that you want to compare, with separate output directories. The baseline alignment project ends in <code>baseline/</code>; projected alignment projects end in <code>projected-01/aligned/</code>, etc. A successful alignment or a strongly supported sister group establishes neither the true splice junction nor suitability for a codon-selection test. Record those decisions separately.</p>
+<h2 id="revising-a-copy-already-in-the-family">Revising a copy already in the family</h2>
+<p>In OG0010156, nine annotated models from a 15-sequence panel were submitted as manifest cases. All nine original controls survived filtering, and the validation evidence proposed zero alternative extractions. Eight cases reused the first alignment from cache. The <em>Mimulus guttatus</em> model MgNONTOL.O0080.1.p contributed 315 callable bases across the 513 final NT columns, compared with 510 for GWHPBHPV004306 (<em>Orobanche cumana</em>). A retained tip can still contribute much less information than its neighbors.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--manifest<span class="w"> </span>revision-manifest.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--macse<span class="w"> </span>/path/to/macse<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--trimal<span class="w"> </span>/path/to/trimal<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span>--tool-resource<span class="w"> </span>/path/to/macse.jar<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span>--tool-resource<span class="w"> </span>/path/to/java<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span>--cache-dir<span class="w"> </span>project/cache/locus-revise/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">  </span>-o<span class="w"> </span>project/analyses/locus-revise/
+</code></pre></div>
+<p>The original model establishes a reference using the filtering defaults.
+Add <code>--coverage-test 2</code> to test minimum match coverage, or
+<code>--mem-length-test 5</code> to test a shorter exact-match anchor. Each option
+adds a separate trial per model labeled <code>sensitivity_only</code>.
+<code>--max-genomic-candidates 0|1|2</code> bounds local hypotheses (default 2).
+<code>--timeout</code> bounds each trial (default 600 seconds).</p>
+<p>Supply a completed <strong>run directory</strong>, not an implicit newest result, in each
+case. Validation-model inputs can also resolve the existing validation pointer;
+use a pinned run directory for reproducible panels. Relative paths resolve from
+the revision manifest. Full alignment headers are exact identities, not regexes.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">"cases"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="p">{</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">      </span><span class="nt">"case_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"candidate-1"</span><span class="p">,</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">      </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">        </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"summary_subject"</span><span class="p">,</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">        </span><span class="nt">"run"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/project/locus-summary/runs/SELECTED_RUN"</span><span class="p">,</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">        </span><span class="nt">"subject_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EXACT_SUMMARY_SUBJECT"</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">      </span><span class="p">},</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="w">      </span><span class="nt">"input_fasta"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/project/frozen-group.fa"</span><span class="p">,</span>
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="w">      </span><span class="nt">"input_sha256"</span><span class="p">:</span><span class="w"> </span><span class="s2">"SHA256_OF_FILE_BYTES"</span><span class="p">,</span>
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="w">      </span><span class="nt">"alignment_header"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EXACT_TARGET_HEADER"</span>
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="w">  </span><span class="nt">"supporting_evidence"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a><span class="p">}</span>
+</code></pre></div>
+<p>For a reviewed annotation or technical control, use source
+<code>{"kind":"validation_model","run":"/project/validation/runs/RUN","model_id":"EXACT_MODEL_ID"}</code>.
+Optional supporting evidence entries require <code>path</code>, <code>sha256</code>, and <code>role</code>.
+Benchmark truth is retained as supporting evidence; it does not influence the
+revision classifier. Original source headers and functional descriptions remain
+in the retained model record even when alignment headers differ.</p>
+<h2 id="alternatives-and-decisions">Alternatives and decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Eligibility</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Original CDS</td>
+<td>Exact input sequence and source identity match</td>
+<td><code>original_control</code></td>
+</tr>
+<tr>
+<td>Verified phase convention</td>
+<td>Existing reviewed-export checks pass; reconstructed CDS differs</td>
+<td><code>verified_convention_candidate</code></td>
+</tr>
+<tr>
+<td>Annotation-consistent extraction</td>
+<td>Resolved/literal frame, clean or partial genomic model, original extraction mismatch, reconstructed translation matches supplied protein</td>
+<td><code>needs_review</code></td>
+</tr>
+<tr>
+<td>Genomic hypothesis</td>
+<td>Existing context binds a local recovered model to the same assembly and case, with an independent reference and overlap of original coding bases</td>
+<td><code>needs_review</code></td>
+</tr>
+<tr>
+<td>Coverage override</td>
+<td>Explicit <code>--coverage-test 2</code></td>
+<td><code>sensitivity_only</code></td>
+</tr>
+<tr>
+<td>Exact-match anchor override</td>
+<td>Explicit <code>--mem-length-test 5</code></td>
+<td><code>sensitivity_only</code></td>
+</tr>
+<tr>
+<td>Incomplete alignment evidence</td>
+<td>No confirmed final participation</td>
+<td><code>execution_unresolved</code></td>
+</tr>
+</tbody>
+</table>
+<p>A genomic hypothesis uses the <strong>unmodified genomic exon concatenation</strong> retained
+by contextual validation. No reference residues are substituted, no frameshift
+bases deleted, and no stops repaired. Identical sequence/coordinate hypotheses
+are combined while retaining all supporting candidate IDs. Distinct hypotheses
+are selected in stable candidate-ID order, not by which looks most intact;
+excess alternatives remain in <code>omitted.jsonl</code>. This is a computational bound,
+not a ranking of biological credibility.</p>
+<p>No candidate is automatically accepted, including verified convention
+candidates. A model's interpretation and its actual alignment participation
+are separate fields. A successful alignment, stop-free fragment, or greater
+retention does not establish biological repair or gene functionality. Existing
+phase ambiguity, sensitivity comparisons, and context uncertainty remain intact.</p>
+<h2 id="outputs-and-provenance">Outputs and provenance</h2>
+<p>Every invocation writes an immutable <code>runs/&lt;id&gt;/</code> bundle:</p>
+<ul>
+<li><code>inputs.jsonl</code>: original model, full original headers, genomic context,
+  sensitivity results, recovered models, and exact case binding.</li>
+<li><code>trials.jsonl</code>: proposal sequence/coordinates, source candidate IDs, cache
+  identity, alignment stage manifests, actual inclusion/exclusion and group
+  rejection, lesion tracing, marker locations, and conservative decision.</li>
+<li><code>comparison.tsv</code>: original versus trial participation, sequence and final
+  alignment lengths, final ACGT counts, override, decision, and cache status.</li>
+<li><code>omitted.jsonl</code>: hypotheses outside the configured bound.</li>
+<li><code>manifest.json</code>, <code>events.jsonl</code>, <code>artifacts/</code>: shared version-2 evidence,
+  including original version-1 alignment manifests/events/snapshots, input
+  sequences, raw MACSE masks/scores, commands, logs, and trial outputs.</li>
+</ul>
+<p>Genomic-to-CDS mapping requires exact agreement with the retained exon
+concatenation (or a verified initial phase offset). MACSE's case-preserving mask
+then provides an exact map through pre-trimming. Each original context lesion
+keeps its original description, trial CDS offsets, and counts of bases present
+and surviving pre-trimming. A lesion outside a replacement model is still
+recorded with zero bases present; it is not considered repaired.</p>
+<p>Later snapshots report frameshift, stop-codon and N positions in their own
+alignment coordinate spaces. An exact source CDS and a unique match of the
+final codon patterns to the raw alignment allow Twig to report the final
+columns and bases that overlap each lesion. The matching step accounts for
+MACSE's final stop and frameshift masks. When the codon match is ambiguous,
+the trace stays at the last verified mapping. N positions can include input
+ambiguity. Final columns include masked sites, whereas final ACGT counts
+exclude them.</p>
+<p>Filter rejection is a valid trial outcome, not an execution failure. Genuine
+backend errors and timeouts fail the invocation, retaining its evidence and
+completed preceding trials. They do not become successful cache entries.</p>
+<h2 id="cache-behavior">Cache behavior</h2>
+<p>The cache fingerprints ordered input sequences and full headers, coverage
+override, runtime source files (including filter defaults), backend executables,
+explicit backend resources, Python version and relevant environment settings.
+Always supply transitive resources such as the MACSE jar with <code>--tool-resource</code>;
+a launcher checksum alone cannot detect changes to a jar it invokes.</p>
+<p>Every cached generation contains a checksummed inventory of its logs,
+provenance, and outputs. Reuse verifies that inventory and the chained alignment
+snapshots. Altered or incomplete generations are retained and recomputed.
+<code>--cache-mode refresh</code> creates a new generation without deleting previous ones.
+Each invocation retains copies of the successful trial artifacts in its own
+bundle, including cache hits. There is no automatic promotion or iterative
+search for thresholds that maximize inclusion.</p>
+<h2 id="use-an-external-annotated-genome-to-review-transcriptome-families">Use an external annotated genome to review transcriptome families</h2>
+<p>Supply the transcriptome vouchers in the ordinary sample manifest, with CDS, PEP,
+transcript-coordinate GFF and assembler parent maps where available. The optional
+<code>--external-reference</code> takes a separate one-row TSV with <code>taxon</code>, <code>genome</code>,
+<code>gff</code>, <code>cds</code> and <code>pep</code> columns. Paths may be absolute or relative to that TSV.
+Use the optional <code>id_map</code> column when reference FASTA and GFF records have
+different identifiers. It points to a TSV with <code>transcript_id</code>, <code>cds_id</code> and
+<code>protein_id</code>. This review currently supports nuclear genetic code 1.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>twig<span class="w"> </span>prepare<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>--samples<span class="w"> </span>vouchers.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span>--groups<span class="w"> </span>families.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--external-reference<span class="w"> </span>reference.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span>--min-taxa<span class="w"> </span><span class="m">6</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span>-o<span class="w"> </span>prepared/
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">  </span>--groups<span class="w"> </span>OG0000012<span class="w"> </span>OG0000134<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">  </span>-o<span class="w"> </span>baseline/
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">  </span>--reference-baseline<span class="w"> </span>baseline/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">  </span>--threads<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">  </span>-o<span class="w"> </span>reference-review/
+</code></pre></div>
+<p>Occupancy and family membership come from the vouchers. The external reference
+enters at the review step. Twig checks its model translations and coordinates,
+then uses DIAMOND for protein matches and minimap2 for spliced placements. Both
+executables must be available on PATH or supplied with <code>--diamond</code> and
+<code>--minimap2</code>. Optional transcript FASTAs add evidence of coding or untranslated
+regions mapping to different loci. The review uses assembled sequences and can
+run without RNA reads.</p>
+<p>Read <code>placements.tsv</code> for every family member, including excluded sequences.
+A strong assignment requires agreement between a unique protein locus and a
+confident same-strand genomic placement overlapping annotated CDS. Competing
+loci and reference QC exceptions receive their own labels. For assembler-parent
+groups, Twig uses the original isoform exclusion journal to identify a candidate
+and the representative that displaced it. It can test an alternative parent
+assignment or another representative of the same locus. It records at most one
+alignment trial per family. Complementary fragments are listed separately.</p>
+<p>Use <code>proposals.tsv</code> to inspect the reason for each proposed trial and
+<code>comparison.tsv</code> to see whether the candidate actually survived all three
+alignment stages and which tips changed. Each trial has its own inputs and stage
+receipts. The original tree handoff continues to point to the baseline. Check
+independent family homologs, or optional RNA evidence for the particular voucher,
+before adopting a revised alignment or changing a copy-number interpretation.</p>
+<p><code>copy-review.tsv</code> joins each source protein and original parent to its default
+and trial disposition, including representatives withdrawn explicitly during a
+sensitivity test. <code>review.json</code> pins the reference files, baseline, tools and
+output tables for later inspection.</p>
+<h3 id="review-pairs-that-survived-alignment">Review pairs that survived alignment</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>twig<span class="w"> </span>locus-revise<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--retained-copy-review<span class="w"> </span>reference-review/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span>-o<span class="w"> </span>retained-copies/
+</code></pre></div>
+<p>This report uses the saved placements and checks the original family alignments. In each
+voucher and family it compares retained transcripts with distinct assembler
+parents and source transcripts. A pair is reported when both have a concordant
+unique assignment to the same reference protein and gene, and at least 90% of
+the shorter protein span overlaps the longer span. Coordinates in
+<code>retained-copy-pairs.tsv</code> are zero-based, half-open amino-acid positions.
+Several pairs can involve the same transcript. An overlap can reflect a shared
+exon, an unrepresented paralog, or redundant assembly. Partial overlaps and
+competing placements can still merit individual review.</p>
+<p>Use the retained-copy evidence with a batch review:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>twig<span class="w"> </span>review<span class="w"> </span>apply<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>--align<span class="w"> </span>baseline/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--reviews<span class="w"> </span>family-decisions.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span>--copy-evidence<span class="w"> </span>retained-copies/copy-evidence.tsv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span>-o<span class="w"> </span>reviewed/
+</code></pre></div>
+<p>For each assessed protein, retain the baseline
+alignment SHA-256, cite the evidence, record the reason and set
+<code>retained_copy_decision</code> to <code>unresolved</code>, <code>keep</code>, or <code>sensitivity_only</code>. The last
+label records testing that tip in a sensitivity comparison. Actual tree
+membership comes from the selected alignment and appears in <code>tree_included</code>.</p>
+<h3 id="screening-a-rescue-tree-before-recruiting-more-homologs">Screening a rescue tree before recruiting more homologs</h3>
+<p>Run the optional check on a completed alternative <code>twig tree-infer</code> fit.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>twig<span class="w"> </span>review<span class="w"> </span>screen<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span>--inferred<span class="w"> </span>trees/rescue/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span>-o<span class="w"> </span>review/rescue-warnings.tsv
+</code></pre></div>
+<p>The check writes one row per newly included copy. It compares that copy with baseline-retained copies from other taxa in the same tree. Other rescued copies cannot serve as references. Comparisons need at least 30 shared callable codons, three comparator taxa, and three cross-taxon reference pairs. Both identity and third-position GC use matched sites. Multiple copies from a single taxon are summarized by their median before combining taxa. The identity ratio compares the rescue to the typical cross-taxon reference pair. The branch ratio compares its terminal length to the median reference terminal length.</p>
+<table>
+<thead>
+<tr>
+<th>Warning</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>isolated_copy</code></td>
+<td>The amino-acid identity ratio is below 0.60 and the branch ratio is at least 3. Deep divergence and sparse taxon sampling can produce this warning in genuine homologs.</td>
+</tr>
+<tr>
+<td><code>priority_review</code></td>
+<td>An isolated copy also differs by at least 15 percentage points in third-position GC (absolute median paired difference). Inspect attachment support and consider a targeted homolog search.</td>
+</tr>
+<tr>
+<td><code>no_joint_warning</code></td>
+<td>The joint identity and branch criteria were not met. Placement may still be unstable.</td>
+</tr>
+<tr>
+<td><code>insufficient_evidence</code></td>
+<td>Too little matched sequence or taxon representation, or a zero reference denominator prevented the comparison.</td>
+</tr>
+</tbody>
+</table>
+<p>These experimental thresholds prioritize follow-up. All screening decisions are advisory. Alignment inclusion, locus identity, codon-selection eligibility and bootstrap attachment support remain separate assessments.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

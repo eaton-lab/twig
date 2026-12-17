@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Twig locus-summary explicit join manifest",
+  "type": "object",
+  "required": ["schema_version", "universe", "subjects", "attempts", "sequences"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "universe": {
+      "type": "array", "minItems": 1,
+      "items": {"type": "object", "required": ["family_id", "taxon_id"], "properties": {"family_id": {"$ref": "#/$defs/id"}, "taxon_id": {"$ref": "#/$defs/id"}}}
+    },
+    "subjects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["subject_id", "family_id", "taxon_id", "copy_id", "context_run", "case_id", "variant", "source_model_id"],
+        "properties": {
+          "subject_id": {"$ref": "#/$defs/id"}, "family_id": {"$ref": "#/$defs/id"}, "taxon_id": {"$ref": "#/$defs/id"},
+          "copy_id": {"$ref": "#/$defs/id"}, "context_run": {"$ref": "#/$defs/id"}, "case_id": {"$ref": "#/$defs/id"},
+          "variant": {"$ref": "#/$defs/id"}, "source_model_id": {"$ref": "#/$defs/id"}
+        }
+      }
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["attempt_id", "family_id", "selected", "stages"],
+        "properties": {
+          "attempt_id": {"$ref": "#/$defs/id"}, "family_id": {"$ref": "#/$defs/id"}, "selected": {"type": "boolean"},
+          "stages": {"type": "array", "minItems": 1, "items": {
+            "type": "object", "required": ["run", "manifest_sha256", "events_sha256"],
+            "properties": {"run": {"$ref": "#/$defs/id"}, "manifest_sha256": {"$ref": "#/$defs/hash"}, "events_sha256": {"$ref": "#/$defs/hash"}}
+          }}
+        }
+      }
+    },
+    "sequences": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["subject_id", "attempt_id", "alignment_header", "source_kind", "source_header", "sequence_sha256"],
+        "properties": {
+          "subject_id": {"$ref": "#/$defs/id"}, "attempt_id": {"$ref": "#/$defs/id"},
+          "alignment_header": {"$ref": "#/$defs/id"}, "source_header": {"$ref": "#/$defs/id"},
+          "source_kind": {"enum": ["original_cds", "reviewed_cds"]},
+          "sequence_sha256": {"$ref": "#/$defs/hash"}, "export_run": {"$ref": "#/$defs/id"}
+        },
+        "allOf": [{"if": {"properties": {"source_kind": {"const": "reviewed_cds"}}}, "then": {"required": ["export_run"]}}]
+      }
+    }
+  },
+  "$defs": {"id": {"type": "string", "minLength": 1}, "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
+  "additionalProperties": false
+}

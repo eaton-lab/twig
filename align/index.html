@@ -1,0 +1,3495 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://eaton-lab.org/twig/align/">
+      
+      
+        <link rel="prev" href="../align-calibrate/">
+      
+      
+        <link rel="next" href="../align-review/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>twig align - twig</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#twig-align" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="twig" class="md-header__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            twig
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              twig align
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="twig" class="md-nav__button md-logo" aria-label="twig" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    twig
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing Twig
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-0.0.8a1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release 0.0.8a1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthology workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Orthology workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orthofamily inference and analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data preparation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data preparation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare inputs for orthofamily analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-genome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare reference genome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transcriptome-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare transcriptome datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diamond-pw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig diamond-pw
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference mapping with prepare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../families-refine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig families-refine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-calibrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align-calibrate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig align
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-public-plant-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 public plant families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Worked example — 200 public plant families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-hybrid-selects-an-alignment-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How hybrid selects an alignment route
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-a-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect a family
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-a-local-post-filter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test a local post-filter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-post-filters-within-each-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare post filters within each family
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare post filters within each family">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-blocks-recovered-by-adaptive-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the blocks recovered by adaptive filtering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scan-the-entire-selected-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scan the entire selected alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-uncertain-blocks-without-applying-cuts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review uncertain blocks without applying cuts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preview-insertions-divergent-blocks-and-individual-copy-masks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preview insertions, divergent blocks and individual copy masks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-whether-trimal-dropped-a-supported-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check whether trimAl dropped a supported end
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-an-end-in-a-multicopy-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect an end in a multicopy family
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-sensitivity-to-codon-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test sensitivity to codon placement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-whether-an-insertion-aligns-across-lineages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check whether an insertion aligns across lineages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Check whether an insertion aligns across lineages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protect-neighboring-codons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protect neighboring codons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-interrupted-insertions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check interrupted insertions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-an-alternative-gap-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test an alternative gap placement
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#allow-a-local-alignment-to-grow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allow a local alignment to grow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-conserved-edges-and-windows-without-gaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check conserved edges and windows without gaps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-individual-codons-near-gaps-and-sequence-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test individual codons near gaps and sequence ends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#select-groups-or-split-a-run-across-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select groups or split a run across jobs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#use-calibrated-subgroups-as-alignment-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use calibrated subgroups as alignment guides
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#initialize-a-shared-slurm-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Initialize a shared Slurm project
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Initialize a shared Slurm project">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-array-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check array progress
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#plan-and-isolate-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan and isolate retries
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continue-to-review-or-resume" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Continue to review or resume
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#defer-unusually-expensive-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defer unusually expensive families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Defer unusually expensive families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inspect-an-exploratory-subdivision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect an exploratory subdivision
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-species-context-for-deferred-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use species context for deferred families
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-addition-methods-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare addition methods (experimental)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare addition methods (experimental)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-local-reading-frames-and-short-fragments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test local reading frames and short fragments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-for-missing-frameshift-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check for missing frameshift evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-short-interval-trimming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare short-interval trimming
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../align-review/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choose reviewed alignments for gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-infer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Infer reviewed gene trees
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../species-tree/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig species-tree
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-root/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig tree-root
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example runs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Example runs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/reference-genome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference-genome panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/transcriptome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    De novo transcriptome panel with an external reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/mixed-genome-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mixed genome panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hpc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running on HPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supplemental tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Supplemental tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-revise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    twig locus-revise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hgt-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trace a candidate gene's genomic neighborhood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Locus validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-summary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Genomic evidence and alignment participation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../locus-read-evidence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed DNA, RNA, and competing-copy evidence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../homolog-recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewed exports and reference-driven homolog recovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-prep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prepare CDSs for alignment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macse-align/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    align-cds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tree-filter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    tree-filter
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csubst/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    csubst
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Twig releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#worked-example-200-public-plant-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Worked example — 200 public plant families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Worked example — 200 public plant families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-hybrid-selects-an-alignment-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How hybrid selects an alignment route
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-a-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect a family
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-a-local-post-filter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test a local post-filter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-post-filters-within-each-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare post filters within each family
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare post filters within each family">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-blocks-recovered-by-adaptive-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the blocks recovered by adaptive filtering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scan-the-entire-selected-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scan the entire selected alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-uncertain-blocks-without-applying-cuts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review uncertain blocks without applying cuts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#preview-insertions-divergent-blocks-and-individual-copy-masks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preview insertions, divergent blocks and individual copy masks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-whether-trimal-dropped-a-supported-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check whether trimAl dropped a supported end
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#inspect-an-end-in-a-multicopy-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect an end in a multicopy family
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-sensitivity-to-codon-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test sensitivity to codon placement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-whether-an-insertion-aligns-across-lineages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check whether an insertion aligns across lineages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Check whether an insertion aligns across lineages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protect-neighboring-codons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protect neighboring codons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-interrupted-insertions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check interrupted insertions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-an-alternative-gap-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test an alternative gap placement
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#allow-a-local-alignment-to-grow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Allow a local alignment to grow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-conserved-edges-and-windows-without-gaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check conserved edges and windows without gaps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-individual-codons-near-gaps-and-sequence-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test individual codons near gaps and sequence ends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#select-groups-or-split-a-run-across-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select groups or split a run across jobs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#use-calibrated-subgroups-as-alignment-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use calibrated subgroups as alignment guides
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#initialize-a-shared-slurm-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Initialize a shared Slurm project
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Initialize a shared Slurm project">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-array-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check array progress
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#plan-and-isolate-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan and isolate retries
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continue-to-review-or-resume" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Continue to review or resume
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#defer-unusually-expensive-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defer unusually expensive families
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Defer unusually expensive families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inspect-an-exploratory-subdivision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspect an exploratory subdivision
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#use-species-context-for-deferred-families" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use species context for deferred families
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-addition-methods-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare addition methods (experimental)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Compare addition methods (experimental)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#test-local-reading-frames-and-short-fragments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Test local reading frames and short fragments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-for-missing-frameshift-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check for missing frameshift evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare-short-interval-trimming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare short-interval trimming
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="twig-align">twig align</h1>
+<p>Use <code>twig align</code> to turn each eligible family's CDS into a filtered nucleotide alignment and its corresponding amino-acid alignment. Twig trims poorly supported sequence and selects isoform representatives where it has parent evidence, aligns the retained CDS, and filters alignment columns. It then reapplies the taxon coverage rule from <code>prepare</code> to the surviving copies. Each submitted copy has a row in the final decision table.</p>
+<p>Twig automatically uses <a href="../reference-map/">reference placements from prepare</a> to protect distinct projected loci during isoform selection. Use <code>--split-copies</code> in a separate output project for supported candidate copies from native neighborhoods or reference placements. To align high-confidence copies before screening held samples, see <a href="../reference-map/#core-first-copy-alignment">core-first copy alignment</a>. In that workflow, <a href="../reference-map/#reviewing-core-placements-and-coverage"><code>core-audit.tsv</code></a> tracks placements, frame reassessments and short sequences through post-filtering.</p>
+<p>With copy evidence, Twig screens assembled transcripts for <strong>switches between copies</strong> before splitting a family or choosing isoforms. Check <code>locus-inputs/copy-switches.tsv</code> for the proposed action and the two supported intervals in original CDS coordinates (one-based, inclusive). This screen also runs without <code>--core-first</code> or <code>--split-copies</code>. Families without at least two sufficiently supported copy labels skip the screen. Genome models can contribute evidence but are never withheld by this screen.</p>
+<ul>
+<li><strong>hold</strong> means Twig withholds the transcript if it wins representative selection. Other isoforms stay available for <a href="../locus-revise/#checking-transcript-switches-with-rna-reads">RNA revision</a>. Twig does not promote an unchecked runner-up. The pre-alignment event journal records actual exclusions under <code>copy_switch</code>.</li>
+<li><strong>review</strong> leaves ordinary selection intact. Inspect the candidate before inferring a biological event. All input isoforms appear in <code>copy-assignments.tsv</code>, so the number of flags can exceed the number of withheld representatives.</li>
+</ul>
+<p>Each informative 21-mer needs votes from at least three other biological taxa and at least five times as many votes as all competing copies combined. A strong flag requires just two supported blocks, each spanning at least 90 bases with at least 20 informative words including three non-overlapping words. The foreign block must also contain a 90-base exact match to a competing copy in the same sample. These are screening heuristics. A flag alone cannot distinguish an assembly error from genuine sequence sharing.</p>
+<p>See <a href="../hpc/#align-on-slurm">Running Twig on HPC</a> for guidance on choosing
+prepared batches and requesting resources for an alignment array.</p>
+<h2 id="worked-example-200-public-plant-families">Worked example — 200 public plant families</h2>
+<p>Start in the project directory from the <a href="../prepare/#worked-example-200-families-from-50-plant-genomes">prepare example</a>. A plain <code>twig align</code> uses reviewed homolog-blocks trimming with three peer taxa, hybrid codon alignment with a three-taxon, 25-site backbone minimum, and trimAl's <code>automated1</code>. MACSE pretrimming is opt-in.</p>
+<p>The <a href="../align-calibrate/#replaying-the-original-12-profile-comparison-on-200-families">12-profile calibration</a> selected profile 05 for these families. It raises the minimum shared backbone length to 40 amino acids and uses <code>gappyout</code> for post-filtering. Pass the calibration directory with <code>--settings</code> to use its saved recommendation. Twig verifies the selected profile against the calibration and records its path and checksum in <code>run.json</code>. Pass a profile JSON to choose a specific profile. Twig reads the coverage rule and isoform parent maps from the prepared project.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>--settings<span class="w"> </span>calibration-hybrid-grid/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span>&gt;<span class="w"> </span>align-profile-05.stdout.log<span class="w"> </span><span class="m">2</span>&gt;<span class="w"> </span>align-profile-05.log
+</code></pre></div>
+<p><code>-i</code> and <code>--prepared</code> accept the same prepared project. Omitting <code>--groups</code> selects every eligible family. By default, four workers each process one family at a time. Omitting both <code>--settings</code> and <code>--preset</code> selects the default hybrid profile. Hybrid uses MAFFT on intact translated copies and MACSE for uncertain copies or when the family lacks an adequate backbone.</p>
+<h3 id="how-hybrid-selects-an-alignment-route">How hybrid selects an alignment route</h3>
+<p>At the start of codon alignment, Twig screens the submitted CDS and reads the matching homolog-blocks evidence, when supplied. An internal stop, ambiguous nucleotide, incomplete terminal codon, or explicit less-reliable designation routes a copy away from the backbone. Evidence from trimming can do this even for an intact ORF, for example an alternative-frame hit, an uncertain terminal extension, weak independent homology, an internal interval below peer quorum, or a protected disputed fragment. A single ordinary terminal stop is allowed. Outgroup status alone has no effect. With <code>--core-first</code>, Twig <a href="../reference-map/#how-the-fixed-core-handles-competing-reading-frames">reassesses competing frames</a> after representative selection.</p>
+<p>With clean copies from at least three identified taxa by default, hybrid aligns their proteins with MAFFT. Under the default profile, each backbone row needs at least 25 occupied amino-acid positions shared by three or more taxa; these positions need not be consecutive. Twig projects the amino-acid alignment onto the original codons. If uncertain copies remain, MACSE adds them under less-reliable scoring while Twig checks backbone integrity. If the clean taxa are too few, the projected backbone lacks shared coverage, or enrichment rearranges backbone columns or omits a copy, Twig tries joint MACSE on all submitted CDS. A nucleotide-integrity failure stops the family.</p>
+<p>To change routing, set <code>align-cds.backbone-min-taxa</code> or <code>align-cds.backbone-min-sites</code> in the calibration grid. Set <code>align-cds.fallback-max-refine-iter</code> to limit refinement on the joint fallback route. Replay the saved JSON with <code>twig align --settings</code>. <a href="../align-calibrate/#compare-engines-or-tune-settings-within-an-engine">Settings and usage counts</a></p>
+<p>Read <code>twig-align/&lt;family&gt;/aligned.nt.fa.engine.json</code> for the engine actually used, any fallback reason, and each copy's flags. The receipt distinguishes protein projection alone, MACSE addition to the projected backbone, and joint fallback.</p>
+<p><code>--shared-core-warning</code> adds a MAFFT overlap check for families that finish pretrimming. It writes <code>twig-pre/&lt;family&gt;/pre.nt.fa.shared-core.json</code> with the assessment and reasons. The advisory runs before codon alignment with either engine. Hybrid routing and filtering are unchanged.</p>
+<h3 id="results">Results</h3>
+<p>The command ran independently on brain with a fresh output directory. Its final log was</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[align] 200 families, 12 workers, engine=hybrid.
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>[align] 200/200 families eligible for tree inference; 0 failed or timed out. See families.tsv.
+</code></pre></div>
+<p>All 200 final nucleotide FASTAs and all 200 corresponding amino-acid FASTAs matched the calibration byte for byte by SHA-256. The <a href="../examples/public-200/profile-05-replay.tsv">example checksum audit</a> lists the two independently computed hashes for each file. All 200 tree-input manifest entries also matched the nucleotide FASTAs.</p>
+<p>Across 8,503 submitted copies, the run retained 7,842 and excluded 661. Six families used protein projection alone, 193 used MACSE addition, and OG0011855 used joint fallback. That family retained 43 of 45 copies across 17 taxa, including the ten required additional taxa. The earlier 25-site profile retained only nine additional taxa. OG0011451 retained 40 of 53 copies and passed coverage.</p>
+<h3 id="inspect-a-family">Inspect a family</h3>
+<p>In OG0010936, <code>families.tsv</code> reports 52 submitted copies and 49 retained. All three excluded copies already have <code>pretrim_status=excluded</code> in <code>copies.tsv</code>. The other 49 passed both pretrimming and post-filtering and still met the three taxon minimums. To inspect the three exclusions, start with the pretrim evidence in <code>twig-pre/OG0010936/</code>. To inspect the sequence used for tree inference, open <code>twig-post/OG0010936/filtered.nt.fa</code>.</p>
+<table>
+<thead>
+<tr>
+<th>File under <code>aligned-profile-05/</code></th>
+<th>How to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>families.tsv</code></td>
+<td>Read execution status and coverage separately. A completed alignment can fall below the required coverage. The selected alignment path and checksum identify the tree input.</td>
+</tr>
+<tr>
+<td><code>copies.tsv</code></td>
+<td>Compare each protein's pretrim and final status. An unassessed copy came from an unfinished assessment. Sequence exclusion by itself does not establish gene loss.</td>
+</tr>
+<tr>
+<td><code>twig-pre/&lt;family&gt;/pre.nt.fa</code> and <code>twig-align/&lt;family&gt;/aligned.nt.fa</code></td>
+<td>Compare the sequences entering codon alignment with its output before column filtering.</td>
+</tr>
+<tr>
+<td><code>twig-post/&lt;family&gt;/phylogeny.nt.fa</code> and <code>phylogeny.aa.fa</code></td>
+<td>Inspect the primary codons and corresponding residues together. These relative links point to the original <code>filtered.*.fa</code> files, which also work for older runs.</td>
+</tr>
+<tr>
+<td><code>twig-post/&lt;family&gt;/selection.nt.fa</code> and <code>selection.aa.fa</code></td>
+<td>Inspect the optional selection alignment. For copy masking, read <code>selection.copy-mask.json</code>. For the column preview, read <code>filtered.adaptive.json</code>.</td>
+</tr>
+<tr>
+<td><code>gene-trees/input-manifest.tsv</code></td>
+<td>Lists alignments passing the coverage rule with their SHA-256 digests. The family and copy tables also retain excluded and incomplete cases.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="test-a-local-post-filter">Test a local post-filter</h2>
+<p>Use the experimental <code>--local-post</code> option to replace trimAl with a check of
+local amino-acid conservation. Start with a few families that you can inspect.
+The default workflow still uses trimAl.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG00001<span class="w"> </span>OG00011<span class="w"> </span>OG00021<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>-o<span class="w"> </span>aligned-local/
+</code></pre></div>
+<p>For an existing codon alignment, run just the post-filter.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>twig<span class="w"> </span>align-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-i<span class="w"> </span>aligned/twig-align/OG00011/aligned.nt.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span>-o<span class="w"> </span>comparisons/OG00011/filtered
+</code></pre></div>
+<p>After MACSE trims the edges, Twig screens windows of 12 codon columns with
+callable residues from at least three taxa. Each taxon has one vote even
+when it has multiple copies. A weak window has little amino-acid agreement
+above that expected from the taxa's amino-acid frequencies. For each weak
+region, Twig matches copies between taxa using the surrounding alignment.
+A supported pair within a lineage can protect the region. A cut requires
+evidence from at least two pairs with no taxa in common.</p>
+<p>The filter removes whole codon columns. It preserves sparsely occupied sites
+and columns with explicit stop or frameshift markers during this step. The
+usual overlap, length, coverage and final export rules still apply. The
+original alignment retains the markers for review. Standalone inputs should
+use <code>Sample__copy</code> identifiers so copies of a sample count together. A
+prepared run also uses its biological taxon map.</p>
+<p>Check <code>twig-post/&lt;family&gt;/filtered.local-post.json</code> for the input checksums,
+the taxon assigned to each row and the evidence for each block. The
+<code>intervals</code> field gives the exact cuts in <strong>one-based, inclusive codons of
+the edge-trimmed alignment</strong>. A block can span protected positions. If a
+scan exceeds its size budget or would remove more than one quarter of
+assessable columns, Twig leaves the edge alignment intact and records
+<code>unassessed</code> and a reason. An unchanged alignment can still contain short
+misalignments, isolated extensions or unsupported copies.</p>
+<p>Use <code>--vary align-post.local-post=false,true</code> with <code>twig align-calibrate</code>
+to compare both settings. Use separate runs for <code>--adaptive-post</code> and
+terminal previews. The local option cannot be combined with those modes or
+with <code>--skip-trimal</code>. Use the same setting when resuming. Calibration ranks
+coverage and occupancy. A higher score does not establish that a family is
+suitable for codon selection tests.</p>
+<h2 id="compare-post-filters-within-each-family">Compare post filters within each family</h2>
+<p>Use <code>--adaptive-post</code> to test whether trimAl discards useful shared sequence.
+Twig runs pretrimming and codon alignment once per family. It then runs two
+post-filter passes on the same alignment. One applies the configured trimAl
+method and one skips trimAl. Both apply edge trimming, minimum length, sequence
+overlap, final masking and the prepared project's coverage requirements.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--settings<span class="w"> </span>calibration-hybrid-grid/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span>-o<span class="w"> </span>aligned-adaptive/
+</code></pre></div>
+<p>This experiment is optional. Choose a profile with trimAl enabled. For a Slurm
+run, set the flag at initialization. Use the same flag for a local resume.</p>
+<p>Twig prefers exports that pass the coverage rule. Among those it uses the
+<a href="../align-calibrate/">calibration score</a> with equal weights.</p>
+<ul>
+<li><strong>Shared codons</strong> count columns with a complete A/C/G/T codon in at least
+  half the original family taxa, with a minimum of two. Divide by the largest
+  shared count among eligible alternatives, using one as the minimum divisor.</li>
+<li><strong>Occupancy</strong> is the fraction of taxon-by-codon cells with a complete codon.
+  A taxon counts once per column regardless of copy number. The denominator
+  includes the original taxa even if all their copies were filtered out.</li>
+</ul>
+<p>The configured method wins ties. If neither export qualifies, the family
+stays out of tree inference. A tool failure requires a retry.</p>
+<p>Open <code>post-filter.tsv</code> and compare the <code>final_export</code> rows for each family.
+The <code>selected</code> column marks the chosen pass. Inspect <code>coverage</code> before using
+that export. The <code>lost_*</code> columns measure losses from the preceding recorded
+step. The half-loss flag compares final callable bases with the edge-trimmed
+alignment, including loss of entire copies. Families that stopped before
+post-filtering appear in <code>families.tsv</code>.</p>
+<p>For an eligible family, follow <code>selected_alignment</code> in <code>families.tsv</code>. Beside
+that FASTA, <code>filtered.adaptive.json</code> records the scores, timings, and hashes.
+<code>filtered.candidates/</code> retains both sets of exports and provenance.
+Budget for a second post-filter pass and the extra disk space.</p>
+<p><strong>Inspect unusually large gains.</strong> Many taxa can share an occupied column
+even when their residues have unrelated origins. The score measures coverage
+and cannot establish positional homology. Check the added blocks in
+<a href="../align-review/">Twig review</a> before interpreting a changed tree.</p>
+<h3 id="check-the-blocks-recovered-by-adaptive-filtering">Check the blocks recovered by adaptive filtering</h3>
+<p>Add <code>--check-recovered-blocks</code> to inspect the extra codons before accepting a
+skip-trimAl result. Both flags are opt-in.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>--check-recovered-blocks<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-checked/
+</code></pre></div>
+<p>When both exports pass coverage and skipping trimAl wins, Twig compares the
+columns on shared copies. For each contiguous stretch found only in the
+expanded alignment, Twig measures amino-acid identity between taxa. Multiple
+copies divide their taxon's vote. The background match probability uses each
+taxon's amino-acid frequencies in that block and the taxa observed in each
+column.</p>
+<p>A block needs at least 12 columns with standard amino acids in at least
+three taxa per column. Twig calls a block weak when identity exceeds the
+background by less than five percentage points. Ambiguous column mappings,
+insufficient data and backgrounds of 95% or higher remain unassessed.
+Unassessed blocks alone never change the choice. The check cannot detect
+errors shared by both exports or establish orthology.</p>
+<p>When a weak block is found, a third pass removes just the weak intervals
+from the edge-trimmed alignment. It rechecks length, overlap, sequence count
+and taxon coverage and repeats final masking. A rejected or ineligible
+local pass falls back to the eligible configured export. A tool failure
+requires a retry.</p>
+<p>Look for <code>local_check</code> and the block counts in <code>post-filter.tsv</code>. In
+<code>filtered.adaptive.json</code>, <code>local_homology.blocks</code> gives one-based inclusive
+codon coordinates in the <strong>skip-trimAl</strong> alignment, before any local cuts.
+<code>trimmed</code> means the local export passed, and <code>veto</code> means Twig fell back to
+configured filtering. The third pass has no separate ranking score.
+All candidate alignments remain in <code>filtered.candidates/</code> for comparison.</p>
+<h3 id="scan-the-entire-selected-alignment">Scan the entire selected alignment</h3>
+<p>Use this experimental mode when an unrelated segment might survive <strong>both</strong>
+post filters. Choose either <code>--check-alignment-blocks</code> or
+<code>--check-recovered-blocks</code>. Both require <code>--adaptive-post</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--check-alignment-blocks<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-whole-check/
+</code></pre></div>
+<p>Twig scans the eligible winner with 12-codon windows every three codons,
+including a window ending at the last codon. It merges touching weak
+windows and scores the merged intervals again using the identity test above.</p>
+<p><strong>Rapidly evolving homologs can look unrelated.</strong> To check for shared
+signal among close relatives, Twig pairs single-copy taxa by similarity
+outside each suspect interval. It considers up to 96 flanking amino acids
+on each side, requires at least 30 comparable residues and 50% identity,
+and greedily pairs the most similar taxa without reusing a taxon. Each pair
+needs at least 12 comparable codons inside the interval. At least three
+pairs must qualify. A mean identity advantage of five percentage points
+over the composition background for either amino acids or nucleotides
+protects the interval. The nucleotide comparison controls for codon position.</p>
+<p>Twig leaves intervals unassessed when pair evidence is insufficient, when
+there are more than 128 single-copy taxa, or when proposed cuts would
+remove more than a quarter of the alignment. Weak intervals that pass
+these safeguards are removed from a new candidate. Twig repeats the
+remaining post checks, keeps previously excluded copies out and falls back
+to the original winner if the new candidate fails eligibility.</p>
+<p>Use <code>check_scope</code> and <code>protected_blocks</code> in <code>post-filter.tsv</code> to find
+families for inspection. In <code>filtered.adaptive.json</code>, look under
+<code>local_homology</code> for the initial winner, window counts and merged blocks.
+Inspect <code>flank_pairs.comparisons</code> for the pairs and scores behind each
+decision. Coordinates are one-based inclusive codons in the initial
+winner, before local trimming. Compare that candidate with <code>local/</code> under
+<code>filtered.candidates/</code>. For deeply divergent genes, compare tree sensitivity
+to both alignments before accepting a cut. Weak local identity alone cannot
+establish unrelated ancestry.</p>
+<h3 id="review-uncertain-blocks-without-applying-cuts">Review uncertain blocks without applying cuts</h3>
+<p>Use this experimental option to investigate weak similarity across the whole
+adaptive alignment while keeping the primary NT and AA files unchanged.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span>--review-alignment-blocks<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-review/
+</code></pre></div>
+<p>Choose one block check per run. The review mode starts from the whole-alignment
+scan above. It can shorten or withdraw an interval that would have been cut.
+It looks for two adjacent low-identity codons at each edge and rechecks the
+shortened interval for support from close relatives. Protected intervals stay
+protected. If weak intervals cover more than a quarter of the alignment,
+Twig leaves them unassessed.</p>
+<p>Inspect <code>twig-post/&lt;family&gt;/filtered.adaptive.json</code> for one-based inclusive
+codon coordinates in the primary alignment, scores and reasons. When eligible,
+<code>filtered.candidates/local/</code> contains a separate preview omitting all proposed
+intervals together. <a href="../align-review/#inspect-divergent-blocks">Inspect the highlights</a>
+or <a href="../tree-infer/#test-tree-sensitivity-to-divergent-blocks">test tree sensitivity</a>.</p>
+<h3 id="preview-insertions-divergent-blocks-and-individual-copy-masks">Preview insertions, divergent blocks and individual copy masks</h3>
+<p>Use a preview when a sparse interval may be a shared insertion or a bad
+segment may be confined to one sequence. Start with <code>insertions</code> for a
+conservative comparison. The primary NT and AA files and the list of
+sequences sent to tree inference stay unchanged.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--homology-preview<span class="w"> </span>insertions<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-preview/
+</code></pre></div>
+<p>Choose one experimental mode per project. This option takes the place of
+the other block checks. Both terminal modes also work without <code>--adaptive-post</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Change tested in the alternative alignment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>insertions</code></td>
+<td>Restore internal columns omitted by trimAl when the two exports have identical tips, unambiguous coordinates and matching sequence on both flanks. At least two single-copy taxa must support the insertion.</td>
+</tr>
+<tr>
+<td><code>terminals</code></td>
+<td>Test restoring supported ends of the configured alignment. Check each copy against other taxa and mask unsupported residues in the alternative.</td>
+</tr>
+<tr>
+<td><code>paralog-terminals</code></td>
+<td>Check each end within a group of mutually matching copies. Preserve the configured interior and all primary copies.</td>
+</tr>
+<tr>
+<td><code>blocks</code></td>
+<td>Test omitting weak blocks after checking short intervals for replicated similarity among close pairs.</td>
+</tr>
+<tr>
+<td><code>paralog-insertions</code></td>
+<td>Extend insertion recovery to carriers from at least two multicopy taxa when competing copies can be distinguished on both flanks.</td>
+</tr>
+<tr>
+<td><code>connected-insertions</code></td>
+<td>Apply the paralog checks and require similarity inside the insertion to connect all carriers. Skip intervals supported by separate pairs with no link between them.</td>
+</tr>
+<tr>
+<td><code>codon-confidence</code></td>
+<td>Compare local placements with pairwise codon alignments. Preview a mask of individual unsupported codons as <code>NNN</code> and <code>X</code>.</td>
+</tr>
+<tr>
+<td><code>local-realign</code></td>
+<td>Reposition codons between conserved anchors if a new alignment reduces pairwise disagreement. Keep all ungapped sequences identical.</td>
+</tr>
+<tr>
+<td><code>selection-mask</code></td>
+<td>Try local realignment first, then omit entire codon columns with residual placement conflicts.</td>
+</tr>
+<tr>
+<td><code>paralog-blocks</code></td>
+<td>Protect a proposed block cut if a pair matched across competing copies retains strong local similarity. This can only reduce the set of cuts.</td>
+</tr>
+<tr>
+<td><code>copies</code></td>
+<td>Mask local outliers with <code>NNN</code> and <code>X</code> in individual sequences. Rapid evolution can trigger false positives.</td>
+</tr>
+<tr>
+<td><code>combined</code></td>
+<td>Combine the original <code>insertions</code>, <code>blocks</code> and <code>copies</code> previews. The paralog modes remain separate.</td>
+</tr>
+</tbody>
+</table>
+<p>The paralog modes use the alignment and taxon assignments. They do not
+require an inferred tree or genome coordinates. Twig compares candidate
+copies against alternatives using up to 48 codons on each side of the
+interval. Each side requires at least 12 jointly callable codons. Ties and
+insufficient coverage provide no positive evidence. The insertion preview
+allows only one carrier per taxon in each restored interval. Inspect the
+recorded <code>flank_matches</code> or <code>paralog_pair</code> in the family report.</p>
+<p>With <code>connected-insertions</code>, two carriers are linked when they share at
+least 65% amino acid identity and 72% nucleotide identity within the
+insertion. A single codon requires an exact match. A chain of such links
+can connect more divergent carriers. Check <code>disconnected</code> in the preview
+report for intervals left out by this extra check.</p>
+<p>For selection analyses, check whether the restored codons are homologous
+across all carriers. Matching flanks can surround independent insertions.
+The similarity requirements can also favor conserved sites. A stable tree
+alone cannot establish that a preview is suitable for codon models.</p>
+<p>Previews require at least four taxa. The usual limit is 128 sequences.
+The multicopy terminal mode has separate limits described below. Twig checks
+length and overlap again. A family with no eligible edit has no alternative
+FASTA. In the family's post-filter output, inspect <code>filtered.adaptive.json</code>
+under <code>local_homology</code> for the reason, evidence and source of each output
+column. Coordinates start at 1 and include both endpoints. Mask and cut
+coordinates refer to the primary alignment. For insertions, <code>after</code> refers
+to a primary codon and <code>start</code> and <code>end</code> refer to the skip-trimAl export.</p>
+<h3 id="check-whether-trimal-dropped-a-supported-end">Check whether trimAl dropped a supported end</h3>
+<p>Use this optional comparison to investigate possible overtrimming. The
+following command keeps the configured result for tree inference and runs a
+second post-filter pass without trimAl on the same raw alignment.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--homology-preview<span class="w"> </span>terminals<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-ends/
+</code></pre></div>
+<p>For <code>terminals</code>, both exports must pass coverage and contain the same copies. Twig locates
+the configured codons unambiguously in the second export. It can only
+recover codons still present after edge trimming. It cannot recover bases
+lost during pretrimming, or extend an input transcript.</p>
+<ol>
+<li>Check up to 12 retained codons at each boundary. Require at least eight
+   codons in both the anchor and the omitted stretch.</li>
+<li>Compare each copy with other taxa in outward windows. Each other taxon
+   has at most one vote per site. Conflicting copies abstain. The most common
+   residue needs two independent votes and a unique lead.</li>
+<li>Require agreement above the background expected from the local amino-acid
+   frequencies and matches at three or more distinct residues. Stop at a
+   weak window or a four-codon stretch with mean between-taxon identity
+   below 15%. Each added column needs supported copies from at least three
+   taxa and at least 60% of the retained taxa.</li>
+</ol>
+<p>Start with <code>post-filter.tsv</code>. Open
+<code>twig-post/&lt;family&gt;/filtered.adaptive.json</code> and look under
+<code>local_homology.terminals.left</code> and <code>.right</code>. Compare <code>omitted</code> and
+<code>restored</code>, then read the reason and the per-copy window evidence.
+<code>unassessed</code> means a prerequisite failed. For example, different tip sets
+prevent a direct comparison. <code>unchanged</code> can mean no terminal loss, weak
+support, or an identical result.</p>
+<p>When the preview differs, inspect the paired files in
+<code>filtered.candidates/local/</code> next to the report. Existing gaps stay gaps.
+Unsupported residues in a supported extension become <code>NNN</code> and <code>X</code> in these
+files only. <code>terminal_masks</code> uses one-based skip-trimAl positions.
+<code>columns</code> identifies the source export and codon of every preview column.</p>
+<p>With <code>--adaptive-post</code>, Twig still chooses the primary export by the usual
+score. A winning skip-trimAl export may already include the supported ends.
+The preview then checks for unsupported cells while preserving its internal
+columns. The <code>restored</code> count always measures support relative to the
+configured boundaries. It is not necessarily a gain over the adaptive winner.</p>
+<p>In a six-family simulated CLI check, each family included nine complete
+copies and one fragment. Twig proposed 28 codons at the left and 32 at
+the right in each family. Adaptive filtering already retained those ends.
+Highly divergent and repetitive homologs can fail these checks. Inspect
+the evidence before using a preview for a biological inference.</p>
+<h3 id="inspect-an-end-in-a-multicopy-family">Inspect an end in a multicopy family</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG31<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span>--homology-preview<span class="w"> </span>paralog-terminals<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-multicopy/
+</code></pre></div>
+<p>This experimental preview tests each boundary independently. Both post-filter
+exports must pass coverage. Twig uses shared copies to locate the ends, so
+a repeated interior codon need not block both ends. A boundary with more
+than one possible position stays unresolved. A taxon whose copy list differs
+between exports cannot vote.</p>
+<p>Twig compares up to 32 retained amino acids at the end before examining
+any omitted codons. Reciprocal best matches must agree at 65% of all
+anchor positions and beat the next copy in the same taxon by at least
+two matches. A group needs at least four taxa whose copies all match one
+another and have the same set of reciprocal matches including themselves.
+Only gaps shared by the entire group are skipped. Each restored position
+requires support from at least four taxa and 60% of the group. If two
+groups support extensions on the same end, Twig leaves that end alone.</p>
+<p>Read <code>local_homology.roster</code> for voting exclusions, then check
+<code>terminals.left.cohorts</code> and <code>terminals.right.cohorts</code> under
+<code>local_homology</code>. Each group lists its copies and exact one-based
+<code>supported_columns</code> in the skip-trimAl export. A preview can restore
+sites for just a few copies. Other residues at those sites are masked.
+All configured internal columns stay unchanged. If the adaptive winner
+already skipped trimAl, Twig records <code>already_present</code> and leaves it intact.</p>
+<p>The comparison allows up to 1,024 copies and 30,000 codons per export,
+with at most four million codon cells across the two exports. Larger
+comparisons report <code>terminal_resource_limit</code>. These limits affect only
+the optional preview. A retained endpoint by itself gives no guarantee
+that a column is homologous across paralogs.</p>
+<h3 id="test-sensitivity-to-codon-placement">Test sensitivity to codon placement</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--homology-preview<span class="w"> </span>local-realign<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span>-o<span class="w"> </span>align-realignment-test/
+</code></pre></div>
+<p>The three codon placement previews above assess up to 72 sequences
+from at least four taxa. They examine internal runs of 2–36 codons
+between columns where at least 70% of all copies share an amino acid.
+They leave unanchored ends, intervals with disrupted or ambiguous codons,
+and intervals missing a participating copy's anchors unchanged.</p>
+<p>Each copy gets at most one placement vote from each of five other taxa,
+starting with its closest matches by protein identity. A weak placement
+requires at least three votes and fewer than half supporting the aligned
+position. The per-copy mask leaves a column unchanged when every callable
+copy would be masked. Realignment uses a local codon profile and requires
+at least three fewer pairwise disagreements and a reduction of at least
+10%. The selection mask omits a column if any weak placement remains.</p>
+<p>To request both products in a new run, use</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span>--homology-preview<span class="w"> </span>selection-mask<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned/
+</code></pre></div>
+<p>Use <code>phylogeny.nt.fa</code> for tree inference. For selection analyses, inspect
+<code>selection.nt.fa</code> alongside it. When the check leaves the alignment
+unchanged, both names point to the same file. If Twig cannot assess the
+family or the candidate fails coverage, the selection links are absent.
+When copying individual files out of the project, follow the links so
+the destination contains the sequences.</p>
+<p>Compare the primary alignment with <code>filtered.candidates/local/filtered.nt.fa</code>
+and its paired protein file when an alternative passes coverage checks.
+In <code>filtered.adaptive.json</code>, inspect <code>local_homology.windows</code> for moved
+intervals and weak positions. <code>primary_by_copy</code> maps each output codon to
+its one-based primary column for that copy, with null for a gap. Within
+each window, risk offsets start at one before omitting columns. The
+support counts describe agreement with pairwise alignments. They are
+not calibrated probabilities of homology. Compare selection results
+across plausible alignments before interpreting sensitive calls.</p>
+<p>In <code>twig review</code>, choose <strong>Homology previews</strong> to find available alternatives.
+Look for a consistent reading frame and homologous flanks before interpreting
+a difference. The preview files are in <code>filtered.candidates/local/</code>. Use
+<a href="../tree-infer/#test-tree-sensitivity-to-divergent-blocks">tree sensitivity</a>
+to compare topologies. A different topology alone cannot validate an edit.</p>
+<h2 id="check-whether-an-insertion-aligns-across-lineages">Check whether an insertion aligns across lineages</h2>
+<p>Two lineages can acquire different insertions between the same flanking
+codons. A multiple alignment may then pair residues that have no shared
+ancestral position. To test how this affects a selection analysis, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span>--selection-insertions<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-insertions/
+</code></pre></div>
+<p>This experimental option writes <code>selection.insertions.nt.fa</code>,
+<code>selection.insertions.aa.fa</code> and <code>selection.insertions.json</code> beside the
+primary alignment in <code>twig-post/&lt;family&gt;/</code>. The tree handoff still uses
+<code>phylogeny.nt.fa</code>. If you also specify <code>--selection-copy-mask indels</code>,
+Twig evaluates insertions on the original codons and applies the column
+changes to the masked selection pair.</p>
+<p>The separation modes look for the same internal gap of 4–24 codons
+in at least two taxa. With the bare flag, each of 4–32 carriers must represent a distinct
+taxon and span the entire interval with callable codons. Twig compares up to 32 codons
+on either side, requiring at least 10 comparable codons on each side for
+every carrier pair. It proposes two groups of at least two carriers each
+using only the flanks. Both flanks must favor that grouping. These groups
+are local hypotheses inferred from sequence similarity.</p>
+<p>When the insertion is conserved within groups but shows little agreement
+between them, Twig gives each group its own adjacent set of columns. Gaps
+occupy the other group's columns. All residues stay in their original order.
+For example, a four-codon interval shared by two groups becomes eight columns,
+with four occupied by each group. Downstream coordinates shift. Use
+<code>start</code>, <code>end</code> and <code>output_intervals</code> in the JSON for the one-based codon
+coordinates. <code>groups</code> lists the corresponding copies in output order.</p>
+<h3 id="protect-neighboring-codons">Protect neighboring codons</h3>
+<p>Use <code>boundaries</code> when insertions differ in length or a deletion may
+extend the gap into a conserved flank.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span>--selection-insertions<span class="w"> </span>boundaries<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-boundaries/
+</code></pre></div>
+<p>Twig first finds a single continuous span shared by all carriers. It
+infers the two groups outside the original gap and checks the whole
+overlap for contrast. It then scores each codon for agreement within
+groups and disagreement between them. Conserved edge codons can stay
+aligned across all copies. Twig separates only a uniquely supported
+interval of at least four codons that also passes the contrast check.
+Ties, discontinuous overlaps and competing overlapping proposals leave
+the original columns together.</p>
+<p>In <code>selection.insertions.json</code>, <code>gap_start</code> and <code>gap_end</code> mark the
+original gap. When present, <code>overlap</code> gives the common span and
+<code>scores</code> lists its codons in order. A score of 1 favors separation,
+0 is neutral and −1 counts against it. Only entries with <code>split: true</code>
+change the output. For example, if two groups share the first codon of
+a five-codon interval, only the last four may need separate columns.
+An <code>uncertain_boundary</code> entry means the flanks and overlap passed the
+first checks while the codons gave insufficient evidence for a split.</p>
+<h3 id="check-interrupted-insertions">Check interrupted insertions</h3>
+<p>A gap in one carrier can break an insertion into two or more runs.
+To test each run separately while keeping the tree alignment intact, use</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span>--selection-copy-mask<span class="w"> </span>indels<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span>--selection-insertions<span class="w"> </span>discontinuous<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">  </span>-o<span class="w"> </span>aligned-discontinuous/
+</code></pre></div>
+<p>The mask is optional. Twig keeps the carrier set fixed across the
+original gap. Each run must have callable codons in every carrier
+and satisfy the same length, contrast and boundary checks on its own.
+Grouping always uses the flanks outside the original gap. Twig keeps
+the intervening columns intact. A stop, partial codon or ambiguous
+base in the block prevents separation of the entire block.</p>
+<p>For example, one simulated gap spanned codons 87–98. In
+<code>selection.insertions.json</code>, the two entries share <code>gap_start</code> and
+<code>gap_end</code>. The fields <code>piece</code> and <code>pieces</code> identify the run and the
+number of runs. All input positions are one-based inclusive codons.</p>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Common span</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 of 2</td>
+<td>87–92</td>
+<td>Separate 88–91. Columns 87 and 92 remain shared.</td>
+</tr>
+<tr>
+<td>2 of 2</td>
+<td>97–98</td>
+<td>Keep together. Two codons fall below the four-codon minimum.</td>
+</tr>
+</tbody>
+</table>
+<p>Two short runs cannot pool their lengths. With no common codon, the
+reason is <code>no_common_overlap</code>. Even continuous, well-supported splits
+can separate rapidly diverging homologs. Use this as a sensitivity
+analysis and inspect the original codons before interpreting a change
+in the selection result.</p>
+<p>An <code>unchanged</code> result means the check found no interval meeting all criteria.
+It cannot establish shared ancestry. A size limit of 256 rows or four
+million codon cells yields <code>unassessed</code>. Compare selection results on
+the original and alternative alignments using the same tree, branches
+and model. Report discordant calls as sensitive to alignment.</p>
+<h3 id="test-an-alternative-gap-placement">Test an alternative gap placement</h3>
+<p>An insertion can be real even when its alignment displaces a conserved
+codon at one end. To test short gap placements in a separate pair of
+selection FASTAs, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span>--selection-insertions<span class="w"> </span><span class="nb">shift</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-shift/
+</code></pre></div>
+<p>This experimental mode slides an internal gap of <strong>1–7 codons</strong> by up
+to three codons in either direction. It keeps the alignment width,
+the ungapped sequence of every copy and the tree inputs unchanged.
+It runs independently of the insertion separation modes. Adding
+<code>--selection-copy-mask indels</code> moves existing masks with their codons.
+The placement test always reads the unmasked primary alignment.</p>
+<p>Twig requires at least two taxa sharing the gap and two spanning it.
+A taxon in both groups, an overlapping partial gap or an uncertain
+residue in the move prevents it. Copies of a taxon share one vote.
+Twig averages nucleotide and amino-acid identity with equal weights
+and compares the same residues before and after each possible slide.
+It requires a total gain of at least 0.24 and a lead of 0.12 over the
+next alternative. At least 75% of the weight on each side must favor
+the move. No copy may lose more than 0.10. On each flank, at least
+four of the nearest ten columns must be callable across all copies,
+with a mean score of at least 0.52. Competing overlapping moves are skipped.</p>
+<p>In <code>selection.insertions.json</code>, look for <code>status: shifted</code>. A positive
+<code>shift</code> moves the gap right in the listed <code>copies</code>. For example, a shift
+of +1 at <code>gap_start</code> 57 and <code>gap_end</code> 59 moves the gap to 58–60 and the
+codon at 60 to 57. Coordinates are one-based and inclusive. Each tested
+interval records the reason for its disposition. In <code>candidates</code>, the
+<code>gain</code> sums changes over moved codons, <code>identity</code> gives the new mean
+score and <code>support</code> gives the smaller supporting fraction across groups.</p>
+<p>Use <code>selection.insertions.nt.fa</code> as a sensitivity check alongside the
+original. A better local match can still pair unrelated residues. Keep
+the same model and tree for both fits and report differences without
+choosing a placement based on the resulting p-value.</p>
+<h3 id="allow-a-local-alignment-to-grow">Allow a local alignment to grow</h3>
+<p>When one lineage has an insertion beside a deletion, sliding a gap
+can still leave unrelated codons paired. To allow extra columns in
+a separate selection alignment, use</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span>--selection-insertions<span class="w"> </span>realign<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-realign/
+</code></pre></div>
+<p>The <code>realign</code> mode tests <strong>only expansions</strong>. It does not run the
+fixed-width <code>shift</code> check. It also differs from the older
+<code>--homology-preview local-realign</code> comparison. It allows adjacent
+gaps in opposite rows and requires support under both scoring rules.
+The optional <code>--selection-copy-mask indels</code> moves existing masks with
+the codons. The primary alignment and tree handoff stay unchanged.</p>
+<p>Twig searches between two conserved, gap-free anchors. At least four
+taxa must be present and at least 85% of the taxon weight must agree
+on the amino acid at each anchor. Each copy must span both anchors or
+be absent across the entire window. An internal gap must have at least
+two taxa on each side of the presence/absence comparison. Twig skips
+windows with ambiguous bases, stops or frameshift markers.</p>
+<p>The experimental realignment uses similarity in the flanks to group
+copies, then aligns their codon profiles. Each proposed column needs
+support from at least two taxa. Twig compares original and proposed
+residue pairs against separate pairwise alignments, with and without
+the cheaper transition between opposite gaps. For each scoring rule,
+at least three taxon pairs must favor the change, with at least three
+votes in favor for every vote against. Disagreements must decrease by
+at least eight after averaging copy pairs within each taxon pair.</p>
+<p>Look in <code>twig-post/&lt;family&gt;/selection.insertions.json</code> for
+<code>status: realigned</code>. Each changed interval records the primary
+<code>start</code> and <code>end</code>, the new <code>output_start</code> and <code>output_end</code>, and the
+two vote summaries. Its <code>source_columns</code> lists the original one-based
+codon position for each output column by copy. A null entry means a
+gap. Positions outside these intervals retain their order and shift
+by the cumulative number of added columns.</p>
+<p>This check supports up to 32 copies, windows up to 28 codons and at
+most 12 extra columns per window. If the family exceeds the copy or
+computation limit, the result is <code>unassessed</code> and no edits are applied.
+Use <code>selection.insertions.nt.fa</code> and <code>selection.insertions.aa.fa</code> to
+inspect gains and losses. A wider alignment can also separate genuine
+homologs. Use the same tree and model when comparing selection results.</p>
+<h3 id="check-conserved-edges-and-windows-without-gaps">Check conserved edges and windows without gaps</h3>
+<p>Two optional comparisons help diagnose why a local realignment changes
+an inference. Both write the separate selection files described above.
+The tree input, primary NT and AA alignments and filtering defaults stay
+unchanged. Use a different output directory for each comparison.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span>--selection-insertions<span class="w"> </span>guarded<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-guarded/
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="w">  </span>--selection-insertions<span class="w"> </span>scan<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="w">  </span>-o<span class="w"> </span>aligned-scan/
+</code></pre></div>
+<p><strong>Guarded.</strong> The first or last column inside a window may contain a
+conserved match even when it falls short of the anchor threshold. Twig
+checks fully occupied edge columns among the copies spanning the window.
+If an expansion breaks a cross-taxon pair supported by both pairwise
+alignments and at least three taxa share its amino acid, Twig pins that
+column and retries the interior once. The retry must pass the original
+tests and preserve the other edge's supported pairs. Check <code>protected</code>,
+<code>unconstrained</code> and <code>reason</code> in <code>selection.insertions.json</code> to see what
+happened. Only <code>realigned: true</code> indicates an applied change.</p>
+<p><strong>Scan.</strong> This extends the guarded check to all eligible windows
+between consecutive anchors, including windows with sparse gaps or
+no gaps. It can expand a window even if there was no gap to start with.
+The same size, flank and support limits apply. <code>unbounded</code> lists terminal
+spans outside the anchors. Skipped windows report their reason.</p>
+<p>For assessed windows, <code>suspects</code> lists copies and <strong>one-based primary
+codon columns</strong> whose partners are disputed by both pairwise scoring
+rules. At least three other taxa and at least two thirds of the other
+taxa represented in that column must disagree. Multiple copies from
+one taxon must agree to count against the placement. An empty list
+means no flags passed the threshold. A missing list means the window
+was unassessed. These flags alone never trigger masking or removal.
+Use <code>source_columns</code> to follow a flag into an expanded window.</p>
+<p>In a 192-family simulation, both modes gave the same BUSTED calls as
+<code>realign</code> at the 0.05 threshold. The guard sometimes blocked a useful
+correction. Treat the flags as locations to inspect before drawing a
+selection conclusion. A flag anywhere in a family is a poor reason to
+discard the family.</p>
+<h2 id="test-individual-codons-near-gaps-and-sequence-ends">Test individual codons near gaps and sequence ends</h2>
+<p>Use this experimental option to ask whether a selection result depends
+on a few uncertain placements. The same option works with the default
+post-filter, <code>--adaptive-post</code> or <code>--local-post</code>.</p>
+<p>To restrict masking to placements within four codon columns of an internal
+gap in any copy, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">  </span>--local-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">  </span>--selection-copy-mask<span class="w"> </span>indels<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-indel-check/
+</code></pre></div>
+<p>Leading and trailing gaps from partial sequences do not count as internal
+gaps. A codon near a sequence end can still qualify if an internal gap is
+nearby. Only copies that disagree with the majority can be masked. The
+audit records <code>indels_only: true</code> and the positions of all affected codons.</p>
+<p>The bare flag also tests placements near sequence ends. This example
+combines it with adaptive post-filtering.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span>--adaptive-post<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span>--selection-copy-mask<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span>-o<span class="w"> </span>aligned-copy-check/
+</code></pre></div>
+<p>Twig reverses the translated sequences and their record order, runs a
+second, fast MAFFT alignment and restores the orientation. It tracks each
+residue by its position in the ungapped copy. Two matching amino acids
+at different positions remain distinguishable. For each primary column,
+each biological taxon votes for one placement in the second alignment.
+A taxon with disagreeing copies abstains. At least three voting taxa
+and a strict majority are required.</p>
+<p>The bare flag adds the first and last four positions of each copy's
+callable span to the gap neighborhoods. In either mode, Twig checks
+the eligible codons before applying two safeguards. A proposed run
+longer than 11 codons is left alone. Twig also abstains for a copy if more
+than a quarter of its callable codons would be masked. Ambiguities,
+stops and frameshift markers do not vote
+and remain unchanged. Disagreement indicates sensitivity to the alignment
+method. It cannot establish the true reading frame, endpoint or homology.</p>
+<p>In <code>twig-post/&lt;family&gt;/</code>, compare <code>phylogeny.nt.fa</code> with <code>selection.nt.fa</code>.
+They have identical membership and column numbering. Only affected cells
+change to <code>NNN</code> and to <code>X</code> in <code>selection.aa.fa</code>. The tree handoff still uses
+the primary alignment. In <code>selection.copy-mask.json</code>, look for the copy ID,
+one-based primary codon, alternate placement, majority placement, vote counts
+and proximity to a gap or end. An <code>unassessed</code> result leaves the selection
+sequences unchanged. This happens with fewer than three callable taxa,
+more than 256 copies or more than four million codon cells.</p>
+<p>Repeat the same selection test with the same tree, branches and model on
+both alignments. Inspect discordant calls and report the sensitivity check.
+Choosing the alignment with the smaller p-value biases inference. For a
+separate comparison that realigns blocks and removes entire columns, use
+<code>--homology-preview selection-mask</code> in a different output directory.</p>
+<h2 id="select-groups-or-split-a-run-across-jobs">Select groups or split a run across jobs</h2>
+<p>Use <code>--groups</code> followed by exact eligible IDs. Use <code>--group-range 1:100</code> to
+select eligible OG labels by their numeric suffix, including both endpoints.
+Both <code>OG100</code> and older labels such as <code>OG0000100</code> are read as ID 100 for
+selection. Twig preserves the labels written by <code>prepare</code>.</p>
+<p>For independent jobs, prefer the zero-based <code>batch</code> assignments in
+<code>orthogroups/selection/eligible.tsv</code>. Prepare distributes groups by size
+across its export batches. Consecutive ID ranges can put most of the largest
+families in the first job. Read the eligible table to see which batch IDs
+contain work. A Slurm array task can select its batch as follows.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span>--batch<span class="w"> </span><span class="s2">"</span><span class="nv">$SLURM_ARRAY_TASK_ID</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span>-o<span class="w"> </span><span class="s2">"align-batches/batch-</span><span class="nv">$SLURM_ARRAY_TASK_ID</span><span class="s2">/"</span>
+</code></pre></div>
+<p>Give each batch its own output directory. After any batch has completed a locus,
+<a href="../tree-infer/">tree-infer</a> can read the disjoint batch outputs in one run.
+Live review can likewise share a session across disjoint alignment outputs
+with the same coverage rules.</p>
+<h2 id="use-calibrated-subgroups-as-alignment-guides">Use calibrated subgroups as alignment guides</h2>
+<p>For a large family, compare the standard hybrid run with a second run using <a href="../families-refine/">twig families-refine</a>. Both runs use the same prepared CDS and the original family boundaries. For example, from the 15-taxon plant pilot,</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span>-o<span class="w"> </span>standard/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">  </span>--groups<span class="w"> </span>OG539<span class="w"> </span>OG762
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="w">  </span>-o<span class="w"> </span>guided/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="w">  </span>--groups<span class="w"> </span>OG539<span class="w"> </span>OG762<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="w">  </span>--family-calibration<span class="w"> </span>calibrated/
+</code></pre></div>
+<p>The two calibration options serve different purposes. <code>--settings</code> reads a profile from <code>align-calibrate</code> to set alignment parameters. <code>--family-calibration</code> reads clustering suggestions from <code>families-refine</code>. You can use both when the profile uses the hybrid engine. Supply the calibration directory containing <code>results.json</code>, <code>alignment-groups.tsv</code> and <code>alignment-members.tsv</code>. Twig verifies their checksums, the baseline family inventory, the prepared annotation receipt when used for calibration, and the members of each selected split.</p>
+<ol>
+<li>Twig trims sequences and selects isoforms across the original family. The same filtering and coverage rules apply to both runs.</li>
+<li>For a <code>candidate</code> or <code>size_only</code> split, Twig separately aligns the intact proteins of each eligible subgroup with at least two intact copies. MAFFT merges these profiles and includes the remaining intact proteins as individual sequences. Twig verifies that the merge preserves every residue and each subgroup alignment. With fewer than two usable profiles it uses the standard backbone.</li>
+<li>Twig projects the merged alignment onto CDS and adds uncertain copies with the configured hybrid method. The usual joint MACSE fallback is still available. A completed family produces one filtered alignment for tree inference. No gene tree is inferred here.</li>
+</ol>
+<p>Inspect <code>family_calibration</code> in <code>twig-align/&lt;family&gt;/aligned.nt.fa.engine.json</code>. Check <code>used</code> before attributing a change to the guide. A successful merge can still trigger a joint realignment. The receipt records the profile sizes, unconstrained count, inflation and any comparisons that would have been separated by independent subgroup trees. Families without a suggested split use the standard workflow and have no guide entry.</p>
+<p>The option is experimental. A subgroup can lock in an incorrect local alignment. Compare retained IDs, shared coverage and codon placement before adopting a guide. A smaller largest subgroup alone does not guarantee a faster run because trimming and uncertain-copy placement still operate on the full family.</p>
+<h2 id="initialize-a-shared-slurm-project">Initialize a shared Slurm project</h2>
+<p>Run initialization on a Slurm login node with the study and Twig environment on
+shared storage. Options after <code>--slurm-init</code> set the template's Slurm headers.
+Twig uses all nonempty prepared batches by default. An explicit <code>array</code> must
+include every selected batch, and can add a Slurm concurrency cap.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span>-o<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">  </span>--settings<span class="w"> </span>calibration/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span>--slurm-init<span class="w"> </span><span class="nv">account</span><span class="o">=</span>eaton<span class="w"> </span><span class="nv">partition</span><span class="o">=</span>eaton<span class="w"> </span>cpus-per-task<span class="o">=</span><span class="m">4</span><span class="w"> </span><span class="nv">mem</span><span class="o">=</span>24G<span class="w"> </span><span class="nv">time</span><span class="o">=</span><span class="m">12</span>:00:00
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>sbatch<span class="w"> </span>aligned/align.sbatch
+</code></pre></div>
+<p>Initialization writes <code>batches.tsv</code>, <code>align.sbatch</code>, and the <code>logs/</code> directory.
+With Slurm available, Twig validates the template using <code>sbatch --test-only</code>.
+The generated script uses the active Twig environment and passes the Slurm
+array index to <code>twig align --batch</code>. Workers in the same array task share a
+DIAMOND hit cache on node-local scratch when available. Twig can recompute
+hits if scratch or the cache is unavailable. Checkpoints live in the
+alignment project, where a retry can reuse them. The last successful batch publishes the project-wide
+tables. To recover publication after interruption, run
+<code>twig align -o aligned/ --finalize</code>.</p>
+<h3 id="check-array-progress">Check array progress</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span>-o<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span>--status
+</code></pre></div>
+<p>Twig reports individual family outcomes separately from whole batches. A
+successful family in a failed batch still counts toward coverage. On shared
+storage a full receipt scan can take several minutes. <code>eligible</code> is the
+alignment coverage result. Tree inference also checks exclusions and tip count.</p>
+<h3 id="plan-and-isolate-retries">Plan and isolate retries</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span>-o<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span>--retry-plan<span class="w"> </span>&gt;<span class="w"> </span>retry.tsv
+</code></pre></div>
+<p>Each row identifies an unresolved family, its batch, the failed stage when
+known, the reason and a suggested action. This read-only check uses the most
+recent logged array for each batch. Check Slurm accounting before retrying
+missing receipts. A batch wall limit does not prove that every unfinished
+family started. For active or pending batches, wait. A rejected family or
+one below study coverage is a scientific outcome, not a failed job.</p>
+<p>Select IDs explicitly. This example retries two families after a parser fix.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span>--retry-from<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG1<span class="w"> </span>OG2<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="w">  </span>--families-per-task<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="w">  </span>-o<span class="w"> </span>retries/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="w">  </span>--slurm-init<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="w">    </span>cpus-per-task<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a><span class="w">    </span><span class="nv">mem</span><span class="o">=</span>16G<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a><span class="w">    </span><span class="nv">time</span><span class="o">=</span><span class="m">24</span>:00:00
+<a id="__codelineno-26-11" name="__codelineno-26-11" href="#__codelineno-26-11"></a>
+<a id="__codelineno-26-12" name="__codelineno-26-12" href="#__codelineno-26-12"></a>sbatch<span class="w"> </span>retries/align.sbatch
+</code></pre></div>
+<p>The new project records the parent run checksum and inherits its prepared
+inputs, coverage, settings and family deadline unless overridden. Use
+<code>--timeout</code> for the per-family limit and Slurm <code>time</code> for the task limit.
+Retries default to one family per task. For shorter families,
+<code>--families-per-task</code> spreads the largest CDS files across tasks. File size
+is only a scheduling heuristic. The original plan stays immutable.</p>
+<p>For ordinary interrupted tasks with unchanged code, resubmit their original
+array indices to resume verified stages in place. A new retry project starts
+from prepared CDS unless one of these explicit strategies is selected.</p>
+<ul>
+<li>For a Java heap failure during hybrid enrichment, try a larger heap
+  with the same method first. <code>--enrichment-heap-gb</code> imports the verified
+  pretrim checkpoint on retry. It also works on a fresh hybrid run.
+  This is the Java heap per worker during enrichment only. Budget extra
+  Slurm memory for the JVM, Twig and other processes. The Conda MACSE
+  launcher accepts JVM options. Other launchers may differ.</li>
+<li><code>--retry-fallback joint</code> imports the verified pretrim checkpoint and runs
+  joint MACSE on all retained copies with the saved refinement limit. It
+  bypasses enrichment. Try small cases first.</li>
+<li><code>--retry-fallback edges</code> imports verified pretrim and alignment checkpoints.
+  If MACSE edge trimming raises a Java string index exception, Twig keeps the
+  interval between the outermost occupied codons whose centered windows
+  meet the coverage threshold. Only complete A/C/G/T triplets contribute
+  coverage. The interval preserves interior gaps and markers. Inspect the
+  recorded one-based inclusive bounds before using the result. If no window
+  qualifies, this opt-in strategy records a rejection with the maximum
+  observed window coverage and preserves the original alignment.</li>
+</ul>
+<p>For example, request a 12 GiB heap for one worker in a 16 GiB allocation.
+Use a separate retry directory and leave the parent run unchanged.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="w">  </span>--retry-from<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="w">  </span>--groups<span class="w"> </span>OG4248<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="w">  </span>--enrichment-heap-gb<span class="w"> </span><span class="m">12</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="w">  </span>--workers<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a><span class="w">  </span>-o<span class="w"> </span>retry-enrichment/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a><span class="w">  </span>--slurm-init<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a><span class="w">    </span>cpus-per-task<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a><span class="w">    </span><span class="nv">mem</span><span class="o">=</span>16G<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a><span class="w">    </span><span class="nv">time</span><span class="o">=</span><span class="m">24</span>:00:00
+<a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a>
+<a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>sbatch<span class="w"> </span>retry-enrichment/align.sbatch
+</code></pre></div>
+<p>In a new profile, the
+optional settings <code>align-cds.fallback-on-enrichment-error</code> and
+<code>align-post.edge-index-fallback</code> enable recovery at the point of backend
+failure. Identity and sequence validation errors still stop processing.
+See <a href="../tree-infer/#extend-a-slurm-snapshot">incremental tree inference</a>.</p>
+<h2 id="continue-to-review-or-resume">Continue to review or resume</h2>
+<p>Find the most recent alignment command and its timing in <code>align.json</code>. Each accepted attempt also has a separate receipt in <code>invocations/</code>.</p>
+<p>Open a review while alignment is running or after it finishes. Inspect flagged families and publish a reviewed set of tree inputs from the browser. <a href="../align-review/">Review workflow</a></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>twig<span class="w"> </span>review<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span>--align<span class="w"> </span>aligned-profile-05/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">  </span>-o<span class="w"> </span>review/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">  </span>--ssh-host<span class="w"> </span>brain
+</code></pre></div>
+<p>To recover from an interruption, repeat the alignment command with the same inputs, profile and output directory, adding <code>--resume</code>. Twig checks the saved inputs, effective settings, alignment code, tool checksums and stage outputs before reusing work. Edits to other commands do not invalidate the run. For a run created before scoped code checks, add <code>--resume-source /path/to/original/src/twig/</code> once. Twig verifies that source against the old package-wide checksums and saves a compatibility record while preserving the identity of existing stage checkpoints. To compare a different profile, use a new output directory. Use <code>--groups</code> followed by family IDs to restrict a separate run to particular cases.</p>
+<p>When running <code>align-pre</code>, <code>align-cds</code> or <code>align-post</code> directly, keep the
+<code>.complete.json</code> receipt beside the output. Twig checks the input files,
+settings, implementation, tools and products before skipping a completed
+step. Both the NT and AA files must match for <code>align-post</code>. For older
+results without a receipt or when a checksum differs, choose a fresh
+output path. Use <code>--force</code> only if you intend to replace those products.
+Managed <code>twig align</code> runs continue to use their own checkpoints.</p>
+<h2 id="defer-unusually-expensive-families">Defer unusually expensive families</h2>
+<p>By default, every eligible family proceeds through the usual alignment stages.
+To reserve expensive families for a separate run, set one or more limits.
+These example thresholds illustrate scheduling choices. Choose limits for
+your own data and resource budget.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">    </span>-i<span class="w"> </span>prepared/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">    </span>-o<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">    </span>--defer-over-copies<span class="w"> </span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">    </span>--defer-over-nt<span class="w"> </span><span class="m">2000000</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="w">    </span>--defer-over-additions<span class="w"> </span><span class="m">75</span>
+</code></pre></div>
+<p>Twig checks <strong>after pretrimming</strong>, including when it restores a checkpoint.
+It defers a family if any count strictly exceeds the specified limit. Total
+nucleotides are summed over the retained CDSs. Predicted additions count
+uncertain copies only when there are enough intact taxa for a hybrid
+backbone. Insufficient shared sites can still trigger joint MACSE later.
+A small predicted count does not guarantee a fast alignment.</p>
+<p>Inspect <code>twig-pre/OG1/pre.nt.fa.complexity.json</code> for the counts, limits,
+input checksums and reasons. A deferred family keeps its pretrimmed FASTA
+and copy ledger. It receives no tree input until alignment succeeds. In
+a Slurm run, use <code>twig align -o aligned/ --retry-plan</code> to find the deferred
+IDs and create a separate run with the original settings and no limits.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>twig<span class="w"> </span>align<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">    </span>--retry-from<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">    </span>--groups<span class="w"> </span>OG1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">    </span>-o<span class="w"> </span>retries/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="w">    </span>--slurm-init
+</code></pre></div>
+<h3 id="inspect-an-exploratory-subdivision">Inspect an exploratory subdivision</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>twig<span class="w"> </span>align-resolve<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">    </span>-i<span class="w"> </span>aligned/twig-pre/OG1/pre.nt.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">    </span>-o<span class="w"> </span>previews/OG1/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="w">    </span>--target<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="w">    </span>--landmarks<span class="w"> </span><span class="m">64</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="w">    </span>--align-blocks
+</code></pre></div>
+<p>Twig selects diverse intact proteins, builds a ToyTree neighbor-joining
+guide using amino acid four-letter word distances, and partitions the
+guide into blocks. The target size is approximate. MAFFT aligns the
+assigned proteins when requested and Twig projects the original codons.
+Every input copy appears in <code>members.tsv</code>, including uncertain copies
+and weak or ambiguous placements. With too few distinct proteins Twig
+writes the ledger and the reason in <code>preview.json</code> without a guide.</p>
+<p>Check how many copies the preview covers. Compare gaps on the <strong>same
+copies</strong> within each block, dropping columns that are all gaps for that
+subset. A smaller gap fraction alone cannot establish a better tree.
+The guide has no species-tree constraint. Keep the full family for HGT
+review because a split could separate a transferred copy from its relatives.
+Preview files are never published as tree inputs.</p>
+<h3 id="use-species-context-for-deferred-families">Use species context for deferred families</h3>
+<p>After estimating a preliminary species tree from other families, you can
+test whether it changes the proposed subdivisions. Use Newick tip labels
+matching biological taxa in the pretrim evidence. Without that evidence,
+Twig reads the prefix before <code>__</code> in each copy ID.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>twig<span class="w"> </span>align-resolve<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="w">    </span>-i<span class="w"> </span>aligned/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">    </span>--deferred<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="w">    </span>--species-tree<span class="w"> </span>species/guide.nwk<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="w">    </span>-o<span class="w"> </span>guided-previews/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="w">    </span>--align-blocks
+</code></pre></div>
+<p><code>--deferred</code> reads the project's checksummed pretrim inputs for families
+whose latest receipt says <code>deferred</code>. Completed, failed and pending
+families are skipped. For one family, supply its <code>pre.nt.fa</code> and omit
+<code>--deferred</code>. Omit <code>--align-blocks</code> to inspect assignments without running
+MAFFT. Always choose a new output directory outside the alignment project.</p>
+<p>The species guide is optional. Twig evaluates cuts of the protein guide
+using unrooted species splits. It ignores branch lengths. A split earns
+credit if both proposed blocks contain at least two distinct taxa on
+<strong>each</strong> side of that species split. Each biological taxon counts once
+per block. Twig minimizes the absolute difference in estimated block sizes
+divided by the total, minus 0.2 times the fraction of represented internal
+splits that recur in both blocks. The weight is experimental. When the tree
+provides no informative split, the original balance criterion decides.</p>
+<p>A shared split can be consistent with an ancestral duplication. It cannot
+establish orthology or rule out transfer. The species tree never chooses
+a particular copy's nearest protein landmark. A new block boundary can
+still make two assignments nearly tied, leaving that copy unplaced.</p>
+<ul>
+<li>Start with <code>previews.json</code> for a project run. Each family has its own directory.</li>
+<li>Check <code>preview.json</code> under <code>species_context</code> for unmatched taxa, the guide
+  checksum, the alternatives at each cut and the overall impact.</li>
+<li>Inspect <code>comparison.tsv</code> for the sequence-only and guided block for each
+  copy. Compare lost and gained partners, since a block number can change
+  without changing its membership. A blank block means unplaced.</li>
+<li>Inspect <code>members.tsv</code> for the placement reason. Check lost relationships
+  against the full-family alignment or gene tree before using a subdivision.
+  The audit counts partners and does not score tree support.</li>
+</ul>
+<p>These previews leave the source family, review decisions and tree inputs
+unchanged. Measure runtime on identical copies before adopting a subdivision.
+Several small MAFFT runs can take longer than one joint alignment.</p>
+<h2 id="compare-addition-methods-experimental">Compare addition methods (experimental)</h2>
+<p>The default hybrid engine builds a protein backbone and adds uncertain
+copies with MACSE. When the backbone lacks enough independent taxa or
+shared sites, Twig aligns the family jointly with MACSE. This fallback
+applies to all three methods.</p>
+<table>
+<thead>
+<tr>
+<th>Hybrid enrichment</th>
+<th>Placement of uncertain copies</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>macse</code> (default)</td>
+<td>Add all uncertain copies with MACSE.</td>
+</tr>
+<tr>
+<td><code>guarded</code></td>
+<td>Try protein addition for intact copies with continuous local support. Keep short fragments, coding defects, explicit uncertainty and unresolved cases on MACSE.</td>
+</tr>
+<tr>
+<td><code>independent-local</code></td>
+<td>Place each supported copy against a fixed anchor and align similar insertions locally. Use MACSE for queries that lack adequate anchors or exceed the traceback limit.</td>
+</tr>
+</tbody>
+</table>
+<p>To test guarded placement on a completed pretrim, use a fresh output
+path and the evidence file for that exact CDS FASTA.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>twig<span class="w"> </span>align-cds<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="w">  </span>-i<span class="w"> </span>pre.nt.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="w">  </span>--pre-evidence<span class="w"> </span>pre.nt.fa.homolog-blocks.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="w">  </span>--engine<span class="w"> </span>hybrid<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="w">  </span>--enrichment-method<span class="w"> </span>guarded<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a><span class="w">  </span>-o<span class="w"> </span>trial/guarded.nt.fa
+</code></pre></div>
+<p>To reproduce an older profile requesting <code>adaptive</code>, <code>adaptive-evidence</code>,
+<code>local-frame</code> or <code>independent</code>, use the Twig revision recorded for that run.
+Twig rejects these retired settings before launching workers. Select a
+current method explicitly for new runs and compare the results before
+changing a production profile.</p>
+<h3 id="test-local-reading-frames-and-short-fragments">Test local reading frames and short fragments</h3>
+<p>Guarded placement checks competing frame hits against three independent
+peers. A shifted hit must score at most one fifth of the third strongest
+in-frame peer score to qualify for the local test. A weak shifted hit
+alone cannot clear the copy. Fragments shorter than 60% of the median
+intact backbone CDS length stay on MACSE.</p>
+<p>Twig chooses the original backbone sequence sharing the most distinct
+four-residue words with the three forward translations of each query.
+It requires three shared words. It then aligns the full query against
+that anchor with free overhangs on the anchor. A partial codon can change
+the reading frame and a later change can restore it. Guarded protein placement
+requires at least 25 paired positions, 70% identity across the query and
+50% identity in every 18-position query window. The thresholds are
+experimental. A locally similar anchor could still be a paralog.</p>
+<p>For <code>independent-local</code>, Twig projects each placement onto the original
+anchor columns. Insertions at a common boundary can add many columns
+when the anchors cover only part of long queries. Twig warns when the
+merge more than doubles alignment width. Inspect that alignment before
+tree inference. A warning does not exclude a copy or a family.</p>
+<p>With <code>independent-local</code>, Twig considers distinct inserts at the same boundary
+if they contain at least eight complete codons, no ambiguous bases and no
+stops. It groups similar peptides by shared four-residue words, aligns the
+peptides with MAFFT when needed and projects the original codons back.
+Every member must align across at least 80% of its length with at least
+70% identity at paired sites against the longest member. If any member
+fails, the group keeps separate columns. The original anchor placements
+and partial codons are fixed during this step.</p>
+<p>Look for <code>insertion_blocks</code> in the output's <code>.engine.json</code> file. Each attempted
+group reports the contributing copies, the zero-based nucleotide boundary in
+the backbone before inserting blocks, the outcome and the separate and
+aligned widths. An empty list means no group reached this test. Check the
+resulting codon pairings between copies. A narrower alignment alone does
+not establish homology. Use <a href="../align-calibrate/#compare-standard-and-guarded-placement">paired calibration</a>
+to evaluate the more conservative guarded method.</p>
+<p>Each comparison uses at most 32 MB for the traceback matrix by default.
+Use <code>--traceback-mb 64</code> to test a larger matrix. This is a per-pair limit
+in decimal megabytes. It does not limit total process memory. Twig records
+an explicit override in the settings and checks it on resume.</p>
+<p>Compare <code>placements</code> in the engine receipts. Look at <code>anchor</code>, <code>local_reason</code>,
+<code>local_frame.partial_codons</code>, <code>local_frame.minimum_window_identity</code> and
+<code>placed_by</code>. A partial codon in the local comparison is evidence for review.
+The marker count in the final alignment can differ when MACSE places that
+copy in a different context. Compare ungapped source positions before
+treating two markers as evidence of the same disruption.</p>
+<h3 id="check-for-missing-frameshift-evidence">Check for missing frameshift evidence</h3>
+<p>A single anchor may cover the middle of a copy well and miss a change of
+reading frame near one end. If your pretrim used <code>homolog-blocks</code>, you can
+ask the hybrid engine to recheck the intervals flagged for alternate-frame
+hits. For example, from a family's pretrim directory, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>twig<span class="w"> </span>align-cds<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="w">  </span>-i<span class="w"> </span>pre.nt.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="w">  </span>--pre-evidence<span class="w"> </span>pre.nt.fa.homolog-blocks.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="w">  </span>--engine<span class="w"> </span>hybrid<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a><span class="w">  </span>--enrichment-method<span class="w"> </span>independent-local<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a><span class="w">  </span>--audit-frames<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a><span class="w">  </span>-o<span class="w"> </span>audited.nt.fa
+</code></pre></div>
+<p>Open <code>audited.nt.fa.engine.json</code> and look under <code>frame_audit.copies</code>.
+Start with <code>paired_intervals</code> where <code>both_marked</code> is false. Three or more
+other taxa support the shifted translation near both ends, and the
+alignment lacks at least one corresponding marker. At the end of a CDS,
+the second marker can simply complete a partial codon. It does not prove
+that the original frame resumed. Inspect the peer IDs at both ends for
+possible paralogs. A pair describes one candidate interval.
+It cannot establish whether the cause was a biological change, an assembly
+error or an incomplete transcript.</p>
+<ul>
+<li><code>aligned_markers</code> records partial codons already present in the alignment.</li>
+<li><code>supported_events</code> records placements supported by at least two other
+  taxa. A match requires the same number of missing bases within three
+  nucleotides of the proposed offset.</li>
+<li>Offsets count from zero in the ungapped <strong>pretrimmed CDS</strong>. Intervals
+  include the start and exclude the end. Use the retained intervals in
+  the pretrim evidence to relate these positions to the original CDS.</li>
+</ul>
+<p>The check is opt-in and leaves the sequences, alignment and filters
+unchanged. It only examines copies with alternate-frame pretrim evidence.
+An empty result does not rule out disruption.</p>
+<p>When you use a saved profile with <code>"audit-frames": true</code> in <code>align-cds</code>,
+the family workflow also writes <code>twig-post/&lt;family&gt;/filtered.frames.tsv</code>.
+The table keeps one row per copy that entered codon alignment, including
+copies later excluded. Each event in the <code>events</code> JSON field has <strong>one-based</strong>
+source and pretrimmed nucleotide positions and raw and filtered codon
+numbers. The underlying <code>paired_intervals</code> field keeps the engine's
+zero-based offsets. A missing filtered position means the copy or column
+was removed, its placement was ambiguous, or no filtered alignment was
+available. Check <code>projection</code> before interpreting that site.</p>
+<p>Open <a href="../align-review/#reading-frame-evidence">Twig review</a> to inspect the
+events. Targeted rescue and transcript reference review preserve the
+original observations in <code>baseline-frames.tsv</code>. Use those coordinates
+only with the baseline alignment.</p>
+<h3 id="compare-short-interval-trimming">Compare short-interval trimming</h3>
+<p>The default <code>reviewed</code> policy leaves terminal proposals for inspection.
+To test the experimental <code>reviewed-short</code> policy on the same family, run</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>twig<span class="w"> </span>align-pre<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="w">  </span>-i<span class="w"> </span>family.cds.fa<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="w">  </span>--trim-method<span class="w"> </span>homolog-blocks<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="w">  </span>--fragment-policy<span class="w"> </span>reviewed-short<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="w">  </span>-o<span class="w"> </span>short.nt.fa
+</code></pre></div>
+<p>In a prepared study, compare <code>--vary align-pre.fragment-policy=reviewed,reviewed-short</code>
+during calibration. This also passes along the sample metadata. A FASTA
+alone cannot identify a genome-backed sample. Use the prepared workflow
+when genomic evidence is available.</p>
+<p>The experimental policy adds a check for short, whole-codon intervals
+within the configured review thresholds and 24–120 nt. Internal candidates
+need a stop and concordant skips across the same interval. Terminal
+candidates need evidence of a coding boundary, such as a start after an
+upstream stop. The check requires at least three independent taxon labels
+and honors higher coverage requirements. At least seven of ten residues
+on each available flank must match per supporting hit. A competing
+reference match, alternate frame, partial CDS or native genome evidence
+prevents the additional trim.</p>
+<p>Inspect <code>fragment_review[].short_review</code> under each sequence in
+<code>short.nt.fa.homolog-blocks.json</code>. Coordinates are zero-based and
+half-open. Check <code>applied</code>, the original call, stop positions, supporting
+taxa and <code>retained_intervals</code>. The input remains intact. A trimmed stop
+can reflect a real disruption, so compare the original sequence before
+interpreting an apparent recovery. Existing uncertainty flags remain
+available to the alignment engine.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

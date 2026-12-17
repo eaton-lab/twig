@@ -1,0 +1,4 @@
+group	min_taxa	taxa
+parasites	3	Castilleja_foliolosa,Cuscuta_australis,Cuscuta_epithymum,Cuscuta_europaea,Orobanche_cumana,Orobanche_gracilis,Orobanche_hederae,Phelipanche_aegyptica,Phtheirospermum_japonicum,Striga_asiatica,Striga_hermonthica
+outgroups	3	Amborella_trichopoda,Aquilegia_coerula,Arabidopsis_thaliana,Brachypodium_distachyon,Glycine_max,Hordeum_vulgare,Medicago_truncatula,Oryza_sativa,Prunus_persica,Zea_mays
+background	10	@others

@@ -1,0 +1,62 @@
+{
+  "preferred_profile": "settings/profile-04.json",
+  "by_engine": {
+    "macse": {
+      "preferred_profile": "settings/profile-04.json",
+      "tied_best": [
+        "profile-04"
+      ],
+      "eligible": 200,
+      "mean_utility": 0.98155698,
+      "estimated_serial_seconds": 50223.4
+    },
+    "hybrid": {
+      "preferred_profile": null,
+      "tied_best": []
+    }
+  },
+  "tied_best": [
+    "profile-04"
+  ],
+  "shared_codon_weight": 0.5,
+  "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. An ineligible family scores zero. For an eligible family, weight the fraction of its best shared-codon count across tested eligible profiles, and give the remaining weight to callable taxon-codon occupancy over all input taxa. A shared codon is callable in at least half of input taxa (rounded up, minimum two). Prefer preset defaults on a score tie, then grid order. This measures alignment coverage, not independent homology support.",
+  "ranking": [
+    {
+      "setting": "profile-04",
+      "engine": "macse",
+      "evaluable": true,
+      "eligible": 200,
+      "mean_utility": 0.98155698,
+      "estimated_serial_seconds": 50223.4,
+      "default": false
+    },
+    {
+      "setting": "profile-03",
+      "engine": "macse",
+      "evaluable": true,
+      "eligible": 200,
+      "mean_utility": 0.82163975,
+      "estimated_serial_seconds": 50226.22,
+      "default": false
+    },
+    {
+      "setting": "profile-01",
+      "engine": "hybrid",
+      "evaluable": false,
+      "eligible": 198,
+      "mean_utility": null,
+      "estimated_serial_seconds": 3882.81,
+      "default": true
+    },
+    {
+      "setting": "profile-02",
+      "engine": "hybrid",
+      "evaluable": false,
+      "eligible": 198,
+      "mean_utility": null,
+      "estimated_serial_seconds": 3877.05,
+      "default": false
+    }
+  ],
+  "comparison_sha256": "b727e44c71c3e268bc42ca5c1179406a605a65d686f45bccd20677ddaa5c1a5d"
+}

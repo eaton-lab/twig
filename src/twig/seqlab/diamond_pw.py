@@ -49,7 +49,10 @@ def _json(path, data):
 
 def _inputs(args):
     from twig.seqlab.phases import _identity
+    from twig.utils.ingested import require_ingested
 
+    if not getattr(args, "check_only", False):
+        require_ingested(args.samples, "search")
     rows = list(_sample_rows(args.samples, {"pep"}))
     if missing := [row["taxon"] for row in rows if not row.get("pep")]:
         raise TwigError(
@@ -778,6 +781,10 @@ def _run_search(args, started_at, started):
     if (args.outdir / "slurm-plan.json").is_file():
         raise TwigError("Use -o with --batch to run an initialized Slurm search")
     if args.check_only:
+        logger.warning(
+            "--check-only is deprecated: twig ingest now runs these checks and "
+            "more. It will be removed in a later release."
+        )
         logger.info("Checking DIAMOND inputs from {}", args.samples)
     elif args.plan:
         logger.info("Planning DIAMOND search from {} in {}", args.samples, args.outdir)

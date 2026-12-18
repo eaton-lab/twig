@@ -463,6 +463,18 @@ def _prepare(args):
             "Use an explicit grouped MCL TSV with --unassigned or --infer-unassigned"
         )
     sample_path = args.samples.resolve(strict=True)
+    if args.groups is None:
+        print(
+            "[prepare] Running twig graft without --groups is deprecated: twig "
+            "ingest now runs these input checks. It will be removed in a later "
+            "release.",
+            file=sys.stderr,
+            flush=True,
+        )
+    else:
+        from twig.utils.ingested import require_ingested
+
+        require_ingested(sample_path, "graft")
     sample_pin = _sha256(sample_path)
     samples = _read_samples(sample_path)
     print(
@@ -543,7 +555,7 @@ def _prepare(args):
                 if unresolved:
                     raise TwigError(
                         f"Unresolved CDS links by sample: {unresolved}. "
-                        "Run twig graft without --groups to review id-link-review.tsv."
+                        "Run twig ingest and review its review/id-link-review.tsv."
                     )
         crosswalk_pin = _sha256(crosswalk) if crosswalk else None
         links = _protein_links(samples, crosswalk) if crosswalk else {}

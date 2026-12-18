@@ -16,14 +16,14 @@ below apply to both execution modes. [Running Twig on HPC](hpc.md)
 
 | Command | Output passed to the next stage |
 | --- | --- |
-| [`diamond-pw`](diamond-pw.md) | Completed search directory with directed hits, inventory, and receipt. |
+| [`search`](search.md) | Completed search directory with directed hits, inventory, and receipt. |
 | [`families`](families.md) | Native `memberships.tsv`. |
-| [`prepare`](prepare.md) | Prepared CDS, isoform parents, and eligible-family work list. |
+| [`graft`](graft.md) | Prepared CDS, isoform parents, and eligible-family work list. |
 | [`align-calibrate`](align-calibrate.md), optional | A selected profile under `settings/` to use with `align --settings`. |
 | [`align`](align.md) | Filtered codon alignments and per-family and per-copy ledgers. |
 | [`review`](align-review.md) | Published `gene-trees/input-manifest.tsv` and the selected FASTAs. |
-| [`tree-infer`](tree-infer.md) | Unrooted gene trees and the copy-to-taxon ledger. |
-| [`tree-root`](tree-root.md) | Rooted trees and root-edge scores, using a supplied rooted species tree. |
+| [`infer-gtrees`](infer-gtrees.md) | Unrooted gene trees and the copy-to-taxon ledger. |
+| [`root-gtrees`](root-gtrees.md) | Rooted trees and root-edge scores, using a supplied rooted species tree. |
 
 ## Search proteins, infer families, and export CDS
 
@@ -33,10 +33,10 @@ ORF exports and a Corset parent map for each voucher. Run the preflight before
 starting the search.
 
 ```bash
-twig diamond-pw --samples samples.tsv --check-only
-twig diamond-pw --samples samples.tsv -o search --jobs 4 --threads 8
+twig search --samples samples.tsv --check-only
+twig search --samples samples.tsv -o search --jobs 4 --threads 8
 twig families --search search -o families --scoring pair-fit --inflation 1.2 --threads 12
-twig prepare \
+twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
   --min-taxa 6 \
@@ -44,22 +44,22 @@ twig prepare \
   -o prepared/
 ```
 
-1. [`twig diamond-pw`](diamond-pw.md) writes the completed `search/`
+1. [`twig search`](search.md) writes the completed `search/`
    directory with directed hits, the protein inventory, and the search receipt.
 2. [`twig families`](families.md) consumes that directory and writes
    `families/memberships.tsv` and its companion receipt.
-3. [`twig prepare`](prepare.md) combines the native memberships with the CDS
+3. [`twig graft`](graft.md) combines the native memberships with the CDS
    and parent information from the manifest. The pilot's
    `prepared/orthogroups/selection/eligible.tsv` lists **15,410 families**
    that passed the six-voucher rule before alignment.
 
 Check the translation audit and the coverage work list in `prepared/` before
 starting alignments. For a study with focal-taxon and outgroup requirements,
-use a [coverage map](prepare.md#require-coverage-in-particular-taxon-sets).
+use a [coverage map](graft.md#require-coverage-in-particular-taxon-sets).
 
 ## Calibrate and align
 
-For a complete run on 50 public plant genomes, see the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes), the [200-family hybrid calibration](align-calibrate.md#replaying-the-original-12-profile-comparison-on-200-families), and the [alignment run using the selected profile](align.md).
+For a complete run on 50 public plant genomes, see the [graft example](graft.md#worked-example-200-families-from-50-plant-genomes), the [200-family hybrid calibration](align-calibrate.md#replaying-the-original-12-profile-comparison-on-200-families), and the [alignment run using the selected profile](align.md).
 
 By default, `twig align` uses reviewed homolog-blocks for pretrimming, hybrid
 codon alignment, and trimAl for post-filtering. Hybrid aligns clean CDSs by
@@ -263,7 +263,7 @@ twig review --align alignments -o review --ssh-host brain
 Open the private URL using the printed SSH forwarding command. Families
 appear as their alignment receipts are published. Inspect flagged copies,
 record holds or membership decisions, then publish a snapshot and run the
-`twig tree-infer` command shown in the browser. The session can watch the
+`twig infer-gtrees` command shown in the browser. The session can watch the
 resulting trees. [Interactive review and evidence](align-review.md)
 
 For batch review, create a worksheet from the completed alignments. Review
@@ -273,7 +273,7 @@ its exceptions and record decisions and reasons before applying it.
 twig review worksheet --align alignments -o worksheet
 # Review and edit worksheet/exceptions.tsv before applying it.
 twig review apply --align alignments --worksheet worksheet/exceptions.tsv -o reviewed
-twig tree-infer \
+twig infer-gtrees \
   -i reviewed/ \
   --threads 2 \
   --workers 2 \
@@ -286,7 +286,7 @@ review ledger. Tree inference consumes `reviewed/` and uses IQ-TREE to infer
 one supported unrooted nucleotide tree per selected family. Inspect
 `gene-trees/trees.tsv` and the corresponding copy ledger.
 [Batch review decisions](align-review.md#batch-review-with-an-editable-worksheet) ·
-[Tree inference and outputs](tree-infer.md)
+[Tree inference and outputs](infer-gtrees.md)
 
 ## Root the gene trees
 
@@ -295,7 +295,7 @@ format. Species tree tip labels must match the taxon labels in the copy
 ledger, including voucher labels if the study uses them.
 
 ```bash
-twig tree-root --inferred gene-trees --species-tree species-rooted.nwk -o gene-roots
+twig root-gtrees --inferred gene-trees --species-tree species-rooted.nwk -o gene-roots
 ```
 
 For a live review, use the output directory of the published tree-inference
@@ -304,4 +304,4 @@ command as `--inferred`.
 The command scores possible root edges by reconciliation against the species
 tree and reports the optimal placements. Inspect tied optima before
 interpreting the history of a family.
-[Root scoring and outputs](tree-root.md)
+[Root scoring and outputs](root-gtrees.md)

@@ -56,7 +56,7 @@ The genome and transcriptome guides explain how to prepare these optional
 files. An `assembler_parent_map` applies to a transcriptome sample, and a
 `transcripts` file requires a transcript-coordinate annotation and CDS.
 An annotated relative used for external placements alone belongs in a
-[separate reference manifest](prepare.md#register-a-reference-for-later-review).
+[separate reference manifest](graft.md#register-a-reference-for-later-review).
 
 ## Check the inputs
 
@@ -66,13 +66,13 @@ headers available for review. Use the same taxon labels, PEP records, and PEP
 order through search and preparation.
 
 ```bash
-twig diamond-pw \
+twig search \
   --samples samples.tsv \
   --check-only
 ```
 
 ```bash
-twig prepare \
+twig graft \
   --samples samples.tsv \
   -o input-review/
 ```

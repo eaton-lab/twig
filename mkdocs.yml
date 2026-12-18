@@ -26,24 +26,26 @@ nav:
       - reference-genome-data.md
       - transcriptome-data.md
     - Commands:
-      - diamond-pw.md
+      - ingest.md
+      - search.md
       - families.md
-      - prepare.md
-      - Reference mapping with prepare: reference-map.md
-      - families-refine.md
-      - align-calibrate.md
+      - graft.md
+      - Reference mapping with graft: reference-map.md
       - align.md
       - align-review.md
-      - tree-infer.md
-      - species-tree.md
-      - tree-root.md
+      - infer-gtrees.md
+      - infer-sptree.md
+      - root-gtrees.md
+    - Command name changes: migration.md
   - Example runs:
     - examples/reference-genome-panel.md
     - examples/transcriptome-panel.md
     - examples/mixed-genome-panel.md
   - Running on HPC: hpc.md
   - Supplemental tools:
-    - locus-revise.md
+    - revise.md
+    - families-refine.md
+    - align-calibrate.md
     - hgt-evidence.md
     - locus-validation.md
     - locus-summary.md
@@ -54,3 +56,12 @@ nav:
     - tree-filter.md
     - csubst.md
   - releases.md
+
+not_in_nav: |
+  /diamond-pw.md
+  /prepare.md
+  /locus-revise.md
+  /tree-infer.md
+  /species-tree.md
+  /tree-root.md
+  /extract.md

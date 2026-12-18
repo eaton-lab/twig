@@ -1,7 +1,7 @@
 # twig families
 
 `twig families` builds a protein similarity graph from a completed
-[`twig diamond-pw`](diamond-pw.md) search and clusters it with Markov
+[`twig search`](search.md) search and clusters it with Markov
 clustering (MCL). Provide the whole search directory, including its
 `search.json`, `inventory.tsv`, and all directed hits. Put `mcl` on your PATH
 or pass its executable path with `--mcl`.
@@ -53,7 +53,7 @@ In the 16-genome benchmark, both modes used the same archived DIAMOND hits on
 Moto at inflation 1.2. `pair-fit` reproduced all 28,626 archived OrthoFinder
 MCL families by membership. `geometric-rbh` produced 17,790 families, of which
 10,093 matched an archived family exactly. These counts measure agreement
-with the archived partition. The [CDS handoff and coverage example](prepare.md#require-coverage-in-particular-taxon-sets)
+with the archived partition. The [CDS handoff and coverage example](graft.md#require-coverage-in-particular-taxon-sets)
 shows how the `pair-fit` families were used on brain.
 
 ## Inspect outputs and export CDS
@@ -66,6 +66,6 @@ shows how the `pair-fit` families were used on brain.
 | `mcl.log` | MCL process output. |
 
 Keep `memberships.tsv` beside `twig-families.json`. Give only the membership
-table to [`twig prepare`](prepare.md#export-cds-for-a-native-family-run) using
+table to [`twig graft`](graft.md#export-cds-for-a-native-family-run) using
 `--groups`. Preparation exports CDS and applies the study's taxon coverage
 rules. Alignment handles isoform selection.

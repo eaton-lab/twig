@@ -8,7 +8,7 @@ twig hgt-evidence --samples samples.tsv --anchors anchors.tsv \
     -o neighborhood-review
 ```
 
-Use the same sample labels and releases as in `twig prepare`. The sample manifest supplies the protein FASTA, genomic GFF and genome FASTA using the `pep`, `gff` (or `annotation`) and `genome` columns. Paths may be absolute or relative to the manifest. Each reviewed parent map links the FASTA protein to its source gene and contig. Transcriptome-only samples and incomplete bundles are recorded as unassessed.
+Use the same sample labels and releases as in `twig graft`. The sample manifest supplies the protein FASTA, genomic GFF and genome FASTA using the `pep`, `gff` (or `annotation`) and `genome` columns. Paths may be absolute or relative to the manifest. Each reviewed parent map links the FASTA protein to its source gene and contig. Transcriptome-only samples and incomplete bundles are recorded as unassessed.
 
 Supply a tab-separated anchor table. In the source assembly, the focal gene must lie wholly between the two specified genes in increasing genomic coordinates. Use exact IDs from the source PEP file. Each row defines one comparison.
 

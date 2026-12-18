@@ -1,12 +1,12 @@
 # twig align
 
-Use `twig align` to turn each eligible family's CDS into a filtered nucleotide alignment and its corresponding amino-acid alignment. Twig trims poorly supported sequence and selects isoform representatives where it has parent evidence, aligns the retained CDS, and filters alignment columns. It then reapplies the taxon coverage rule from `prepare` to the surviving copies. Each submitted copy has a row in the final decision table.
+Use `twig align` to turn each eligible family's CDS into a filtered nucleotide alignment and its corresponding amino-acid alignment. Twig trims poorly supported sequence and selects isoform representatives where it has parent evidence, aligns the retained CDS, and filters alignment columns. It then reapplies the taxon coverage rule from `graft` to the surviving copies. Each submitted copy has a row in the final decision table.
 
-Twig automatically uses [reference placements from prepare](reference-map.md) to protect distinct projected loci during isoform selection. Use `--split-copies` in a separate output project for supported candidate copies from native neighborhoods or reference placements. To align high-confidence copies before screening held samples, see [core-first copy alignment](reference-map.md#core-first-copy-alignment). In that workflow, [`core-audit.tsv`](reference-map.md#reviewing-core-placements-and-coverage) tracks placements, frame reassessments and short sequences through post-filtering.
+Twig automatically uses [reference placements from graft](reference-map.md) to protect distinct projected loci during isoform selection. Use `--split-copies` in a separate output project for supported candidate copies from native neighborhoods or reference placements. To align high-confidence copies before screening held samples, see [core-first copy alignment](reference-map.md#core-first-copy-alignment). In that workflow, [`core-audit.tsv`](reference-map.md#reviewing-core-placements-and-coverage) tracks placements, frame reassessments and short sequences through post-filtering.
 
 With copy evidence, Twig screens assembled transcripts for **switches between copies** before splitting a family or choosing isoforms. Check `locus-inputs/copy-switches.tsv` for the proposed action and the two supported intervals in original CDS coordinates (one-based, inclusive). This screen also runs without `--core-first` or `--split-copies`. Families without at least two sufficiently supported copy labels skip the screen. Genome models can contribute evidence but are never withheld by this screen.
 
-- **hold** means Twig withholds the transcript if it wins representative selection. Other isoforms stay available for [RNA revision](locus-revise.md#checking-transcript-switches-with-rna-reads). Twig does not promote an unchecked runner-up. The pre-alignment event journal records actual exclusions under `copy_switch`.
+- **hold** means Twig withholds the transcript if it wins representative selection. Other isoforms stay available for [RNA revision](revise.md#checking-transcript-switches-with-rna-reads). Twig does not promote an unchecked runner-up. The pre-alignment event journal records actual exclusions under `copy_switch`.
 - **review** leaves ordinary selection intact. Inspect the candidate before inferring a biological event. All input isoforms appear in `copy-assignments.tsv`, so the number of flags can exceed the number of withheld representatives.
 
 Each informative 21-mer needs votes from at least three other biological taxa and at least five times as many votes as all competing copies combined. A strong flag requires just two supported blocks, each spanning at least 90 bases with at least 20 informative words including three non-overlapping words. The foreign block must also contain a 90-base exact match to a competing copy in the same sample. These are screening heuristics. A flag alone cannot distinguish an assembly error from genuine sequence sharing.
@@ -16,7 +16,7 @@ prepared batches and requesting resources for an alignment array.
 
 ## Worked example — 200 public plant families
 
-Start in the project directory from the [prepare example](prepare.md#worked-example-200-families-from-50-plant-genomes). A plain `twig align` uses reviewed homolog-blocks trimming with three peer taxa, hybrid codon alignment with a three-taxon, 25-site backbone minimum, and trimAl's `automated1`. MACSE pretrimming is opt-in.
+Start in the project directory from the [graft example](graft.md#worked-example-200-families-from-50-plant-genomes). A plain `twig align` uses reviewed homolog-blocks trimming with three peer taxa, hybrid codon alignment with a three-taxon, 25-site backbone minimum, and trimAl's `automated1`. MACSE pretrimming is opt-in.
 
 The [12-profile calibration](align-calibrate.md#replaying-the-original-12-profile-comparison-on-200-families) selected profile 05 for these families. It raises the minimum shared backbone length to 40 amino acids and uses `gappyout` for post-filtering. Pass the calibration directory with `--settings` to use its saved recommendation. Twig verifies the selected profile against the calibration and records its path and checksum in `run.json`. Pass a profile JSON to choose a specific profile. Twig reads the coverage rule and isoform parent maps from the prepared project.
 
@@ -283,7 +283,7 @@ Inspect `twig-post/<family>/filtered.adaptive.json` for one-based inclusive
 codon coordinates in the primary alignment, scores and reasons. When eligible,
 `filtered.candidates/local/` contains a separate preview omitting all proposed
 intervals together. [Inspect the highlights](align-review.md#inspect-divergent-blocks)
-or [test tree sensitivity](tree-infer.md#test-tree-sensitivity-to-divergent-blocks).
+or [test tree sensitivity](infer-gtrees.md#test-tree-sensitivity-to-divergent-blocks).
 
 ### Preview insertions, divergent blocks and individual copy masks
 
@@ -495,7 +495,7 @@ across plausible alignments before interpreting sensitive calls.
 In `twig review`, choose **Homology previews** to find available alternatives.
 Look for a consistent reading frame and homologous flanks before interpreting
 a difference. The preview files are in `filtered.candidates/local/`. Use
-[tree sensitivity](tree-infer.md#test-tree-sensitivity-to-divergent-blocks)
+[tree sensitivity](infer-gtrees.md#test-tree-sensitivity-to-divergent-blocks)
 to compare topologies. A different topology alone cannot validate an edit.
 
 ## Check whether an insertion aligns across lineages
@@ -828,7 +828,7 @@ separate comparison that realigns blocks and removes entire columns, use
 Use `--groups` followed by exact eligible IDs. Use `--group-range 1:100` to
 select eligible OG labels by their numeric suffix, including both endpoints.
 Both `OG100` and older labels such as `OG0000100` are read as ID 100 for
-selection. Twig preserves the labels written by `prepare`.
+selection. Twig preserves the labels written by `graft`.
 
 For independent jobs, prefer the zero-based `batch` assignments in
 `orthogroups/selection/eligible.tsv`. Prepare distributes groups by size
@@ -844,7 +844,7 @@ twig align \
 ```
 
 Give each batch its own output directory. After any batch has completed a locus,
-[tree-infer](tree-infer.md) can read the disjoint batch outputs in one run.
+[infer-gtrees](infer-gtrees.md) can read the disjoint batch outputs in one run.
 Live review can likewise share a session across disjoint alignment outputs
 with the same coverage rules.
 
@@ -998,7 +998,7 @@ In a new profile, the
 optional settings `align-cds.fallback-on-enrichment-error` and
 `align-post.edge-index-fallback` enable recovery at the point of backend
 failure. Identity and sequence validation errors still stop processing.
-See [incremental tree inference](tree-infer.md#extend-a-slurm-snapshot).
+See [incremental tree inference](infer-gtrees.md#extend-a-slurm-snapshot).
 
 ## Continue to review or resume
 

@@ -382,7 +382,7 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
     -o retained-copies/
 
 Guide
-  https://eaton-lab.org/twig/locus-revise/"""
+  https://eaton-lab.org/twig/revise/"""
     io = result.add_argument_group("Input and output")
     tools = result.add_argument_group("Executables and cache")
     trial = result.add_argument_group("Revision trials")

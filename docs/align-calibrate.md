@@ -1,6 +1,6 @@
 # twig align-calibrate
 
-Use `align-calibrate` after `prepare` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.
+Use `align-calibrate` after `graft` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.
 
 Twig uses [reference placements](reference-map.md) from the prepared directory automatically. If using a separate map, pass the same `--reference-map EXTRA/` to calibration and alignment. The calibration receipt pins the evidence separately from the settings.
 
@@ -159,7 +159,7 @@ unchanged.
 
 This archived run tested the three fixed trimAl algorithms. Use these explicit axes to repeat it. Omit the three `--vary` lines for the expanded grid with 4,000 trials on the same 200 families. The archived scores do not include adaptive or local filtering.
 
-The [prepared example](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run
+The [prepared example](graft.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run
 
 ```bash
 twig align-calibrate \
@@ -205,7 +205,7 @@ A separate control used OG0010936 to check the fallback controls. Requiring 100 
 
 **Earlier hybrid versus joint-MACSE benchmark.** This explicit grid is useful for comparing alignment engines. The [current default calibration](#replaying-the-original-12-profile-comparison-on-200-families) tunes the hybrid workflow.
 
-The [public plant panel](prepare.md#worked-example-200-families-from-50-plant-genomes) contains 200 families from 50 genome-backed samples. The project requires at least three parasite taxa, three named outgroups and ten other taxa in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and **800 family trials**. The lookup order is the order of the two `--vary` axes and the values within them.
+The [public plant panel](graft.md#worked-example-200-families-from-50-plant-genomes) contains 200 families from 50 genome-backed samples. The project requires at least three parasite taxa, three named outgroups and ten other taxa in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and **800 family trials**. The lookup order is the order of the two `--vary` axes and the values within them.
 
 ```bash
 twig align-calibrate \
@@ -220,7 +220,7 @@ twig align-calibrate \
   > calibration.stdout.log 2> calibration.log
 ```
 
-`-i` points at the completed `prepare` directory. Twig verifies the CDS and parent-map checksums, then samples the eligible families in seeded order. Automatic sampling defaults to eight families, at most 32 members and at most 3,000 bases in the longest CDS. Here the size limits admit the whole example panel. For a larger project, sample a panel that includes the family sizes and sequence problems you expect in production.
+`-i` points at the completed `graft` directory. Twig verifies the CDS and parent-map checksums, then samples the eligible families in seeded order. Automatic sampling defaults to eight families, at most 32 members and at most 3,000 bases in the longest CDS. Here the size limits admit the whole example panel. For a larger project, sample a panel that includes the family sizes and sequence problems you expect in production.
 
 The log shows the panel size at startup and confirms all trials were accounted for. Twig returned a nonzero exit status because two families had incomplete hybrid alignments. It still wrote the trial records and ranking.
 

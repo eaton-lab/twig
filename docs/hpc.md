@@ -5,9 +5,9 @@ The workflow guide shows direct commands so you can see what each stage reads
 and writes. Switching to Slurm changes how work is scheduled. The search,
 prepared-family, alignment, and tree directories still serve as the handoffs.
 
-Twig can generate Slurm arrays for `diamond-pw`, reference mapping in `prepare`, `align` and `tree-infer`
-with `--slurm-init`. Run `families` and `prepare` as individual jobs in compute
-allocations. For references, see the [three-stage submission example](reference-map.md#prepare-on-a-compute-node). Review the alignments before submitting tree inference.
+Twig can generate Slurm arrays for `search`, reference mapping in `graft`, `align` and `infer-gtrees`
+with `--slurm-init`. Run `families` and `graft` as individual jobs in compute
+allocations. For references, see the [three-stage submission example](reference-map.md#graft-on-a-compute-node). Review the alignments before submitting tree inference.
 Run initialization with Twig and its tools available, using a new output
 directory on a filesystem shared by the compute nodes. Use a compute allocation
 for initialization if your cluster restricts work on login nodes. Activate the
@@ -22,12 +22,12 @@ ready. The last successful batch publishes the project-wide results.
 
 | Stage | How to run it on Slurm | Check before continuing |
 | --- | --- | --- |
-| `diamond-pw` | Initialize and submit the search array. | `search/search.json` is present. |
-| `families` → `prepare` | Run each command in a compute allocation, or put both commands in an `sbatch` script with `set -euo pipefail`. | `families/memberships.tsv` and the prepared eligible work list are present. |
+| `search` | Initialize and submit the search array. | `search/search.json` is present. |
+| `families` → `graft` | Run each command in a compute allocation, or put both commands in an `sbatch` script with `set -euo pipefail`. | `families/memberships.tsv` and the prepared eligible work list are present. |
 | `align` | Initialize and submit an array from the prepared work list. | Inspect `alignments/families.tsv`, `copies.tsv`, and any families that lost coverage. |
 | `review` | Review the worksheet or publish from an interactive session. | `reviewed/gene-trees/input-manifest.tsv` contains the alignments selected for inference. |
-| `tree-infer` | Initialize an array from the published review handoff. | Inspect `gene-trees/trees.tsv` for failed and held families. |
-| `tree-root` | Run in a compute allocation with the rooted species tree. | Inspect the per-family rooting results and tied optima. |
+| `infer-gtrees` | Initialize an array from the published review handoff. | Inspect `gene-trees/trees.tsv` for failed and held families. |
+| `root-gtrees` | Run in a compute allocation with the rooted species tree. | Inspect the per-family rooting results and tied optima. |
 
 Use `sbatch --dependency=afterok:ARRAY_JOB_ID next.sbatch` for a follow-on
 job whose prerequisites are fully automatic. Include a check for the expected
@@ -47,7 +47,7 @@ running jobs when setting the array cap.
 | Setting | What it controls |
 | --- | --- |
 | Batch count | How Twig divides the work. The array indices must cover every planned batch exactly once. If you omit `array=`, Twig writes the indices for you. |
-| `cpus-per-task` | CPUs requested by each array task. For `diamond-pw`, match this to `--jobs × --threads`. |
+| `cpus-per-task` | CPUs requested by each array task. For `search`, match this to `--jobs × --threads`. |
 | `mem` | Memory requested for the task, shared by its processes. Twig's generated arrays request one node per task. |
 | `time` | Walltime limit for each task. Choose a limit that gives heavier batches headroom and qualifies for the target partition. |
 | `array=0-31%8` | Run batches 0 through 31 with at most eight active tasks. The cap is independent of CPUs per task. At four CPUs per task this array can request up to 32 CPUs at once. |
@@ -63,8 +63,8 @@ use the measured resource usage to adjust future requests.
 Keep outputs on the shared project volume and temporary files on node-local
 disk. DIAMOND, MAFFT, MACSE and IQ-TREE can write gigabytes of short-lived
 files. When many array tasks write them over NFS, GPFS or Lustre, every task
-can slow down or stall. `diamond-pw`, `diamond-bl`, `prepare`, `align` and
-`tree-infer` choose one directory per run, in this order:
+can slow down or stall. `search`, `diamond-bl`, `graft`, `align` and
+`infer-gtrees` choose one directory per run, in this order:
 
 | Order | Source | If unsuitable |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ twig align -i prepared/ -o aligned/ \
 The template then exports `TWIG_TMPDIR="/local/slurm-job-${SLURM_JOB_ID}"`
 before running Twig. For your own scripts, export `TWIG_TMPDIR` yourself.
 
-## diamond-pw on Slurm
+## search on Slurm
 
 Twig keeps all queries for a target proteome in the same batch so they can
 reuse its database. It balances batches using an estimate based on residue
@@ -127,7 +127,7 @@ partition. For a smaller manifest, set the explicit array range to match the
 planned batch count, or omit the `array=` line and let Twig generate it.
 
 ```bash
-twig diamond-pw \
+twig search \
   -i samples.tsv \
   -o search/ \
   --batches 30 \
@@ -157,7 +157,7 @@ with four threads each. Those are starting requests for the full dataset.
 cd /burg/dsi/users/de2356/Pedicularis-twig/
 conda activate twig-dev
 
-twig diamond-pw \
+twig search \
   -i samples.tsv \
   -o HITS-FULL/ \
   --batches 64 \
@@ -174,13 +174,13 @@ twig diamond-pw \
 
 Initialization produces `HITS-FULL/diamond-pw.sbatch`. When the array
 finishes, use `HITS-FULL/` as input to [`twig families`](families.md).
-See [`twig diamond-pw`](diamond-pw.md) for the search outputs and resume
+See [`twig search`](search.md) for the search outputs and resume
 behavior.
 
 ## Align on Slurm
 
 `twig align --slurm-init` uses the nonempty batch assignments produced by
-[`twig prepare`](prepare.md). Choose the number of batches at prepare time and
+[`twig graft`](graft.md). Choose the number of batches at graft time and
 choose the alignment worker count for each array task. For example, use
 `--workers 4` with four CPUs per task. Choose memory and walltime using
 representative large families, including families that take the MACSE fallback
@@ -213,10 +213,10 @@ submission.
 After publishing the reviewed alignments, budget CPUs per array task as
 `--workers` × `--threads`. Tree inference verifies the selected FASTAs and
 copy identities. Its output is the same input used by
-[`twig tree-root`](tree-root.md) in the direct workflow.
+[`twig root-gtrees`](root-gtrees.md) in the direct workflow.
 
 ```bash
-twig tree-infer \
+twig infer-gtrees \
   -i reviewed/ \
   --workers 2 \
   --threads 2 \

@@ -190,7 +190,7 @@ were predicted on the two transcripts above.
     TRINITY_DN7902_c1_g1_i2.p1	Clusters-42.1
     ```
 
-`twig prepare` uses the supplied assembler map as the effective parent
+`twig graft` uses the supplied assembler map as the effective parent
 assignment for that voucher. Each omitted protein remains a singleton, and
 Twig retains any GFF-derived parent map for inspection. Parent identifiers are
 scoped by sample. Without an assembler map, Twig can use resolved GFF parents,
@@ -211,7 +211,7 @@ From the project directory, check the protein identifiers before submitting a
 full search.
 
 ```bash
-twig diamond-pw \
+twig search \
   --samples samples.tsv \
   --check-only
 ```
@@ -220,7 +220,7 @@ Then audit the available CDS and transcript-coordinate annotation files without
 specifying family memberships.
 
 ```bash
-twig prepare \
+twig graft \
   --samples samples.tsv \
   -o input-review/
 ```
@@ -240,11 +240,11 @@ An uncertain parent assignment can be handled independently during alignment.
 ## Optional reference-based review
 
 When an annotated relative is available, register it with
-[`twig prepare --external-reference`](prepare.md#register-a-reference-for-later-review).
+[`twig graft --external-reference`](graft.md#register-a-reference-for-later-review).
 Supply the reference's genome, GFF, CDS, and PEP in its own one-row manifest.
 The study's transcriptome rows determine family membership and coverage.
 
-After aligning, run `twig locus-revise` with `--reference-baseline` and pass
+After aligning, run `twig revise` with `--reference-baseline` and pass
 its output to `twig review` with `--placements`. Compare coding coverage,
 genomic and protein placements, and competing loci before saving copy decisions.
 [Commands for pre-tree review](align-review.md#review-copies-over-ssh)
@@ -253,7 +253,7 @@ For a flagged locus, mapping RNA reads from the source voucher can help resolve
 a splice junction, suspected assembly error, or alternative coding model.
 Record uniquely informative and ambiguous reads separately.
 [Review disputed coding ends with RNA evidence](align-review.md#inspect-disputed-coding-ends) ·
-[Read evidence](locus-read-evidence.md) · [Locus revision](locus-revise.md)
+[Read evidence](locus-read-evidence.md) · [Locus revision](revise.md)
 
 Continue with the [orthofamily workflow](protein-families.md), which includes
 a transcriptome example with eight *Pedicularis* vouchers and Corset parent maps.

@@ -636,7 +636,7 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
                 --status
 
             Workflow and output files
-              https://eaton-lab.org/twig/diamond-pw/
+              https://eaton-lab.org/twig/search/
         """),
     )
     parser.description = _command_outline(
@@ -3077,7 +3077,7 @@ def get_parser_tree_root(parser: ArgumentParser | None = None) -> ArgumentParser
                 --weights 3 1 1 \
                 -o gene-roots-extra/
 
-            https://eaton-lab.org/twig/tree-root/
+            https://eaton-lab.org/twig/root-gtrees/
         """),
     )
     result.description = _command_outline(
@@ -3164,7 +3164,7 @@ def get_parser_tree_infer(parser: ArgumentParser | None = None) -> ArgumentParse
                 -o project/protein-trees/
 
             Workflow and output files
-              https://eaton-lab.org/twig/tree-infer/
+              https://eaton-lab.org/twig/infer-gtrees/
         """),
     )
     result.description = _command_outline(
@@ -3313,7 +3313,7 @@ def get_parser_species_tree(parser: ArgumentParser | None = None) -> ArgumentPar
                 --threads 4 \
                 -o species-trees-pro/
 
-            https://eaton-lab.org/twig/species-tree/
+            https://eaton-lab.org/twig/infer-sptree/
         """),
     )
     p.description = _command_outline(
@@ -4205,7 +4205,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               For separate OrthoFinder tables, pass both --groups and --unassigned.
 
             Input guide and worked example
-              https://eaton-lab.org/twig/prepare/
+              https://eaton-lab.org/twig/graft/
         """),
     )
     parser.description = _command_outline(

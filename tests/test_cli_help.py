@@ -175,9 +175,9 @@ def test_top_level_command_list(monkeypatch, capsys):
 def test_public_worked_commands_cover_the_shipped_panel():
     docs = Path(__file__).resolve().parents[1] / "docs"
     options = {}
-    for name in ("prepare", "align-calibrate"):
-        section = (docs / f"{name}.md").read_text().split("## Worked example", 1)[1]
-        command = re.search(rf"^```bash\ntwig {name} (.*?)\n```", section, re.M | re.S)
+    for name, page in (("prepare", "graft"), ("align-calibrate", "align-calibrate")):
+        section = (docs / f"{page}.md").read_text().split("## Worked example", 1)[1]
+        command = re.search(rf"^```bash\ntwig {page} (.*?)\n```", section, re.M | re.S)
         assert command
         args = []
         for line in command[1].splitlines():

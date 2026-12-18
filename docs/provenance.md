@@ -30,7 +30,7 @@ Manifests are replaced atomically. Events are appended and closed individually.
 
 ## Explicit GFF parent assignments
 
-`twig prepare parents` builds per-sample parent tables before alignment. Use
+`twig graft parents` builds per-sample parent tables before alignment. Use
 repeatable `--gff SAMPLE=PATH` arguments or a `--samples` TSV with `taxon`
 and `gff` columns. Supply the exported-to-source ID table as
 `--protein-crosswalk` and a new directory as `--output`. The builder keeps

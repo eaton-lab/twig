@@ -14,7 +14,7 @@ twig review \
   --port 8896
 ```
 
-For targeted locus-revise results, add `--rescue targeted-rescue/` to inspect candidate alignments and native gene contributions. An optional conserved-neighborhood report adds evidence of genomic placement. [Reviewing rescue models](#reviewing-rescue-models)
+For targeted twig revise results, add `--rescue targeted-rescue/` to inspect candidate alignments and native gene contributions. An optional conserved-neighborhood report adds evidence of genomic placement. [Reviewing rescue models](#reviewing-rescue-models)
 
 The server prints `ssh -N -L 8896:127.0.0.1:8896 brain` and a private browser URL. Run the SSH command on your workstation and open that URL. Once all family receipts were indexed, the browser reported:
 
@@ -55,8 +55,8 @@ twig review --align project/alignments -o project/review --ssh-host brain
 Forward the port with the SSH command printed in the terminal, then open the private URL. Run the same review command to resume. The browser refreshes every ten seconds. Each family becomes reviewable when its alignment writer publishes the final checksum receipt. Partially written sequence files never enter the queue. Indexing a large completed backlog can take several refreshes.
 
 1. **Review alignments.** The table shows coverage, copy counts, alignment length, informative sites and flagged copies. Families passing the original taxon rule with at least four retained tips can go straight to inference. Click a family to inspect a flag or record a reason to hold it. Restore the baseline decision to withdraw a manual hold. Flags remain advisory.
-2. **Save exclusions.** Hold a locus or exclude a transcript, all copies from a sample in that locus, or a range of codons. Codon ranges are one-based and inclusive. Twig binds them to the reviewed alignment checksum. Saving applies the decision to `exclusions.tsv` in the alignment directory. Run `twig tree-infer` directly on that directory to use the exclusions and all completed, eligible loci. Twig rechecks coverage and the four-tip minimum after exclusions.
-3. **Inspect trees in this session.** Choose **Attach an existing tree-infer run** and enter its directory on the server. Twig associates finished trees with their loci and the exact alignment checksum. **Publish tree inputs** remains available to freeze an explicit handoff and watch its tree output.
+2. **Save exclusions.** Hold a locus or exclude a transcript, all copies from a sample in that locus, or a range of codons. Codon ranges are one-based and inclusive. Twig binds them to the reviewed alignment checksum. Saving applies the decision to `exclusions.tsv` in the alignment directory. Run `twig infer-gtrees` directly on that directory to use the exclusions and all completed, eligible loci. Twig rechecks coverage and the four-tip minimum after exclusions.
+3. **Inspect trees in this session.** Choose **Attach an existing infer-gtrees run** and enter its directory on the server. Twig associates finished trees with their loci and the exact alignment checksum. **Publish tree inputs** remains available to freeze an explicit handoff and watch its tree output.
 4. **Resume.** Restart with `twig review -o project/review` and set `--reviewer NAME` when handing the session to another analyst. The session retains family holds, copy decisions, watched directories and publications.
 
 Use `--groups OG0016322 OG0000016` to limit the live queue. One or more `--align` paths can share a session when their selected families are disjoint and their coverage rules agree. Optional `--species-tree`, `--outgroup` and `--placements` attach available biological evidence at creation. The full-family tree publication and a copy's codon-selection eligibility are independent decisions.
@@ -68,8 +68,8 @@ Select **Show codons** to inspect an interval alongside its flanks. Low
 identity can reflect rapid evolution. The primary alignment retains these
 codons and the warning alone never holds a family.
 
-Use **Attach an existing tree-infer run** to attach a
-[paired tree comparison](tree-infer.md#test-tree-sensitivity-to-divergent-blocks).
+Use **Attach an existing infer-gtrees run** to attach a
+[paired tree comparison](infer-gtrees.md#test-tree-sensitivity-to-divergent-blocks).
 Open **Compare changed splits** to see which tip groups changed. The comparison
 tests all proposed intervals together. Check the sequence and locus evidence
 before deciding whether to exclude an interval.
@@ -170,7 +170,7 @@ In OG0010156 (*Cuscuta epithymum*), the 3′ flanks align across 82.8% of their 
 
 During worksheet creation you can also supply any of the following.
 
-- `--retained-copy-review DIR` reads a completed retained-copy screen from `locus-revise`. For each flagged copy, the worksheet shows the peer with the largest overlapping reference span and links to the full pair table. `overlap_aa` and `shorter_span_aa` are measured on the homologous protein. `shared_callable`, `differing_bases` and `copy_only_callable` count A/C/G/T in the filtered nucleotide alignment.
+- `--retained-copy-review DIR` reads a completed retained-copy screen from `revise`. For each flagged copy, the worksheet shows the peer with the largest overlapping reference span and links to the full pair table. `overlap_aa` and `shorter_span_aa` are measured on the homologous protein. `shared_callable`, `differing_bases` and `copy_only_callable` count A/C/G/T in the filtered nucleotide alignment.
 - `--copy-evidence TSV` adds a checksum-bound retained-copy assessment, including a copy nominated after inspecting a tree. Use `orthogroup`, `protein_id`, `retained_copy_status`, `retained_copy_decision`, `retained_copy_reason`, `baseline_alignment_sha256` and `evidence_reference`. Separate disruption and selection assessments use the existing `--reviews` workflow below.
 - `--candidates TSV` nominates one trial per family using `orthogroup`, `evidence` and optional `trial_id`, as described below. The verified candidate checksum appears beside the baseline checksum.
 - `--flag-family OG1 OG2` adds families you want to inspect even when the other evidence supplies no flag. Species-tree discordance can motivate a nomination. The worksheet does not calculate a gene-tree discordance statistic.
@@ -216,10 +216,10 @@ Use `--copy-evidence assessments.tsv` to add a reviewed assessment for individua
 
 ## Review copies over SSH
 
-Pre-tree review starts from the completed `twig align` baseline. When a suitable annotated genome is available, include reference placement as the first part of this step. Register the genome during `twig prepare` with `--external-reference reference.tsv`. The reference TSV supplies the taxon, genome, GFF, CDS and PEP. [Reference inputs and matching rules](locus-revise.md#use-an-external-annotated-genome-to-review-transcriptome-families)
+Pre-tree review starts from the completed `twig align` baseline. When a suitable annotated genome is available, include reference placement as the first part of this step. Register the genome during `twig graft` with `--external-reference reference.tsv`. The reference TSV supplies the taxon, genome, GFF, CDS and PEP. [Reference inputs and matching rules](revise.md#use-an-external-annotated-genome-to-review-transcriptome-families)
 
 ```bash
-twig locus-revise --reference-baseline project/alignments -o project/reference-review
+twig revise --reference-baseline project/alignments -o project/reference-review
 twig review worksheet --align project/alignments -o project/pre-tree-worksheet
 twig review serve --session project/pre-tree-session --reviewer Deren \
   --align project/alignments --worksheet project/pre-tree-worksheet/exceptions.tsv \
@@ -231,7 +231,7 @@ twig review serve --session project/pre-tree-session --reviewer Deren \
 When Trinity groups two transcripts together and Corset assigns them to different parents, review compares each retained alternative against the annotated reference. For a family that has already aligned, the following commands add placement evidence without rerunning alignment. Use `--reference-prepared` when a different prepare project holds the verified external reference. Omit it when the baseline already registered that reference.
 
 ```bash
-twig locus-revise \
+twig revise \
   --reference-baseline ALIGNED/ \
   --placements-only \
   --groups OG0000038 \
@@ -273,7 +273,7 @@ Run the printed forwarding command **on your laptop**, e.g. `ssh -N -L 8765:127.
 
 ### What puts a copy into the queue?
 
-Twig reads the supported full-family tree and archived bootstrap replicates from `tree-infer`. To propose candidate lineages it looks for an internal edge with at least 95% original UFBoot, at least two shared taxa across the split, and at least four taxa on each side. It prioritizes taxon overlap, then balance and support, using a reproducible split order for ties. Without such a split, it tests the full family. These are hypotheses for review.
+Twig reads the supported full-family tree and archived bootstrap replicates from `infer-gtrees`. To propose candidate lineages it looks for an internal edge with at least 95% original UFBoot, at least two shared taxa across the split, and at least four taxa on each side. It prioritizes taxon overlap, then balance and support, using a reproducible split order for ties. Without such a split, it tests the full family. These are hypotheses for review.
 
 Within each candidate lineage, Twig compares sets containing one copy per shared taxon. It holds all other choices fixed when evaluating a copy substitution. A conflicting split must be incompatible with a resolved species split. Each bootstrap replicate gets at most one vote for each projected split. The default review threshold is 95% projected UFBoot for a conflict introduced by changing one copy. Set `--min-ufboot` when creating the session to change that threshold. Support for the immediate sister edge is a separate observation.
 
@@ -287,7 +287,7 @@ For an upstream exclusion, the page reads the alignment attempt’s checksummed 
 
 ### Review newly rescued copies
 
-When `--trees` contains an approved alternative alignment, Twig runs the same per-copy screen as `twig review screen`. To inspect a trial for a held or sensitivity-only rescue, add `--rescue-trees PATH` when creating a session. This repeatable option takes a completed `tree-infer` directory. The trial alignment must match the SHA-256 of the selected alignment or the candidate nominated on the issued worksheet. The screen works without a species tree.
+When `--trees` contains an approved alternative alignment, Twig runs the same per-copy screen as `twig review screen`. To inspect a trial for a held or sensitivity-only rescue, add `--rescue-trees PATH` when creating a session. This repeatable option takes a completed `infer-gtrees` directory. The trial alignment must match the SHA-256 of the selected alignment or the candidate nominated on the issued worksheet. The screen works without a species tree.
 
 To write the same measurements without opening a server, run:
 
@@ -302,7 +302,7 @@ The queue puts **priority review** first when a rescued copy combines low relati
 ```bash
 twig review export --session project/review-session --revision 0 -o project/export-baseline
 twig review export --session project/review-session -o project/export-v1
-twig tree-infer \
+twig infer-gtrees \
   -i project/export-v1/full/ \
   -o project/trees-full-v1/
 ```
@@ -354,7 +354,7 @@ taxon	genome_sha256	library	star_junctions
 Pedicularis_groenlandica	<assembly FASTA SHA-256>	bud	rna/bud-SJ.out.tab
 ```
 
-Use one row per library, the sample label used by prepare, and the checksum of the assembly used for mapping. Paths may be absolute or relative to the manifest. Twig accepts STAR’s native nine-column `SJ.out.tab` files, including gzip-compressed files. It checks the taxon, assembly, strand and both intron boundaries before counting reads at the junction adjoining the first or last coding exon. Expand **RNA counts by library** to see uniquely mapped reads, multimapping reads and maximum overhang. A zero is a surveyed library with no matching stranded junction. **Unassessed** means Twig lacks the evidence for that comparison. A supported junction corroborates use of the exon. Translation start and stop positions require separate evidence.
+Use one row per library, the sample label used by graft, and the checksum of the assembly used for mapping. Paths may be absolute or relative to the manifest. Twig accepts STAR’s native nine-column `SJ.out.tab` files, including gzip-compressed files. It checks the taxon, assembly, strand and both intron boundaries before counting reads at the junction adjoining the first or last coding exon. Expand **RNA counts by library** to see uniquely mapped reads, multimapping reads and maximum overhang. A zero is a surveyed library with no matching stranded junction. **Unassessed** means Twig lacks the evidence for that comparison. A supported junction corroborates use of the exon. Translation start and stop positions require separate evidence.
 
 ## Reviewing rescue models
 
@@ -377,11 +377,11 @@ Open a family and look under **Targeted rescue models**. Each row is a separate 
 
 Neighborhood-supported copies appear first within each target taxon, alongside their native gene IDs when available. **Insufficient flank evidence** means that none of the tested flanking pairs defined a unique interval. Keep the homology candidate for consideration, especially near a contig end. **Placement conflict** means the candidate falls outside every resolved interval on the verified assembly. Compare it with any supported alternative and inspect gaps before deciding. **Unassessed** means that comparable evidence was unavailable, for example because the target assembly could not be matched. Bracket counts include overlapping tests. The underlying `intervals.tsv` and `genomic-hits.tsv` identify the flanking genes, intervals and genomic hits.
 
-Both fields are advisory. They accompany the models in the exported family review packet under `evidence.rescue_models`. Tree eligibility and copy decisions continue to follow the existing review workflow. [Targeted locus rescue](locus-revise.md) · [Conserved neighborhood evidence](hgt-evidence.md)
+Both fields are advisory. They accompany the models in the exported family review packet under `evidence.rescue_models`. Tree eligibility and copy decisions continue to follow the existing review workflow. [Targeted locus rescue](revise.md) · [Conserved neighborhood evidence](hgt-evidence.md)
 
 ## Paired haplotype neighborhoods
 
-For a [phased panel](prepare.md#phased-assemblies-in-a-mixed-panel),
+For a [phased panel](graft.md#phased-assemblies-in-a-mixed-panel),
 prepare the native neighborhood evidence for completed alignments.
 
 ```bash

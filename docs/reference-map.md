@@ -1,11 +1,11 @@
-# Reference mapping in twig prepare
+# Reference mapping in twig graft
 
-Declare one or more annotated genomes during [preparation](prepare.md). With family memberships, Twig maps **all eligible copies before isoform selection**. DIAMOND and minimap2 must be available. Each reference is indexed once per mapping project. Calibration and alignment automatically use verified placements to protect potential paralogs, rank representatives within parents and protect supported codons during trimming. Native GFF loci stay distinct even when they hit the same reference gene.
+Declare one or more annotated genomes during [preparation](graft.md). With family memberships, Twig maps **all eligible copies before isoform selection**. DIAMOND and minimap2 must be available. Each reference is indexed once per mapping project. Calibration and alignment automatically use verified placements to protect potential paralogs, rank representatives within parents and protect supported codons during trimming. Native GFF loci stay distinct even when they hit the same reference gene.
 
 | Data in the study | Suggested starting point |
 | --- | --- |
-| Annotated genomes | Use the native gene order indexed by `prepare`. No external genome or mapping run is required. |
-| Transcriptomes | Register annotated relatives with `prepare -e`. Keep the assembler parents and all isoforms. |
+| Annotated genomes | Use the native gene order indexed by `graft`. No external genome or mapping run is required. |
+| Transcriptomes | Register annotated relatives with `graft -e`. Keep the assembler parents and all isoforms. |
 | Genomes and transcriptomes | Mark suitable genome rows in the study manifest with `reference_role`. Optionally add external genomes with `-e`. |
 
 ## Register the references
@@ -20,12 +20,12 @@ P_kansuensis	anchor	PK/genome.fa	PK/genes.gff3	PK/cds.fa	PK/pep.fa
 L_philippensis	supplemental	LP/genome.fa	LP/genes.gff3	LP/cds.fa	LP/pep.fa
 ```
 
-Each external row defaults to `anchor`. Designate at least one anchor. Use `supplemental` for another lineage that may help place divergent transcripts. Twig checks protein, CDS and GFF links automatically. Supply an [optional ID map](prepare.md#register-a-reference-for-later-review) where necessary.
+Each external row defaults to `anchor`. Designate at least one anchor. Use `supplemental` for another lineage that may help place divergent transcripts. Twig checks protein, CDS and GFF links automatically. Supply an [optional ID map](graft.md#register-a-reference-for-later-review) where necessary.
 
 A blank `reference_role` in **samples.tsv** leaves the study sample as a query. An annotated study genome explicitly marked as a target still contributes to family clustering, coverage and trees. Its own verified gene is recorded as native evidence. Register each assembly once. External reference rows never become study taxa.
 
 Before local mapping or Slurm initialization, Twig repeats any
-[reference CDS phase warnings](prepare.md#register-a-reference-for-later-review).
+[reference CDS phase warnings](graft.md#register-a-reference-for-later-review).
 For an older prepared directory with an ID table but no phase summary, it checks
 the original GFF against the saved links once, leaving the directory unchanged.
 If you correct a reference GFF, prepare a new directory and build a new map.
@@ -35,7 +35,7 @@ changed. Recheck copy membership and alignments before reusing trees.
 ## Compare full and copy-specific alignments
 
 ```bash
-twig prepare \
+twig graft \
     -i samples.tsv \
     -g FAMS/memberships.tsv \
     -e references.tsv \
@@ -58,7 +58,7 @@ twig align \
     --split-copies \
     -o COPIES/
 
-twig tree-infer \
+twig infer-gtrees \
     -i COPIES/ \
     -o TREES/
 ```
@@ -141,15 +141,15 @@ Use a fresh alignment output directory when changing alignment code. Existing co
 
 - `PREP/reference-map/assignments.tsv` summarizes every query, parent, candidate and review flag. It also lists corresponding anchor genes, missing and ambiguous observations, and corroborating supplemental genomes. `PREP/reference-map/families/OG1.json` records competing loci, genomic intervals and reference-specific observations. `PREP/reference-map/index/correspondence.tsv` lists reciprocal genes and flanking support.
 - Open the alignment in [twig review](align-review.md) to inspect the archived evidence for individual copies. The reference table includes the source parent, target locus, candidate copy, support and review flags.
-- `twig locus-revise --reference-baseline FULL/ -o CHECK/` joins verified placements to observed filtering decisions. Compare `projected-placements.tsv`, `proposals.tsv` and `fragments.tsv`. This report runs no new searches or trials.
+- `twig revise --reference-baseline FULL/ -o CHECK/` joins verified placements to observed filtering decisions. Compare `projected-placements.tsv`, `proposals.tsv` and `fragments.tsv`. This report runs no new searches or trials.
 - `twig families-refine -i PREP/ -o REPORT/ --inflation 1.4` reports candidate copies mixed within clusters or split across clusters in `projected-copies.tsv`. These diagnostics remain separate from native neighborhood scores and advisory recommendations.
 
 ## Resume or distribute mapping
 
-Resume a local run with `twig prepare -o PREP/ --resume`. Twig checks input, executable and code identities, reuses completed batches and retries unfinished ones. Inspect `PREP/reference-map/reference-map.json` for timing and status. To add targets later, create a **separate** map. Give the new manifest only the additional targets. Keep existing maps for reproducibility.
+Resume a local run with `twig graft -o PREP/ --resume`. Twig checks input, executable and code identities, reuses completed batches and retries unfinished ones. Inspect `PREP/reference-map/reference-map.json` for timing and status. To add targets later, create a **separate** map. Give the new manifest only the additional targets. Keep existing maps for reproducibility.
 
 ```bash
-twig prepare \
+twig graft \
     --prepared PREP/ \
     -e additional-references.tsv \
     --map-groups OG1 OG5 \
@@ -165,7 +165,7 @@ twig align \
 For a Slurm array, initialize once. The initial command exports CDS locally and writes a mapping script. It does not submit jobs. Set the cluster account, memory and partition before submission. The first worker builds the shared index under a lock. Each writes a separate log and receipt. Retry a failed batch by its original array index. The last successful worker publishes the map. Use `--finalize` to check completeness explicitly.
 
 ```bash
-twig prepare \
+twig graft \
     -i samples.tsv \
     -g FAMS/memberships.tsv \
     -e references.tsv \
@@ -176,19 +176,19 @@ twig prepare \
 (cd PREP/reference-map/ && sbatch prepare.sbatch)
 
 # After the array finishes
-twig prepare \
+twig graft \
     -o PREP/ \
     --finalize
 ```
 
 See [Running Twig on HPC](hpc.md).
 
-## Prepare on a compute node
+## Graft on a compute node
 
 On a login node, generate scripts without reading the sequence files or submitting jobs. Use the full flag `--slurm-scripts`. The setup job requests `--workers` CPUs. Array jobs use the requested `cpus-per-task`. Let Twig determine array IDs once the eligible families are known.
 
 ```bash
-twig prepare \
+twig graft \
     -i samples.tsv \
     -g families/memberships.tsv \
     -e references.tsv \

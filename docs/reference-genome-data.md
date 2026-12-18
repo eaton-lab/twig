@@ -24,19 +24,19 @@ can use different IDs if Twig can link them through annotation evidence.
 
 ### Derive missing CDS and protein FASTAs
 
-If a release provides only a genome and GFF, `twig extract` rebuilds each
+If a release provides only a genome and GFF, `twig ingest` rebuilds each
 CDS model from the genome using the GFF coordinates and phases and
 translates it with the standard genetic code. It writes the FASTAs under
 `derived/` in a new output directory together with a completed
-`samples.tsv` that points to them. Use that manifest for `diamond-pw` and
-`prepare`.
+`samples.tsv` that points to them. Use that manifest for `search` and
+`graft`.
 
 ```bash
-twig extract -i samples.tsv -o extracted/
-twig diamond-pw --samples extracted/samples.tsv --check-only
+twig ingest -i samples.tsv -o ingested/
 ```
 
-Rows that already supply both `cds` and `pep` are copied unchanged. Use
+Rows that already supply both `cds` and `pep` are checked and passed through
+(filtered of organelle genes, see [twig ingest](ingest.md)). Use
 `--derive all` to rebuild every genome row; any provided files are then
 compared by sequence and recorded in `provided_cds` and `provided_pep`.
 `derived/<sample>.models.tsv` lists every model with its status: models on
@@ -53,21 +53,22 @@ transcript with that alias or adds a gene and mRNA marked
 kept unless it has internal stops and exactly one other frame has none.
 The normalized GFF in `derived/` records the inferred phases, and each
 model's flags say whether its phase was inferred or unresolved.
-Use `--exclude-seqids ChrC ChrM` (names as in the genome FASTA) to keep
-organellar or other contigs out of the protein set; their models are listed
-as `excluded_seqid` and the genome and GFF are left unchanged.
+Organelle contigs are found and removed automatically (see
+[twig ingest](ingest.md#organelle-genes)). Use `--exclude-seqids` (names as in
+the genome FASTA) to keep other contigs out of the protein set; their models
+are listed as `excluded_seqid` and the genome is left unchanged.
 
 **Wrong phase column.** Some GFF exports give a nonzero phase to CDS that
-start at ATG, which shifts every protein by one or two bases. `twig extract`
+start at ATG, which shifts every protein by one or two bases. `twig ingest`
 checks each sample: models whose stated phase leaves internal stops but whose
 sequence alone gives a clean frame are flagged `gff_phase_suspect`. When that
 covers at least 20 models and 1% of the sample, it logs a warning naming the
 sample. Nothing changes until you opt in by adding a `cds_phase` column to
 `samples.tsv` with `infer` for that sample (`gff`, the default, uses the GFF).
 Inferred frames are logged, flagged `phase_inferred_N`, counted as
-`phase_changed` in `extract.json`, and written into the sample's normalized GFF.
+`phase_changed` in `ingest.json`, and written into the sample's normalized GFF.
 Confirm against the authors' CDS when one is available.
-`extract.json` records input and output checksums and per-sample counts.
+`ingest.json` records checksums of every input and output and per-sample counts.
 
 ## Format the sample table
 
@@ -170,7 +171,7 @@ From the project directory, check the protein identifiers before submitting a
 full search.
 
 ```bash
-twig diamond-pw \
+twig search \
   --samples samples.tsv \
   --check-only
 ```
@@ -179,7 +180,7 @@ Then audit the available CDS and annotation files without specifying family
 memberships.
 
 ```bash
-twig prepare \
+twig graft \
   --samples samples.tsv \
   -o input-review/
 ```
@@ -200,7 +201,7 @@ Models without a resolved parent are handled independently during alignment.
 ## Optional genome-coordinate validation
 
 If all four sequence and annotation inputs and the required release metadata
-are supplied, `twig prepare` writes `input-review/locus-validate.json`
+are supplied, `twig graft` writes `input-review/locus-validate.json`
 for those genome samples. Use it to compare the CDS and protein exports with
 the sequence reconstructed from the genome annotation.
 
@@ -218,4 +219,4 @@ intervals to their original exons. See [locus validation](locus-validation.md)
 and [fragment review](macse-prep.md#review-proposed-fragment-boundaries).
 
 Continue with the [orthofamily workflow](protein-families.md). For studies with
-focal taxa and outgroups, see [family coverage rules](prepare.md#require-coverage-in-particular-taxon-sets).
+focal taxa and outgroups, see [family coverage rules](graft.md#require-coverage-in-particular-taxon-sets).

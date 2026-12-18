@@ -1,7 +1,7 @@
 # twig families-refine
 
 Use this optional step after [twig families](families.md) and
-[twig prepare](prepare.md#native-gene-neighborhoods) to answer two questions.
+[twig graft](graft.md#native-gene-neighborhoods) to answer two questions.
 
 1. Which inflation value keeps similarity-selected comparisons together in families with enough taxa to infer a tree?
 2. For each large family, can we align smaller groups while retaining most proteins and conserved genomic relationships?
@@ -43,7 +43,7 @@ twig families-refine \
   -o refined/
 ```
 
-This form follows the paths saved by `families` and `prepare`. If you moved
+This form follows the paths saved by `families` and `graft`. If you moved
 those directories or used an older release, replace `-i prepared/` with
 `-i search/ -f families/ -p prepared/`. If the earlier preparation lacks a
 neighborhood index, Twig builds one inside the new report. A failed
@@ -64,7 +64,7 @@ membership table for reconciliation.
 
 ## Compare the global graph
 
-Use the completed [DIAMOND search](diamond-pw.md) and the baseline family directory from the same run. The baseline inflation is included automatically. For a first pass without annotations, run
+Use the completed [DIAMOND search](search.md) and the baseline family directory from the same run. The baseline inflation is included automatically. For a first pass without annotations, run
 
 ```bash
 twig families-refine \
@@ -82,7 +82,7 @@ Without supporting evidence the cross-clade and neighborhood recommendations are
 
 ## Add evidence
 
-Add the matching [twig prepare](prepare.md) directory for native GFFs and parent maps. Reuse saved partitions to avoid repeating MCL. Supply exact taxon labels from your sample manifest. This example uses the comparison groups in a 15-taxon plant pilot.
+Add the matching [twig graft](graft.md) directory for native GFFs and parent maps. Reuse saved partitions to avoid repeating MCL. Supply exact taxon labels from your sample manifest. This example uses the comparison groups in a 15-taxon plant pilot.
 
 ```bash
 twig families-refine \

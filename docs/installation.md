@@ -18,7 +18,7 @@ minimap2, miniprot and BLAST+. Twig's Python requirements come from
 ### Minimum DIAMOND version
 
 Twig requires DIAMOND 2.2.9 or newer. DIAMOND 2.1.21 hung repeatedly during
-a 20-genome `diamond-pw` search on a Slurm cluster: a pair would use about two
+a 20-genome `search` search on a Slurm cluster: a pair would use about two
 minutes of CPU and then wait indefinitely with no output, on different pairs
 and nodes each time. The same search finished without hangs under 2.2.9.
 Similar intermittent hangs are reported upstream for 2.1.x
@@ -47,7 +47,7 @@ twig --help
 
 The development recipe installs the same tools and minimum versions as
 `environment.yml`, plus Python development tools, RAxML-NG and samtools. Pip reads Twig's Python requirements and installs the
-`twig` command from the checkout. For `twig tree-infer`, supply IQ-TREE 2 on
+`twig` command from the checkout. For `twig infer-gtrees`, supply IQ-TREE 2 on
 your PATH as `iqtree2` or use `--iqtree` with its executable path.
 
 An editable install uses the checkout each time a new Python process starts.
@@ -56,7 +56,7 @@ a console entry point.
 
 Twig 0.0.8a1 installs ToyTree from its public Git revision `cf7ea9b6`
 (`4.0.0.dev1`). This requires Git and access to GitHub on the first install.
-`tree-root` uses ToyTree's `root_on_minimal_dlc`, and `tree-infer` needs
+`root-gtrees` uses ToyTree's `root_on_minimal_dlc`, and `infer-gtrees` needs
 ToyTree's quoted Newick labels to round-trip reviewed IDs that contain
 punctuation such as a colon. Check the active build with
 `python -c 'import toytree; print(toytree.__version__, toytree.__file__)'`.

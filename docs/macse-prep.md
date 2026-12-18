@@ -3,7 +3,7 @@
 `twig align-pre` takes an unaligned family of coding sequences, trims poorly
 supported fragments and selects representatives for the supplied isoform
 parents. The output is an unaligned nucleotide FASTA for `twig align-cds`.
-Keep the original CDS and parent map from `twig prepare` so that every
+Keep the original CDS and parent map from `twig graft` so that every
 exclusion can be traced back to the input transcript and locus.
 
 ## Run one family
@@ -105,7 +105,7 @@ These patterns also warrant inspection for genuine disrupted genes.
 For mixed studies, supply each study genome and its GFF on its own sample
 row. If you have run `twig locus-validate`, add the optional study-sample
 column `validation_manifest` with the path to that run's `manifest.json`.
-`twig prepare` checks the genome and GFF checksums and indexes the validated
+`twig graft` checks the genome and GFF checksums and indexes the validated
 model coordinates once. A disputed interval gets genomic coordinates only for
 a unique matching model with an exact reconstructed CDS. Separate stop features
 outside the reconstructed CDS can leave the projection unassessed. Genomic

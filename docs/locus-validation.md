@@ -307,7 +307,7 @@ This command does not export corrected CDS, revise MACSE alignments, or select
 sequences for downstream analyses. `analysis_eligibility` is unchanged and
 `alignment_participation=not_linked` until actual alignment provenance is joined.
 Use [locus-summary](locus-summary.md) to join actual alignment provenance.
-Use [locus-revise](locus-revise.md) to test and review alternative models.
+Use [twig revise](revise.md) to test and review alternative models.
 
 ## Reviewed DNA/RNA evidence
 

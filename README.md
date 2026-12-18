@@ -38,7 +38,7 @@ development ToyTree versions, and building a release candidate.
 
 Run `twig --help` for the main workflow and `twig --help-all` for specialist tools.
 See [release 0.0.8a1](docs/release-0.0.8a1.md) for command migrations.
-[Prepare](docs/prepare.md) can now map all eligible copies to declared references.
+[Prepare](docs/graft.md) can now map all eligible copies to declared references.
 [Calibration](docs/align-calibrate.md) compares fixed, adaptive and local filtering
 before [alignment](docs/align.md).
 
@@ -72,7 +72,7 @@ diamond-bl -q group.fa -t Araport11_pep.fa \
 
 `twig locus-validate` audits genome/GFF/CDS/PEP consistency. `twig locus-export`
 creates explicit reviewed CDS/PEP releases while retaining unresolved source
-records. `twig locus-revise recover` searches selected genomes using validated protein
+records. `twig revise recover` searches selected genomes using validated protein
 references and preserves candidate alignments, genomic windows and provenance.
 See [supported commands and limitations](docs/homolog-recovery.md).
 These commands do not launch OrthoFinder or change alignment filtering.
@@ -82,11 +82,11 @@ exclusion records, retaining original IDs and all analysis attempts. It produces
 sequence, locus/sample, and per-sample assessment tables without treating exclusion
 as gene loss. See the [join manifest and counting rules](docs/locus-summary.md).
 
-`twig locus-revise` tests bounded phase, extraction, and local genomic alternatives
+`twig revise` tests bounded phase, extraction, and local genomic alternatives
 through the existing alignment pipeline, retaining original evidence and actual
 inclusion/exclusion results. Optional coverage sensitivity trials are separate
 from unchanged filtering defaults; candidates are never automatically promoted.
-See the [revision workflow](docs/locus-revise.md).
+See the [revision workflow](docs/revise.md).
 
 ### Preparing and aligning families
 
@@ -95,9 +95,17 @@ or [transcriptome guide](docs/transcriptome-data.md). Start with the
 [worked reference-genome guide](docs/examples/reference-genome-panel.md) and use
 the [orthology workflow](docs/protein-families.md) to trace command handoffs.
 
-The command guides cover [protein identity checks and directed searches](docs/diamond-pw.md),
+Every run starts with `twig ingest -i samples.tsv -o ingested/`, which checks
+all inputs, derives missing CDS and proteins, removes organelle genes and writes
+the sheet that `twig search` and `twig graft` require. The core workflow is
+`ingest → search → families → graft → align → review → infer-gtrees →
+infer-sptree → root-gtrees`; see [command name changes](docs/migration.md) for
+the old names.
+
+The command guides cover [input checks](docs/ingest.md),
+[directed protein searches](docs/search.md),
 [family inference with MCL](docs/families.md), and
-[CDS export and taxon coverage](docs/prepare.md).
+[CDS export and taxon coverage](docs/graft.md).
 
 `twig align --prepared prepared --workers 2 --timeout 300 -o alignments`
 runs the default pretrim, CDS alignment and post-filter stages on eligible
@@ -109,9 +117,9 @@ project root and includes each selected alignment's SHA-256.
 Earlier attempts remain available when an incomplete family is retried.
 
 For **pre-tree review with an annotated reference**, register the reference at
-preparation with `twig prepare --external-reference reference.tsv` alongside the
+preparation with `twig graft --external-reference reference.tsv` alongside the
 sample and membership inputs. After `twig align`, run
-`twig locus-revise --reference-baseline alignments -o reference-review`.
+`twig revise --reference-baseline alignments -o reference-review`.
 Use `twig review worksheet` to issue the baseline worksheet and pass
 `--placements reference-review` to `twig review serve`. This makes the protein
 hits and spliced genome placements available while judging the alignment.
@@ -122,6 +130,6 @@ For batch review after inspecting rescue or revision trials, use `twig review ap
 which alignment to use for each gene tree and why. Held and excluded copies
 remain in the per-copy evidence table. [Review decisions and file formats](docs/align-review.md)
 
-`twig tree-infer --reviewed project/reviewed -o project/gene-trees` infers the
+`twig infer-gtrees --reviewed project/reviewed -o project/gene-trees` infers the
 selected full-family nucleotide trees, checks their tip IDs and carries the
-review into the copy ledger. [Tree command, support model and outputs](docs/tree-infer.md)
+review into the copy ledger. [Tree command, support model and outputs](docs/infer-gtrees.md)

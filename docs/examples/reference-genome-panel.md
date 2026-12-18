@@ -15,7 +15,7 @@ for later HGT locus review. The [release manifest](reference-panel/releases.tsv)
 lists the exact inputs for the 30 taxa. [Reference-genome input format](../reference-genome-data.md)
 
 DIAMOND and MCL group proteins. Codon alignment needs the corresponding
-nucleotide sequence for each family member. `twig prepare` connects those
+nucleotide sequence for each family member. `twig graft` connects those
 records using FASTA identifiers and supported annotation aliases, even when
 the protein and CDS files use different identifiers. Twig writes the links
 to `protein-to-cds.tsv` so you can trace the sequence selected for each protein.
@@ -24,11 +24,11 @@ You supply the sequence files and annotation, and Twig builds the map.
 ## Search proteins and prepare families
 
 ```bash
-twig diamond-pw \
+twig search \
   --samples samples.tsv \
   --check-only
 
-twig diamond-pw \
+twig search \
   --samples samples.tsv \
   --jobs 6 \
   --threads 4 \
@@ -39,12 +39,12 @@ twig families \
   --threads 8 \
   -o families/
 
-twig prepare \
+twig graft \
   --samples samples.tsv \
   --workers 4 \
   -o input-review/
 
-twig prepare \
+twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
   --min-taxa 4 \
@@ -52,18 +52,18 @@ twig prepare \
   -o prepared/
 ```
 
-The identity preflight on brain verified **1,358,423 proteins from 30 samples**. A separate `twig prepare` audit
+The identity preflight on brain verified **1,358,423 proteins from 30 samples**. A separate `twig graft` audit
 matched all 1,358,423 CDS links using the archived CDS headers and produced
 parent maps for all 30 samples. Search, clustering, and family export results
 are pending.
 [Per-sample counts and inventory checksums](reference-panel/preflight.tsv)
 
-A completed [search](../diamond-pw.md) for 30 samples contains 900 directed
+A completed [search](../search.md) for 30 samples contains 900 directed
 hit tables, including within-sample searches. The
 [clustering step](../families.md) consumes the completed search and writes
-`memberships.tsv`. [Prepare](../prepare.md) uses that table and the sample
+`memberships.tsv`. [Prepare](../graft.md) uses that table and the sample
 manifest to export family CDS and flag families with at least four taxa for alignment.
-The first `prepare` command audits the inputs without exporting families.
+The first `graft` command audits the inputs without exporting families.
 Check `input-review/id-link-review.tsv` for missing or ambiguous links and
 `input-review/translation-qc.tsv` for translation discrepancies before
 running the family export.
@@ -72,7 +72,7 @@ The 30-genome run uses the editable `twig-dev` installation on brain.
 These direct commands also work on a workstation with sufficient resources.
 For Slurm arrays, see [Running Twig on HPC](../hpc.md). For the downstream
 command sequence, see the [orthology workflow](../protein-families.md). The
-[50-genome example](../prepare.md#worked-example-200-families-from-50-plant-genomes)
+[50-genome example](../graft.md#worked-example-200-families-from-50-plant-genomes)
 also has verified outputs from an analysis that began with archived memberships.
 
 
@@ -128,7 +128,7 @@ twig review apply \
   --worksheet worksheet/exceptions.tsv \
   -o reviewed/
 
-twig tree-infer \
+twig infer-gtrees \
   -i reviewed/ \
   --iqtree iqtree3 \
   --workers 4 \
@@ -136,17 +136,17 @@ twig tree-infer \
 ```
 
 Read `gene-trees/trees.tsv` for inference outcomes and `copies.tsv` for
-the retained tips. [Tree inference outputs](../tree-infer.md)
+the retained tips. [Tree inference outputs](../infer-gtrees.md)
 
 ## Root the gene trees
 
-Use the previously inferred [50-genome species tree](../species-tree.md),
+Use the previously inferred [50-genome species tree](../infer-sptree.md),
 pruned to the 30 samples while retaining its root. The pruned tree was checked
 against all labels in `samples.tsv`. Inspect the root-edge scores for ties.
-[Root scoring and interpretation](../tree-root.md)
+[Root scoring and interpretation](../root-gtrees.md)
 
 ```bash
-twig tree-root \
+twig root-gtrees \
   -i gene-trees/ \
   -s species-rooted.nwk \
   -o gene-roots/

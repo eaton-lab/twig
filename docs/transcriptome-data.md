@@ -64,11 +64,12 @@ information about relationships among alternative transcripts.
        assignments in `clusters.txt`.
        [Corset documentation](https://github.com/Oshlack/Corset/wiki)
 
-    5. **Create the Twig parent map.** Join each predicted protein to its
-       source transcript using the ORF annotation, then join the transcript
-       to its Corset cluster. Store the resulting `protein_id` and
-       `parent_id` columns as the `assembler_parent_map` described below.
-       Preserve candidate ORFs for family inference and alignment.
+    5. **Give Twig the Corset clusters.** Add a `corset_clusters` column
+       pointing to the sample's `clusters.txt`. `twig ingest` joins each
+       predicted protein to its source transcript and its cluster, checks the
+       file, and writes the protein-to-parent map. A hand-built
+       `assembler_parent_map` (`protein_id`, `parent_id`) also works. See
+       [transcriptome isoform parents](ingest.md#transcriptome-isoform-parents).
 
 ## Format the sample table
 
@@ -115,7 +116,10 @@ and want to check CDS extraction from its annotated coordinates.
 | `source_kind` | Specify for transcriptomes | Use `transcriptome`. An empty value is treated as genome input. |
 | `gff` | Expected input | Path to the ORF annotation in transcript coordinates, used to link coding models to source transcripts and resolve parents. The alias `annotation` is also accepted. If both are populated, their paths must agree. |
 | `transcripts` | Optional | Path to the assembled transcript FASTA. Requires `source_kind=transcriptome`, `cds`, and `gff`. |
-| `assembler_parent_map` | Expected input for isoform selection | Path to the sample-specific protein-to-parent TSV derived from Corset clusters. Requires transcriptome protein identities. |
+| `corset_clusters` | Expected input for isoform selection | Path to the sample's Corset `clusters.txt`. Ingest builds the protein-to-parent map from it. |
+| `assembler_parent_map` | Alternative to `corset_clusters` | Path to a sample-specific protein-to-parent TSV (`protein_id`, `parent_id`). Requires transcriptome protein identities. |
+| `isoform_pattern` | Optional | Regex with a `(?P<gene>...)` group for transcript names from assemblers Twig does not recognize. |
+| `isoforms` | Optional | `collapsed` for assemblies already reduced to one transcript per gene; silences the missing-parent-map warning. |
 | `proteins` | Optional | Expected number of submitted protein records used to check family export counts. |
 
 ### Metadata and locus evidence

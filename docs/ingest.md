@@ -68,13 +68,45 @@ contigs, so later steps never see them.
 Use `--keep-organelles` to keep the genes. The contigs are still listed, with
 the action `kept`.
 
+## Transcriptome isoform parents
+
+Twig needs to know which proteins in a transcriptome are alternative isoforms
+of one gene. Give each transcriptome row one of:
+
+- `corset_clusters`: Corset's `clusters.txt` (transcript, cluster; no header).
+  Ingest joins each protein to its source transcript (through the
+  transcript-coordinate GFF, or by dropping an ORF suffix such as `.p1`) and
+  writes `derived/<sample>.parents.tsv`. The checked sheet points
+  `assembler_parent_map` at it and keeps the original in
+  `provided_corset_clusters`.
+- `assembler_parent_map`: a TSV with `protein_id` and `parent_id`.
+
+Ingest stops on a transcript or protein listed twice, a blank cluster, IDs
+that are not this sample's (most source transcripts missing from the clusters
+file, or Corset transcripts missing from the `transcripts` FASTA), or a
+malformed file. Proteins without a cluster are expected, because Corset drops
+transcripts with few reads; they are counted, not refused.
+
+When a transcriptome has no map, ingest checks whether it keeps isoforms and
+warns if so. It recognizes Trinity, rnaSPAdes, Oases and EvidentialGene
+transcript names; add an `isoform_pattern` column with a regex containing a
+`(?P<gene>...)` group for other assemblers. If no naming rule fits, it counts
+proteins that are identical to, or share a full 30-residue start or end with,
+another protein in the sample. More than 5% of genes with several isoforms, or
+of proteins that are near-copies, triggers the warning. Set `isoforms=collapsed`
+for assemblies already reduced to one transcript per gene.
+
+`review/parent-maps.tsv` lists, per sample, the map source, proteins with and
+without a parent, the naming rule found, genes with several isoforms, genes
+that the map splits into several parents, and the outcome.
+
 ## Outputs
 
 | Path | Contents |
 | --- | --- |
 | `samples.tsv` | The checked sheet. Pass it to `twig search` and `twig graft`. |
 | `derived/` | Derived or filtered CDS, protein and GFF files, and per-model tables for derived samples. |
-| `review/` | Link, translation and organelle review tables. |
+| `review/` | Link, translation, organelle and parent-map review tables. |
 | `ingest.json` | SHA-256 of the sheet and every file it names, per-sample counts, organelle contigs and check results. |
 
 Search and graft compare these SHA-256 digests before they start. If you edit

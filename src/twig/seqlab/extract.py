@@ -27,6 +27,9 @@ from twig.locus.annotation import (
 )
 from twig.seqlab.ingest_checks import check_inputs, sheet_files
 from twig.seqlab.organelles import filter_supplied, write_report
+from twig.seqlab.parent_maps import check_sample as check_parents
+from twig.seqlab.parent_maps import warning as parent_warning
+from twig.seqlab.parent_maps import write_report as write_parent_report
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
 
@@ -53,6 +56,7 @@ _PATH_COLUMNS = (
     "phase_review",
     "validation_manifest",
     "assembler_parent_map",
+    "corset_clusters",
     "seqid_map",
 )
 _MODELS = (
@@ -777,10 +781,13 @@ def run_extract(args):
         for item in plan.values()
     ):
         columns.append("gff")
+    if any("corset_clusters" in item["paths"] for item in plan.values()):
+        columns += ["assembler_parent_map", "provided_corset_clusters"]
     for column in columns:
         if column not in out_fields:
             out_fields.append(column)
     manifest = work / "samples.tsv"
+    parent_rows = []
     with manifest.open("w", newline="") as stream:
         writer = csv.DictWriter(
             stream, out_fields, delimiter="\t", lineterminator="\n", restval=""
@@ -842,8 +849,29 @@ def run_extract(args):
                 seqid: dict(kind=kind, evidence=evidence)
                 for seqid, (kind, evidence) in item.get("organelles", {}).items()
             }
+            # Check isoform parents on the files the sheet now names.
+            final = {
+                key: work / row[key]
+                if not Path(row[key]).is_absolute()
+                else Path(row[key])
+                for key in _PATH_COLUMNS
+                if row.get(key)
+            }
+            report, parents = check_parents(name, row, final, folder)
+            parent_rows.append(report)
+            if parents is not None:
+                rel = f"derived/{parents.name}"
+                row["assembler_parent_map"] = rel
+                row["provided_corset_clusters"] = row.pop("corset_clusters")
+                entry.setdefault("outputs", {})["assembler_parent_map"] = dict(
+                    path=rel, sha256=digest_file(parents)
+                )
+            if message := parent_warning(report):
+                logger.warning(message)
             receipt["samples"][name] = entry
             writer.writerow(row)
+    write_parent_report(work / "review" / "parent-maps.tsv", parent_rows)
+    receipt["parent_maps"] = {row["sample"]: row["status"] for row in parent_rows}
     checks = check_inputs(work, manifest, args.workers)
     # Later commands verify these hashes instead of re-checking every file.
     # Reuse digests computed above so large genomes are hashed once.

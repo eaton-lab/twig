@@ -224,7 +224,7 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
                 if cds and "pep" in files:
                     nucleotides = sequences[cds]
                     remainder = len(nucleotides) % 3
-                    if code != 1:
+                    if code not in (1, 11):  # 11 shares code 1 amino acids
                         details = "unsupported_genetic_code"
                     elif set(nucleotides) - set("ACGTRYSWKMBDHVN"):
                         details = "invalid_CDS_alphabet"

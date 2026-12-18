@@ -144,3 +144,43 @@ def test_supplied_files_are_filtered_not_rederived(tmp_path):
     receipt = json.loads((out / "ingest.json").read_text())
     assert receipt["samples"]["A"]["organelle_filter"]["pep"] == {"removed": 2}
     assert receipt["samples"]["A"]["derived"] is False
+
+
+def _plastome(tmp_path, name="cp"):
+    """A sample whose only contig is a plastid genome."""
+    genome = tmp_path / f"{name}.fa"
+    genome.write_text(f">ChrC\n{_FLANK}ATGGGGTAA{_FLANK}\n")
+    gff = tmp_path / f"{name}.gff3"
+    start = len(_FLANK) + 1
+    gff.write_text(
+        f"ChrC\tt\tmRNA\t{start}\t{start + 8}\t.\t+\t.\tID=rbcL.t1\n"
+        f"ChrC\tt\tCDS\t{start}\t{start + 8}\t.\t+\t0\tParent=rbcL.t1\n"
+    )
+    return genome, gff
+
+
+def test_organelle_genomes_are_kept_and_never_mixed_by_default(tmp_path):
+    cp_genome, cp_gff = _plastome(tmp_path)
+    sheet = tmp_path / "plastomes.tsv"
+    sheet.write_text(
+        f"id\tgenome\tgff\tgenetic_code\nP\t{cp_genome.name}\t{cp_gff.name}\t11\n"
+    )
+    run_extract(_args(sheet, tmp_path / "cp"))
+    assert set(_read(tmp_path / "cp" / "derived" / "P.pep.fa.gz")) == {"rbcL.t1"}
+    assert _contigs(tmp_path / "cp")[0]["action"] == "organelle_genome"
+
+    genome, gff = _genome(tmp_path)
+    mixed = tmp_path / "mixed.tsv"
+    mixed.write_text(
+        "id\tgenome\tgff\n"
+        f"N\t{genome.name}\t{gff.name}\n"
+        f"P\t{cp_genome.name}\t{cp_gff.name}\n"
+    )
+    with pytest.raises(Exception, match="mixes organelle genomes"):
+        run_extract(_args(mixed, tmp_path / "mixed"))
+    assert not (tmp_path / "mixed").exists()
+    keep = _args(mixed, tmp_path / "kept")
+    keep.keep_organelles = True
+    run_extract(keep)
+    receipt = json.loads((tmp_path / "kept" / "ingest.json").read_text())
+    assert receipt["mixed_genomes"] and receipt["organelle_genomes"] == ["P"]

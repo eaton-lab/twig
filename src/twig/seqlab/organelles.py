@@ -265,9 +265,10 @@ def filter_supplied(task) -> tuple:
     Returns
     -------
     tuple
-        ``(name, organelles, outputs, report, models)``: the ``detect``
-        result, the written files by column, per-file counts and record
-        statuses, and the number of GFF models on each organelle contig.
+        ``(name, organelles, outputs, report, models, only)``: the
+        ``detect`` result, the written files by column, per-file counts and
+        record statuses, the number of GFF models on each organelle contig,
+        and whether the sample is an organelle genome with no nuclear models.
     """
     from twig.seqlab.extract import _seqid_map
 
@@ -278,10 +279,12 @@ def filter_supplied(task) -> tuple:
     )
     outputs, report = {}, {}
     if not organelles or not gff:
-        return name, organelles, outputs, report, {}
+        return name, organelles, outputs, report, {}, False
     places, models = _model_contigs(Path(gff), organelles)
-    if keep:
-        return name, organelles, outputs, report, models
+    # No nuclear model at all: this is an organelle genome, kept whole.
+    only = not any("nuclear" in kinds for kinds in places.values())
+    if keep or only:
+        return name, organelles, outputs, report, models, only
     folder = Path(folder)
     for kind, path in sorted(supplied.items()):
         dest = folder / f"{name}.{kind}.fa.gz"
@@ -290,7 +293,7 @@ def filter_supplied(task) -> tuple:
     dest = folder / f"{name}.gff3.gz"
     report["gff"] = dict(removed=filter_gff(Path(gff), dest, organelles))
     outputs["gff"] = dest
-    return name, organelles, outputs, report, models
+    return name, organelles, outputs, report, models, False
 
 
 def write_report(path: Path, contigs, proteins) -> None:

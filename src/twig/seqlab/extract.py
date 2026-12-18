@@ -28,6 +28,7 @@ from twig.locus.annotation import (
 from twig.seqlab.ingest_checks import check_inputs, sheet_files
 from twig.seqlab.organelles import filter_supplied, write_report
 from twig.seqlab.parent_maps import check_sample as check_parents
+from twig.seqlab.sheet_schema import normalize
 from twig.seqlab.parent_maps import warning as parent_warning
 from twig.seqlab.parent_maps import write_report as write_parent_report
 from twig.utils import TwigError, set_log_level
@@ -79,8 +80,8 @@ def _rows(path):
     with _open(path) as stream:
         reader = csv.DictReader(stream, delimiter="\t")
         fields = list(reader.fieldnames or [])
-        if "taxon" not in fields or len(set(fields)) != len(fields):
-            raise TwigError(f"{path}: expected unique TSV columns including taxon")
+        if len(set(fields)) != len(fields):
+            raise TwigError(f"{path}: repeated column names")
         rows = []
         for line, row in enumerate(reader, 2):
             if None in row or None in row.values():
@@ -364,7 +365,9 @@ def _organelle_rows(name, organelles, on_contig, item, keep):
                 seqid=seqid,
                 kind=kind,
                 evidence=evidence,
-                action="kept" if keep else "removed",
+                action="organelle_genome"
+                if item.get("organelle_only")
+                else ("kept" if keep else "removed"),
                 models=models,
             )
         )
@@ -403,6 +406,10 @@ def _derive_sample(
     source = staged if normal else Path(gff)
     models = _annotation(source)
     _extract(Path(genome), models)
+    contigs = {model["features"][0]["contig"] for model in models.values()}
+    # A sample made only of organelle contigs is an organelle genome, kept
+    # whole; removal applies to nuclear assemblies that carry organelles.
+    organelle_only = bool(contigs) and contigs <= organelles.keys()
     for model in models.values():
         contig = model["features"][0]["contig"]
         # Excluded contigs stay in the genome but contribute no proteins.
@@ -410,7 +417,7 @@ def _derive_sample(
             model["issues"].append("excluded_seqid")
         if contig in organelles:
             on_organelle[contig] += 1
-            if not keep:
+            if not keep and not organelle_only:
                 model["issues"].append("organelle_seqid")
     phases = {}
     cds_hashes = _provided(provided.get("cds"), _normal_cds)
@@ -530,7 +537,7 @@ def _derive_sample(
             staged.unlink(missing_ok=True)
         else:
             staged.rename(gff_out)
-    if organelles and not keep:
+    if organelles and not keep and not organelle_only:
         # Graft reads the GFF again; without organelle rows it cannot meet
         # their repeated or circular-genome IDs.
         filtered = folder / f".{name}.nuclear.gff3.gz"
@@ -544,6 +551,7 @@ def _derive_sample(
         gff_out is not None,
         organelles,
         dict(on_organelle),
+        organelle_only,
     )
 
 
@@ -575,6 +583,9 @@ def run_extract(args):
     if args.workers < 1:
         raise TwigError(f"--workers must be at least 1 (got {args.workers}).")
     fields, rows = _rows(samples)
+    fields, rows, notes = normalize(fields, rows, samples)
+    for note in notes:
+        logger.warning(note)
     base = samples.parent
     tasks, supplied, plan = [], [], {}
     for row in rows:
@@ -597,8 +608,6 @@ def run_extract(args):
                 f"{name}: missing {' and '.join(missing) or 'CDS/PEP'}; "
                 "supply genome and gff columns to derive them"
             )
-        if derive and row.get("genetic_code", "1") != "1":
-            raise TwigError(f"{name}: extraction supports genetic code 1 only")
         policy = row.get("cds_phase") or "gff"
         if policy not in ("gff", "infer"):
             raise TwigError(f"{name}: cds_phase must be gff or infer (got {policy!r})")
@@ -666,8 +675,9 @@ def run_extract(args):
         filtered = map(filter_supplied, checks)
     contig_rows, record_rows = [], []
     try:
-        for name, counts, normal, gff_written, organelles, on_contig in results:
+        for name, counts, normal, gff_written, organelles, on_contig, only in results:
             plan[name]["organelles"] = organelles
+            plan[name]["organelle_only"] = only
             contig_rows.extend(
                 _organelle_rows(name, organelles, on_contig, plan[name], keep)
             )
@@ -722,9 +732,10 @@ def run_extract(args):
                     normal.get("inferred_transcripts", 0),
                     counts["phase_inferred"] + counts["phase_unresolved"],
                 )
-        for name, organelles, outputs, report, on_contig in filtered:
+        for name, organelles, outputs, report, on_contig, only in filtered:
             item = plan[name]
             item["organelles"] = organelles
+            item["organelle_only"] = only
             item["filtered"] = {k: str(v) for k, v in outputs.items()}
             item["filter_report"] = {
                 k: {"removed": v["removed"]} for k, v in report.items()
@@ -764,6 +775,28 @@ def run_extract(args):
     finally:
         if pool:
             pool.shutdown()
+    organelle_genomes = sorted(n for n, i in plan.items() if i.get("organelle_only"))
+    nuclear = sorted(n for n, i in plan.items() if not i.get("organelle_only"))
+    receipt["organelle_genomes"] = organelle_genomes
+    receipt["mixed_genomes"] = bool(organelle_genomes and nuclear)
+    if organelle_genomes and nuclear:
+        # Organelle genes in a nuclear run form large spurious families, so
+        # mixing needs an explicit choice (for example to study transfers).
+        if not keep:
+            shutil.rmtree(work, ignore_errors=True)
+            raise TwigError(
+                "The sheet mixes organelle genomes ({}) with nuclear samples ({}). "
+                "Run them separately, or add --keep-organelles to analyze them "
+                "together, for example to study organelle-to-nucleus "
+                "transfers.".format(
+                    ", ".join(organelle_genomes[:3]), ", ".join(nuclear[:3])
+                )
+            )
+        logger.warning(
+            "Analyzing organelle genomes ({}) together with nuclear samples, as "
+            "requested with --keep-organelles. This is not a standard run.",
+            ", ".join(organelle_genomes),
+        )
     (work / "review").mkdir()
     write_report(work / "review" / "organelles.tsv", contig_rows, record_rows)
     if contig_rows:

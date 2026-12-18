@@ -266,12 +266,7 @@ def _locus_references(root, samples):
         missing = [role for role in _INPUTS if role not in files]
         missing.extend(
             key
-            for key in (
-                "assembly_release",
-                "annotation_release",
-                "genetic_code",
-                "compartment",
-            )
+            for key in ("assembly_release", "annotation_release")
             if key not in metadata
         )
         if "genetic_code" in metadata and int(metadata["genetic_code"]) < 1:
@@ -306,7 +301,10 @@ def _locus_references(root, samples):
             entry.update(
                 {key: metadata[key] for key in _LOCUS_FIELDS if key in metadata}
             )
-            entry["genetic_code"] = int(metadata["genetic_code"])
+            # Ingest removes organelle contigs, so sheet genomes are nuclear
+            # unless an old sheet still says otherwise.
+            entry["genetic_code"] = int(metadata.get("genetic_code", 1))
+            entry.setdefault("compartment", "nuclear")
             validator.append(entry)
     with (root / "locus-references.tsv").open("x", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
@@ -463,6 +461,7 @@ def _prepare(args):
             "Use an explicit grouped MCL TSV with --unassigned or --infer-unassigned"
         )
     sample_path = args.samples.resolve(strict=True)
+    ingested = None
     if args.groups is None:
         print(
             "[prepare] Running twig graft without --groups is deprecated: twig "
@@ -474,9 +473,14 @@ def _prepare(args):
     else:
         from twig.utils.ingested import require_ingested
 
-        require_ingested(sample_path, "graft")
+        ingested = require_ingested(sample_path, "graft")
     sample_pin = _sha256(sample_path)
     samples = _read_samples(sample_path)
+    if args.groups is not None and ingested:
+        # Ingest counted every protein; the export must account for each one.
+        for taxon, count in ingested.get("checks", {}).get("proteins", {}).items():
+            if taxon in samples:
+                samples[taxon][1]["proteins"] = str(count)
     print(
         f"[prepare] Checking sequence identities for {len(samples)} samples.",
         file=sys.stderr,

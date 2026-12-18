@@ -113,7 +113,8 @@ def test_extract_known_answers(tmp_path):
     assert row["pep"] == "derived/A_h1.pep.fa.gz"
     assert row["gff"] == "derived/A_h1.gff3.gz"
     assert row["provided_cds"] == str(provided.resolve())
-    assert row["individual"] == "v1" and row["haplotype"] == "h1"
+    assert row["individual"] == row["id"] == "A" and row["haplotype"] == "h1"
+    assert row["sample"] == "A_h1"
     with gzip.open(out / "derived" / "A_h1.gff3.gz", "rt") as stream:
         assert not any(line.startswith("gffchr1") for line in stream)
     receipt = json.loads((out / "ingest.json").read_text())
@@ -292,5 +293,5 @@ def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
 
     bad = tmp_path / "bad"
     bad.mkdir()
-    with pytest.raises(TwigError, match="cds_phase must be gff or infer"):
+    with pytest.raises(TwigError, match="cds_phase must be one of gff, infer"):
         run_extract(_args(_wrong_phase_panel(bad, extra="maybe"), bad / "out"))

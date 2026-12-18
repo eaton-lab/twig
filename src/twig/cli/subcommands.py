@@ -484,49 +484,54 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
     parser = command_parser(
         parser,
         "extract",
-        "Derive CDS and protein FASTAs from genome and GFF paths in samples.tsv.",
-        usage="twig extract -i TSV -o DIR [options]",
+        "Check every input in samples.tsv and derive missing CDS and proteins.",
+        usage="twig ingest -i TSV -o DIR [options]",
         epilog=dedent(r"""
             Examples
             --------
-              twig extract \
+              twig ingest \
                 -i samples.tsv \
-                -o extracted/
+                -o ingested/
 
-              twig extract \
+              twig ingest \
                 -i samples.tsv \
-                -o extracted-all/ \
+                -o ingested-all/ \
                 --derive all \
                 --workers 4
 
-            Sample manifest
-              Each row needs taxon (or sample), genome and gff. Rows that
-              already supply both cds and pep are copied unchanged unless
-              --derive all is given. An optional seqid_map column points to a
-              two-column TSV (gff_seqid, fasta_seqid) for GFFs whose contig
-              names differ from the genome FASTA. CDS rows without a Parent
-              (CoGe exports) are grouped by Alias and given a transcript, and
-              missing phases are inferred from the reading frame. Twig then
-              writes a normalized GFF to derived/ and uses it in samples.tsv.
+            Sample sheet
+              Rows with genome and gff but no cds or pep get both derived.
+              Rows that already supply cds and pep, and transcriptome rows,
+              are checked and passed through unless --derive all is given.
+              An optional seqid_map column points to a two-column TSV
+              (gff_seqid, fasta_seqid) for GFFs whose contig names differ
+              from the genome FASTA. CDS rows without a Parent (CoGe exports)
+              are grouped by Alias and given a transcript, and missing phases
+              are inferred from the reading frame. Twig then writes a
+              normalized GFF to derived/ and uses it in samples.tsv.
 
             Output
-              samples.tsv          completed manifest for diamond-pw and prepare
+              samples.tsv          checked sheet for twig search and twig graft
               derived/S.cds.fa.gz  phase-trimmed CDS, one record per CDS model
               derived/S.pep.fa.gz  code-1 translation without terminal stop
               derived/S.models.tsv per-model status, flags and comparison
                                    with any provided CDS or PEP
-              extract.json         input and output checksums and counts
+              review/              protein-to-CDS link and translation tables
+              ingest.json          checksums of every file, counts and checks
         """),
     )
     parser.description = _command_outline(
-        "derive CDS and proteins from a genome and GFF",
-        "Start here when an annotated genome lacks protein or CDS FASTAs. "
-        "Twig rebuilds every CDS model from the genome using the GFF "
-        "coordinates and phases, translates it with the standard code, and "
-        "writes a completed samples.tsv that points to the new files.",
+        "check inputs and derive CDS and proteins",
+        "Start every analysis here. Twig checks each sample's files, "
+        "protein IDs and protein-to-CDS links, rebuilds CDS models from the "
+        "genome and GFF where CDS or proteins are missing, and writes a "
+        "checked samples.tsv. twig search and twig graft accept only a sheet "
+        "written by ingest.",
         "Models with missing contigs, out-of-bounds or overlapping CDS are "
         "excluded and listed. Partial models and internal stops are kept and "
-        "flagged. Provided CDS or PEP files are compared by sequence.",
+        "flagged. Provided CDS or PEP files are compared by sequence. If any "
+        "protein lacks a matching CDS, the output is still written for "
+        "review but the sheet is marked as failed.",
     )
     io = parser.add_argument_group("Input and output")
     options = parser.add_argument_group("Extraction")
@@ -537,7 +542,7 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=Path,
         required=True,
         metavar="TSV",
-        help="Sample manifest with genome and gff paths.",
+        help="Sample sheet with genome, gff, cds or pep paths.",
     )
     io.add_argument(
         "-o",
@@ -545,7 +550,7 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
         type=Path,
         required=True,
         metavar="DIR",
-        help="New directory for derived/, samples.tsv and extract.json.",
+        help="New directory for derived/, review/, samples.tsv and ingest.json.",
     )
     options.add_argument(
         "--derive",

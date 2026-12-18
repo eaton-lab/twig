@@ -116,7 +116,7 @@ def test_extract_known_answers(tmp_path):
     assert row["individual"] == "v1" and row["haplotype"] == "h1"
     with gzip.open(out / "derived" / "A_h1.gff3.gz", "rt") as stream:
         assert not any(line.startswith("gffchr1") for line in stream)
-    receipt = json.loads((out / "extract.json").read_text())
+    receipt = json.loads((out / "ingest.json").read_text())
     counts = receipt["samples"]["A_h1"]["counts"]
     assert counts["written"] == 3 and counts["excluded"] == 1
     assert counts["provided_cds_identical"] == 1
@@ -125,7 +125,7 @@ def test_extract_known_answers(tmp_path):
 def test_complete_rows_pass_through_and_errors(tmp_path):
     genome, gff, aliases, provided = _panel(tmp_path)
     pep = tmp_path / "p.fa"
-    pep.write_text(">x\nMKP\n")
+    pep.write_text(">other_id\nMKP\n")
     samples = tmp_path / "samples.tsv"
     samples.write_text(
         "taxon\tgenome\tgff\tseqid_map\tcds\tpep\n"
@@ -134,11 +134,24 @@ def test_complete_rows_pass_through_and_errors(tmp_path):
     )
     out = tmp_path / "out"
     run_extract(_args(samples, out))
-    receipt = json.loads((out / "extract.json").read_text())
+    receipt = json.loads((out / "ingest.json").read_text())
     assert receipt["samples"]["A"]["derived"] is False
     assert receipt["samples"]["B"]["derived"] is True
+    assert receipt["checks"]["passed"]
+    assert receipt["checks"]["proteins"] == {"A": 1, "B": 3}
+    assert receipt["sheet"]["path"] == "samples.tsv"
+    # Every file named in the completed sheet is pinned, supplied or derived.
+    assert set(receipt["files"]["A"]) >= {"genome", "gff", "cds", "pep"}
+    assert receipt["files"]["B"]["pep"]["path"] == "derived/B.pep.fa.gz"
+    assert (out / "review" / "id-link-review.tsv").is_file()
     with pytest.raises(TwigError, match="already exists"):
         run_extract(_args(samples, out))
+    # A supplied protein with no matching CDS is reported and the sheet refused.
+    pep.write_text(">x\nMKP\n")
+    with pytest.raises(TwigError, match="Unresolved protein-to-CDS links"):
+        run_extract(_args(samples, tmp_path / "unlinked"))
+    receipt = json.loads((tmp_path / "unlinked" / "ingest.json").read_text())
+    assert receipt["checks"]["unresolved_links"] == {"A": 1}
     bad = tmp_path / "bad.tsv"
     bad.write_text(f"taxon\tgff\nC\t{gff.name}\n")
     with pytest.raises(TwigError, match="supply genome and gff"):
@@ -198,7 +211,7 @@ def test_coge_parentless_cds_and_missing_phases(tmp_path):
     # g1: phase 0 then 2; g2 starts one base before its first codon.
     assert [r[7] for r in cds_rows] == ["0", "2", "1"]
     assert cds_rows[2][8].endswith("Parent=g2.mRNA1")
-    receipt = json.loads((out / "extract.json").read_text())
+    receipt = json.loads((out / "ingest.json").read_text())
     entry = receipt["samples"]["P"]
     assert entry["normalized_gff"]["inferred_transcripts"] == 1
     assert entry["counts"]["phase_inferred"] == 2
@@ -220,7 +233,7 @@ def test_exclude_seqids(tmp_path):
     out = tmp_path / "out"
     run_extract(_args(samples, out, skip=["chr2"]))
     assert set(_read(out / "derived" / "A.pep.fa.gz")) == {"g1.t1", "g1.t2"}
-    counts = json.loads((out / "extract.json").read_text())["samples"]["A"]["counts"]
+    counts = json.loads((out / "ingest.json").read_text())["samples"]["A"]["counts"]
     assert counts["excluded_seqid"] == 1 and counts["excluded"] == 2
 
 
@@ -258,7 +271,7 @@ def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
     samples = _wrong_phase_panel(tmp_path)
     out = tmp_path / "gff"
     run_extract(_args(samples, out))
-    entry = json.loads((out / "extract.json").read_text())["samples"]["W"]
+    entry = json.loads((out / "ingest.json").read_text())["samples"]["W"]
     assert entry["phase_policy"] == "gff"
     assert entry["counts"]["gff_phase_suspect"] == 25
     assert entry["counts"]["internal_stop"] == 25
@@ -268,7 +281,7 @@ def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
     fixed.mkdir()
     samples = _wrong_phase_panel(fixed, extra="infer")
     run_extract(_args(samples, fixed / "out"))
-    entry = json.loads((fixed / "out" / "extract.json").read_text())["samples"]["W"]
+    entry = json.loads((fixed / "out" / "ingest.json").read_text())["samples"]["W"]
     assert entry["phase_policy"] == "infer"
     assert entry["counts"]["phase_changed"] == 25
     assert entry["counts"]["internal_stop"] == 0

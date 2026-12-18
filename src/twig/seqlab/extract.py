@@ -25,6 +25,7 @@ from twig.locus.annotation import (
     _strip_stop,
     _translate,
 )
+from twig.seqlab.ingest_checks import check_inputs, sheet_files
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
 
@@ -548,10 +549,6 @@ def run_extract(args):
                     policy,
                 )
             )
-    if not tasks:
-        raise TwigError(
-            "Every row already has CDS and PEP paths. Use --derive all to rebuild them."
-        )
     work = output.with_name(output.name + ".partial")
     if work.exists():
         shutil.rmtree(work)
@@ -564,7 +561,7 @@ def run_extract(args):
         output / "derived",
     )
     receipt = dict(
-        format="twig-extract-v1",
+        format="twig-ingest-v1",
         twig_version=__version__,
         created=_now(),
         command=getattr(args, "_command", None),
@@ -690,11 +687,30 @@ def run_extract(args):
                 entry["normalized_gff"] = item["normalized"]
             receipt["samples"][name] = entry
             writer.writerow(row)
+    checks = check_inputs(work, manifest, args.workers)
+    # Later commands verify these hashes instead of re-checking every file.
+    # Reuse digests computed above so large genomes are hashed once.
+    known = {}
+    for entry in receipt["samples"].values():
+        for item in entry["inputs"].values():
+            known[item["path"]] = item["sha256"]
+        for item in entry.get("outputs", {}).values():
+            known[str((work / item["path"]).resolve())] = item["sha256"]
+    receipt["files"] = sheet_files(manifest, _PATH_COLUMNS, known)
+    receipt["sheet"] = dict(path="samples.tsv", sha256=digest_file(manifest))
+    receipt["checks"] = checks
     receipt["seconds"] = round(monotonic() - started, 1)
-    (work / "extract.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    (work / "ingest.json").write_text(json.dumps(receipt, indent=2) + "\n")
     work.rename(output)
+    if not checks["passed"]:
+        raise TwigError(
+            "Unresolved protein-to-CDS links by sample: {}. Review {} and fix the "
+            "inputs, then rerun twig ingest. Later commands refuse this sheet.".format(
+                checks["unresolved_links"], output / "review" / "id-link-review.tsv"
+            )
+        )
     logger.info(
-        "Wrote the completed manifest {}. Pass it to twig search and twig graft.",
+        "Wrote the checked sample sheet {}. Pass it to twig search and twig graft.",
         output / "samples.tsv",
     )
     print(output / "samples.tsv")

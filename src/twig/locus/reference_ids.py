@@ -267,7 +267,7 @@ def _report_reference_phases(name, gff, summary, table):
     logger.warning(
         "{} {}",
         message,
-        f"See {table}." if table else "Run prepare again for per-protein diagnostics.",
+        f"See {table}." if table else "Run twig graft again for per-protein diagnostics.",
     )
 
 

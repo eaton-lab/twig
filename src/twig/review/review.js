@@ -968,7 +968,7 @@ function renderBlockAdvisory() {
       host.append(detail);
     }
   } else if (review.preview_sha256) {
-    host.append(node("small", "Tree sensitivity unassessed. Run twig tree-infer --block-sensitivity on the alignment project."));
+    host.append(node("small", "Tree sensitivity unassessed. Run twig infer-gtrees --block-sensitivity on the alignment project."));
   }
 }
 function renderAlignmentAdvisory() {

@@ -13,6 +13,7 @@ from contextlib import contextmanager
 
 from loguru import logger
 
+from twig.cli.names import public_name
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
 
@@ -177,7 +178,7 @@ def _initialize(
         "set -euo pipefail",
         "",
         *_scratch_export(options),
-        f'exec twig {command} -o ./ --batch "$SLURM_ARRAY_TASK_ID" {runtime}'.rstrip(),
+        f'exec twig {public_name(command)} -o ./ --batch "$SLURM_ARRAY_TASK_ID" {runtime}'.rstrip(),
     ]
     script.write_text("\n".join(lines) + "\n")
     _atomic_json(

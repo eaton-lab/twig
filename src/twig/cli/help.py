@@ -11,13 +11,18 @@ from pathlib import Path
 from shutil import get_terminal_size
 from textwrap import fill
 
+from .names import public_name, public_text
+
 
 def _command_outline(title: str, *paragraphs: str) -> str:
     """Wrap a short command description in Twig's 67-column outline."""
     width = 63
     border = "-" * (width + 4)
+    # Rewrite deprecated command names before wrapping so the box stays aligned.
+    title = public_text(title)
     body = "\n\n".join(
-        fill(paragraph, width=width, break_on_hyphens=False) for paragraph in paragraphs
+        fill(public_text(paragraph), width=width, break_on_hyphens=False)
+        for paragraph in paragraphs
     )
     lines = [border, f"| {title:<{width}} |", border]
     lines.extend(f"| {line:<{width}} |" for line in body.splitlines())
@@ -70,20 +75,19 @@ class TwigHelpFormatter(RawDescriptionHelpFormatter):
         return f"{flags} {value}"
 
 
-# Display order follows the handoffs between commands.
+# Display order follows the handoffs between commands. These are public names;
+# align-calibrate and families-refine are listed with the supplemental tools.
 WORKFLOW_COMMANDS = (
-    "extract",
-    "diamond-pw",
+    "ingest",
+    "search",
     "families",
-    "prepare",
-    "families-refine",
-    "align-calibrate",
+    "graft",
     "align",
     "review",
-    "locus-revise",
-    "tree-infer",
-    "species-tree",
-    "tree-root",
+    "revise",
+    "infer-gtrees",
+    "infer-sptree",
+    "root-gtrees",
 )
 
 
@@ -130,7 +134,7 @@ def command_parser(parent, name: str, summary: str, **kwargs) -> ArgumentParser:
     parent : argparse._SubParsersAction or None
         Registry for this command, or None for a standalone parser.
     name : str
-        Command name within the registry.
+        Internal command name. The parser registers under its public name.
     summary : str
         Description shown in both the parent command list and this command.
     **kwargs
@@ -146,6 +150,8 @@ def command_parser(parent, name: str, summary: str, **kwargs) -> ArgumentParser:
     argparse.ArgumentError
         If the command name is already registered.
     """
+    # Commands register under their public names; callers pass internal names.
+    name = public_name(name)
     kwargs.update(description=summary, formatter_class=TwigHelpFormatter)
     if parent is None:
         return ArgumentParser(prog=f"twig {name}", **kwargs)

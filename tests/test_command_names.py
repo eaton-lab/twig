@@ -1,0 +1,74 @@
+"""Public command names, deprecated aliases and help text rewriting."""
+
+import pytest
+
+from twig.cli.main import main
+from twig.cli.names import (
+    INTERNAL,
+    RENAMED,
+    internal_name,
+    public_name,
+    public_text,
+)
+
+
+def test_names_round_trip():
+    for old, new in RENAMED.items():
+        assert public_name(old) == new
+        assert internal_name(new) == old
+        assert internal_name(old) == old
+    assert public_name("families") == "families"
+    assert set(INTERNAL) == set(RENAMED.values())
+
+
+def test_public_text_rewrites_only_whole_command_names():
+    text = "twig tree-root -i x\ntwig tree-rooter -i y\nrun twig prepare."
+    assert public_text(text) == (
+        "twig root-gtrees -i x\ntwig tree-rooter -i y\nrun twig graft."
+    )
+    assert public_text(None) is None
+
+
+@pytest.mark.parametrize("old,new", sorted(RENAMED.items()))
+def test_old_name_prints_notice_and_runs_new_command(old, new, capsys):
+    with pytest.raises(SystemExit) as stop:
+        main(f"{old} --help")
+    assert stop.value.code == 0
+    captured = capsys.readouterr()
+    assert f"twig {old} is now twig {new}" in captured.err
+    assert f"usage: twig {new}" in captured.out
+
+
+@pytest.mark.parametrize("new", sorted(INTERNAL))
+def test_new_name_has_no_notice(new, capsys):
+    with pytest.raises(SystemExit):
+        main(f"{new} --help")
+    captured = capsys.readouterr()
+    assert "is now twig" not in captured.err
+    assert f"usage: twig {new}" in captured.out
+
+
+def test_top_level_help_lists_public_workflow(capsys):
+    with pytest.raises(SystemExit):
+        main("--help")
+    out = capsys.readouterr().out
+    order = [out.index(f"    {name} ") for name in ("ingest", "search", "graft")]
+    assert order == sorted(order)
+    for old in ("diamond-pw", "extract", "tree-infer"):
+        assert f"    {old} " not in out
+
+
+@pytest.mark.parametrize(
+    "words,label",
+    [
+        ("prepare parents", "twig graft parents"),
+        ("graft parents", "twig graft parents"),
+        ("root-gtrees newick", "twig root-gtrees newick"),
+        ("revise recover", "twig revise recover"),
+    ],
+)
+def test_modes_accept_public_and_old_parents(words, label, capsys):
+    with pytest.raises(SystemExit) as stop:
+        main(f"{words} --help")
+    assert stop.value.code == 0
+    assert f"usage: {label}" in capsys.readouterr().out

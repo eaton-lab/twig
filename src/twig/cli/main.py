@@ -15,6 +15,7 @@ from argparse import SUPPRESS, Action, ArgumentParser
 from textwrap import dedent
 
 from .help import WorkflowHelpFormatter
+from .names import RENAMED, deprecation_notice, internal_name, public_name, public_text
 
 THREAD_ENV_VARS = (
     "OMP_NUM_THREADS",
@@ -97,17 +98,30 @@ _MODES = {
 
 def _mode_parser(module, mode, name):
     parser = getattr(module, "get_parser_" + name.replace("-", "_"))()
-    label = "twig " + " ".join(mode)
+    words = (public_name(mode[0]), mode[1])
+    label = "twig " + " ".join(words)
     parser.prog = label
     for field in ("usage", "description", "epilog"):
         if text := getattr(parser, field):
             setattr(
                 parser,
                 field,
-                text.replace("twig " + name, label).replace(
-                    name + ":", " ".join(mode) + ":"
+                public_text(
+                    text.replace("twig " + name, label).replace(
+                        name + ":", " ".join(words) + ":"
+                    )
                 ),
             )
+    return parser
+
+
+def _public_help(parser):
+    """Show public command names in a parser's usage and examples.
+
+    Descriptions are rewritten by ``_command_outline`` before boxing.
+    """
+    for field in ("usage", "epilog"):
+        setattr(parser, field, public_text(getattr(parser, field)))
     return parser
 
 
@@ -147,9 +161,10 @@ def setup_parsers() -> ArgumentParser:
             Run twig --help-all to list specialist tools and modes.
 
             Getting started
-              twig diamond-pw --help    Search protein FASTAs by sample
+              twig ingest --help        Check inputs and write a clean samples.tsv
+              twig search --help        Search protein FASTAs by sample
               twig families --help      Cluster a completed search
-              twig prepare --help       Prepare CDS and isoform maps for alignment
+              twig graft --help         Place family members in their genomes
 
             Tutorials: https://eaton-lab.org/twig/
         """),
@@ -188,9 +203,16 @@ def main(cmd: str | None = None) -> int:
         os.environ.setdefault(k, "1")
 
     argv = cmd.split() if cmd else sys.argv[1:]
+    typed = list(argv)
+    # Deprecated names keep working until the alias cleanup after the next
+    # stable release; they are rewritten to the public name before parsing.
+    if argv and argv[0] in RENAMED:
+        print(deprecation_notice(argv[0]), file=sys.stderr, flush=True)
+        argv[0] = RENAMED[argv[0]]
     selected = argv[0] if argv else None
     parser = setup_parsers()
-    mode = tuple(argv[:2])
+    # Modes are keyed by internal parent names.
+    mode = (internal_name(argv[0]), argv[1]) if len(argv) > 1 else tuple(argv)
     if mode in _MODES:
         from . import subcommands
 
@@ -211,24 +233,28 @@ def main(cmd: str | None = None) -> int:
         # invocation only needs the parser for the selected subcommand.
         from .help import WORKFLOW_COMMANDS
 
-        commands = (selected,) if selected in DISPATCH else sorted(DISPATCH)
+        internal = internal_name(selected) if selected else None
+        commands = (internal,) if internal in DISPATCH else sorted(DISPATCH)
         if selected in {"--help", "-h"}:
-            commands = WORKFLOW_COMMANDS
+            commands = tuple(map(internal_name, WORKFLOW_COMMANDS))
         if selected == "--help-all":
             argv[0] = "--help"
             parser.epilog += "\nSpecialist modes\n" + "\n".join(
-                f"  {' '.join(key):25s} {spec[2]}" for key, spec in _MODES.items()
+                f"  {public_name(key[0]) + ' ' + key[1]:25s} {spec[2]}"
+                for key, spec in _MODES.items()
             )
         for name in commands:
             make_parser = getattr(subcommands, "get_parser_" + name.replace("-", "_"))
-            child = make_parser(subparsers)
+            child = _public_help(make_parser(subparsers))
             for (parent, action), (_, _, summary) in _MODES.items():
                 if name == parent:
                     child.epilog = (
                         child.epilog or ""
-                    ) + f"\n  twig {parent} {action} --help    {summary}"
+                    ) + f"\n  twig {public_name(parent)} {action} --help    {summary}"
     if mode not in _MODES:
         args = parser.parse_args(argv)
+        # Downstream code, receipts and module lookup use internal names.
+        args.subcommand = internal_name(args.subcommand)
     if args.subcommand in {
         "align",
         "align-calibrate",
@@ -241,7 +267,7 @@ def main(cmd: str | None = None) -> int:
         "review",
         "tree-infer",
     }:
-        args._command = [parser.prog if cmd else sys.argv[0], *argv]
+        args._command = [parser.prog if cmd else sys.argv[0], *typed]
 
     # run subcommand
     if mode in _MODES or args.subcommand in DISPATCH:

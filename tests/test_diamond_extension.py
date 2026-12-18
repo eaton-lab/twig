@@ -47,7 +47,7 @@ def _search(manifest, output, extra=""):
     if not binary:
         pytest.skip("requires DIAMOND")
     return main(
-        f"diamond-pw --samples {manifest} -o {output} --jobs 1 --threads 1 --binary {binary} {extra}"
+        f"search --samples {manifest} -o {output} --jobs 1 --threads 1 --binary {binary} {extra}"
     )
 
 

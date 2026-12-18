@@ -661,7 +661,7 @@ def filter_by_min_overlap(fasta: Path, min_ov: int, min_samples: int):
 
 
 def _retained_taxa(names, roster):
-    """Recover taxon labels from the sample-scoped IDs written by twig prepare."""
+    """Recover taxon labels from the sample-scoped IDs written by twig graft."""
     present = set()
     for name in names:
         fields = name.split(maxsplit=1)

@@ -694,7 +694,7 @@ def run_extract(args):
     (work / "extract.json").write_text(json.dumps(receipt, indent=2) + "\n")
     work.rename(output)
     logger.info(
-        "Wrote the completed manifest {}. Pass it to twig diamond-pw and twig prepare.",
+        "Wrote the completed manifest {}. Pass it to twig search and twig graft.",
         output / "samples.tsv",
     )
     print(output / "samples.tsv")

@@ -80,7 +80,7 @@ def _write_scripts(args):
                 "set -euo pipefail",
                 *_scratch_export(options),
                 "cd -- " + shlex.quote(str(cwd)),
-                "exec " + shlex.join(["twig", "prepare", *arguments]),
+                "exec " + shlex.join(["twig", "graft", *arguments]),
             ]
             (staging / f"{name}.sbatch").write_text("\n".join(lines) + "\n")
         staging.rename(root)

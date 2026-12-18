@@ -147,7 +147,7 @@ def test_reference_phase_preflight(tmp_path, monkeypatch, phase_messages):
     _check_prepared_phases(Path("PREP"), targets)
     err = "".join(phase_messages)
     assert err.count("phase check failed for 1/4") == 2
-    assert "Run prepare again" in err and "reference-id-links.S.tsv" in err
+    assert "Run twig graft again" in err and "reference-id-links.S.tsv" in err
     assert digest_file(gff) == original and digest_file(table) == ids["sha256"]
     gff.write_text(text)
     with pytest.raises(TwigError, match="checksum failed"):

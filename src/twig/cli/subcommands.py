@@ -4144,7 +4144,9 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
     argparse.ArgumentError
         If the command is already registered.
     """
-    description = "Prepare sample, orthogroup, and locus inputs for Twig."
+    description = (
+        "Link family members to CDS and genomes and write the alignment work list."
+    )
     parser = command_parser(
         parser,
         "prepare",

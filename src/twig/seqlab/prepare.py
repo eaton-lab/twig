@@ -543,7 +543,7 @@ def _prepare(args):
                 if unresolved:
                     raise TwigError(
                         f"Unresolved CDS links by sample: {unresolved}. "
-                        "Run prepare without --groups to review id-link-review.tsv."
+                        "Run twig graft without --groups to review id-link-review.tsv."
                     )
         crosswalk_pin = _sha256(crosswalk) if crosswalk else None
         links = _protein_links(samples, crosswalk) if crosswalk else {}

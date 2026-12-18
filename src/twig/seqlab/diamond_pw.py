@@ -54,7 +54,7 @@ def _inputs(args):
     if missing := [row["taxon"] for row in rows if not row.get("pep")]:
         raise TwigError(
             f"{args.samples}: no pep path for {', '.join(missing)}. "
-            "Run twig extract to derive proteins from the genome and gff."
+            "Run twig ingest to derive proteins from the genome and gff."
         )
     args._assemblies = {row["taxon"]: _identity(row) for row in rows if "sample" in row}
     return {row["taxon"]: (args.samples.parent / row["pep"]).resolve() for row in rows}

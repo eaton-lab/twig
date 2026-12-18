@@ -264,7 +264,7 @@ def _check_prepared_phases(prepared, targets):
         ids = ref.get("id_links")
         if not ids:
             logger.warning(
-                "{}: no stored reference links to check CDS phases. Run prepare again.",
+                "{}: no stored reference links to check CDS phases. Run twig graft again.",
                 name,
             )
             continue

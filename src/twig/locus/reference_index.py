@@ -27,7 +27,7 @@ def _targets(prep):
     if ref := prep.get("external_reference"):
         return {ref["taxon"]: dict(ref, role="anchor", study=False)}
     raise TwigError(
-        "Register reference genomes with prepare -e or reference_role in the study manifest"
+        "Register reference genomes with twig graft -e or reference_role in the study manifest"
     )
 
 

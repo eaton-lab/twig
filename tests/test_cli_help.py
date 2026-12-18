@@ -13,6 +13,7 @@ import pytest
 from twig.cli import subcommands
 from twig.cli.help import WORKFLOW_COMMANDS, TwigHelpFormatter
 from twig.cli.main import DISPATCH, main, setup_parsers
+from twig.cli.names import public_name
 
 
 def test_every_command_documents_its_options():
@@ -36,10 +37,10 @@ def test_every_command_documents_its_options():
 @pytest.mark.parametrize(
     "command,section",
     [
-        ("diamond-pw", "DIAMOND search"),
+        ("search", "DIAMOND search"),
         ("families", "Family clustering"),
         ("families-refine", "Calibration"),
-        ("prepare", "Family membership"),
+        ("graft", "Family membership"),
         ("align", "Alignment profile"),
         ("align-calibrate", "Alignment profiles"),
         ("align-pre", "Fragment trimming"),
@@ -59,7 +60,7 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
     # Legacy banners and shell examples retain their author's line breaks.
     options = help_text.split("options:\n", 1)[1].split("\nExamples", 1)[0]
     assert all(len(line) <= width for line in options.splitlines())
-    if command == "diamond-pw":
+    if command == "search":
         io = options.split("Input and output:\n", 1)[1].split("\n\n", 1)[0]
         flags = [
             line.strip() for line in io.splitlines() if line.lstrip().startswith("-")
@@ -85,17 +86,17 @@ def test_terminal_layout(monkeypatch, capsys, width, command, section):
             if line.lstrip().startswith("-")
         ]
         assert flags == ["-i", "-o", "--rank-only"]
-    if command == "prepare":
+    if command == "graft":
         assert "-e, --external-reference TSV" in options
         assert "More batches can reduce memory per worker." in " ".join(options.split())
         assert "--workers controls concurrency." in " ".join(options.split())
         assert "--unassigned TSV" in options and "@others" in options
         assert "\nExamples\n--------\n" in help_text
     if command in {
-        "diamond-pw",
+        "search",
         "families",
         "families-refine",
-        "prepare",
+        "graft",
         "align",
         "align-calibrate",
         "align-pre",
@@ -166,7 +167,7 @@ def test_top_level_command_list(monkeypatch, capsys):
     )
     tools = extra.split("\n\n", 1)[0].splitlines()
     assert [line.split()[0] for line in tools] == sorted(
-        set(DISPATCH) - set(WORKFLOW_COMMANDS)
+        set(map(public_name, DISPATCH)) - set(WORKFLOW_COMMANDS)
     )
     assert all(len(line.split()) > 1 for line in tools)
 
@@ -309,7 +310,7 @@ def test_workflow_and_specialist_help(capsys):
     assert "Supplemental tools" not in concise
     for mode, (old, _, _) in _MODES.items():
         assert old not in DISPATCH
-        command = " ".join(mode)
+        command = public_name(mode[0]) + " " + mode[1]
         with pytest.raises(SystemExit) as outcome:
             main(command + " --help")
         assert not outcome.value.code
@@ -338,7 +339,7 @@ def test_prepare_deferred_slurm_quotes_inputs_and_does_not_submit(
     monkeypatch.chdir(tmp_path)
     command = [
         "twig",
-        "prepare",
+        "graft",
         "-i",
         "taxa $foo.tsv",
         "-g",

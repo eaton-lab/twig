@@ -625,6 +625,6 @@ def _run(args):
         report["seconds"] = round(time.monotonic() - started, 2)
         _atomic_json(root / "rescue.json", report)
     _log(
-        f"Review {root/'comparison.tsv'}. Pass a selected eligible alignment directory to twig tree-infer."
+        f"Review {root/'comparison.tsv'}. Pass a selected eligible alignment directory to twig infer-gtrees."
     )
     return root

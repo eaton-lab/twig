@@ -301,7 +301,7 @@ def get_parser_review(parsers):
     for option, description in (
         ("align", "Frozen twig align project"),
         ("worksheet", "Issued or edited exceptions.tsv"),
-        ("trees", "twig tree-infer output directory"),
+        ("trees", "twig infer-gtrees output directory"),
         ("placements", "Reference-review directory or placements.tsv"),
         ("species-tree", "Species Newick with exact taxon labels"),
         ("roots", "Minimal-DLC tree-root output directory"),

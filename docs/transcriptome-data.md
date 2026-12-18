@@ -71,79 +71,31 @@ information about relationships among alternative transcripts.
        `assembler_parent_map` (`protein_id`, `parent_id`) also works. See
        [transcriptome isoform parents](ingest.md#transcriptome-isoform-parents).
 
-## Format the sample table
+## Format the sample sheet
 
-- Include a header row with the exact column names shown below.
-- Separate columns with tabs and put each sample on its own row. A spreadsheet
-  can be exported as tab-separated text.
-- Use a unique `taxon` label for each sample or voucher. Begin with an ASCII
-  letter or digit and use letters, digits, periods, underscores, or hyphens.
-  Reserve `__` for Twig's sample-scoped protein IDs.
-- Paths may be absolute or relative to the directory containing `samples.tsv`.
-  FASTA, annotation, and parent-map files can be plain text or gzip-compressed.
-- Omit unused optional columns or leave their cells empty. Each row should
-  contain the same number of tab-separated cells as the header.
+Give each voucher an `id`, its predicted `pep` and `cds`, the ORF `gff`, its
+Corset `clusters.txt` and `source_kind=transcriptome`. The
+[sample sheet reference](sample-sheet.md) lists every column.
 
-Start with this sample table, including the predicted ORF
-annotation and a separate Corset-derived parent map for each voucher. Set `source_kind` to
-`transcriptome` for both rows.
-
-| `taxon` | `pep` | `cds` | `gff` | `assembler_parent_map` | `source_kind` |
+| `id` | `pep` | `cds` | `gff` | `corset_clusters` | `source_kind` |
 | --- | --- | --- | --- | --- | --- |
-| DE127 | inputs/DE127.pep.fa | inputs/DE127.cds.fa | inputs/DE127.orfs.gff3 | inputs/DE127.parents.tsv | transcriptome |
-| KY15 | inputs/KY15.pep.fa | inputs/KY15.cds.fa | inputs/KY15.orfs.gff3 | inputs/KY15.parents.tsv | transcriptome |
+| DE127 | inputs/DE127.pep.fa | inputs/DE127.cds.fa | inputs/DE127.orfs.gff3 | inputs/DE127.clusters.txt | transcriptome |
+| KY15 | inputs/KY15.pep.fa | inputs/KY15.cds.fa | inputs/KY15.orfs.gff3 | inputs/KY15.clusters.txt | transcriptome |
 
 ??? note "Copy as TSV"
 
     ```tsv
-    taxon	pep	cds	gff	assembler_parent_map	source_kind
-    DE127	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.parents.tsv	transcriptome
-    KY15	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.parents.tsv	transcriptome
+    id	pep	cds	gff	corset_clusters	source_kind
+    DE127	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.clusters.txt	transcriptome
+    KY15	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.clusters.txt	transcriptome
     ```
 
-Add `transcripts` if you also have the original assembled transcript FASTA
-and want to check CDS extraction from its annotated coordinates.
-
-## Supported columns
-
-### Sequence and annotation inputs
-
-| Column | Requirement or default | Value |
-| --- | --- | --- |
-| `taxon` | Required | Unique sample label used throughout the workflow. |
-| `pep` | Required for DIAMOND | Path to the predicted protein FASTA. |
-| `cds` | Required for family CDS export | Path to the matching predicted coding nucleotide FASTA. |
-| `source_kind` | Specify for transcriptomes | Use `transcriptome`. An empty value is treated as genome input. |
-| `gff` | Expected input | Path to the ORF annotation in transcript coordinates, used to link coding models to source transcripts and resolve parents. The alias `annotation` is also accepted. If both are populated, their paths must agree. |
-| `transcripts` | Optional | Path to the assembled transcript FASTA. Requires `source_kind=transcriptome`, `cds`, and `gff`. |
-| `corset_clusters` | Expected input for isoform selection | Path to the sample's Corset `clusters.txt`. Ingest builds the protein-to-parent map from it. |
-| `assembler_parent_map` | Alternative to `corset_clusters` | Path to a sample-specific protein-to-parent TSV (`protein_id`, `parent_id`). Requires transcriptome protein identities. |
-| `isoform_pattern` | Optional | Regex with a `(?P<gene>...)` group for transcript names from assemblers Twig does not recognize. |
-| `isoforms` | Optional | `collapsed` for assemblies already reduced to one transcript per gene; silences the missing-parent-map warning. |
-| `proteins` | Optional | Expected number of submitted protein records used to check family export counts. |
-
-### Metadata and locus evidence
-
-| Column | Requirement or default | Value |
-| --- | --- | --- |
-| `specimen_id` | Optional | Voucher, individual, or specimen identifier. |
-| `genetic_code` | Translation audit defaults to 1 | Positive integer genetic code. Translation checks currently assess code 1. |
-
-The following extends the standard table with source transcript FASTAs
-and voucher metadata.
-
-| `taxon` | `pep` | `cds` | `gff` | `transcripts` | `assembler_parent_map` | `source_kind` | `specimen_id` | `genetic_code` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DE127 | inputs/DE127.pep.fa | inputs/DE127.cds.fa | inputs/DE127.orfs.gff3 | inputs/DE127.transcripts.fa | inputs/DE127.parents.tsv | transcriptome | DE127 | 1 |
-| KY15 | inputs/KY15.pep.fa | inputs/KY15.cds.fa | inputs/KY15.orfs.gff3 | inputs/KY15.transcripts.fa | inputs/KY15.parents.tsv | transcriptome | KY15 | 1 |
-
-??? note "Copy as TSV"
-
-    ```tsv
-    taxon	pep	cds	gff	transcripts	assembler_parent_map	source_kind	specimen_id	genetic_code
-    DE127	inputs/DE127.pep.fa	inputs/DE127.cds.fa	inputs/DE127.orfs.gff3	inputs/DE127.transcripts.fa	inputs/DE127.parents.tsv	transcriptome	DE127	1
-    KY15	inputs/KY15.pep.fa	inputs/KY15.cds.fa	inputs/KY15.orfs.gff3	inputs/KY15.transcripts.fa	inputs/KY15.parents.tsv	transcriptome	KY15	1
-    ```
+Add `transcripts` with the original assembled transcript FASTA to check each
+CDS against its transcript and to place whole transcripts during reference
+review. A hand-built `assembler_parent_map` (`protein_id`, `parent_id`) can
+replace `corset_clusters`. For assemblers whose transcript names Twig does not
+recognize, add `isoform_pattern`; for assemblies already reduced to one
+transcript per gene, set `isoforms=collapsed`.
 
 ### Resolve identifiers and alternative isoforms
 
@@ -211,32 +163,22 @@ inspect the alternatives.
 
 ## Check the inputs
 
-From the project directory, check the protein identifiers before submitting a
-full search.
+Run [`twig ingest`](ingest.md) from the project directory before the search.
 
 ```bash
-twig search \
-  --samples samples.tsv \
-  --check-only
-```
-
-Then audit the available CDS and transcript-coordinate annotation files without
-specifying family memberships.
-
-```bash
-twig graft \
-  --samples samples.tsv \
-  -o input-review/
+twig ingest \
+  -i samples.tsv \
+  -o ingested/
 ```
 
 Inspect these outputs before moving on.
 
 | Output | What to check |
 | --- | --- |
-| `input-review/id-link-review.tsv` | Missing or ambiguous CDS links. |
-| `input-review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons, internal stops, and transcript CDS extraction when input coordinates are available. |
-| `input-review/isoform-parents/` | GFF-derived parent maps and unresolved assignments, when annotations are available. |
-| `input-review/assembler-parents/` | Effective groups derived from supplied assembler parent maps. |
+| `ingested/review/id-link-review.tsv` | Missing or ambiguous CDS links. Ingest fails until these are resolved. |
+| `ingested/review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons and internal stops, and transcript CDS extraction when `transcripts` is given. |
+| `ingested/review/organelles.tsv` | Organelle contigs found and removed. |
+| `ingested/review/parent-maps.tsv` | Proteins with and without a parent, and whether a sample without a map appears to keep isoforms. |
 
 Resolve ambiguous CDS links against the original ORF exports and annotation.
 An uncertain parent assignment can be handled independently during alignment.

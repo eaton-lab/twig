@@ -158,7 +158,7 @@ canonical protein ID. Reordering sample rows, FASTA records or membership
 rows therefore gives the aligner the same sequence order. If you repeat a
 historical export, row order can differ from the original export.
 
-`--min-taxa 6` requires six distinct `taxon` labels per eligible family. Several
+`--min-taxa 6` requires six distinct `id`s per eligible family. Several
 copies from one sample count once. The default minimum is one. Twig exports
 assigned families below the threshold as well and records their disposition.
 Alignment rechecks the same coverage rule on the retained copies.
@@ -292,20 +292,18 @@ uses it to trace disputed CDS intervals to exons on the original strand.
 
 ## Phased assemblies in a mixed panel
 
-Continue to use a single `taxon` column for one assembly per taxon.
-For a mixed panel, add a unique `sample` ID on **every** row. Supply a
-shared `individual` identifier and distinct `haplotype` labels for the
-phases of one individual. A single unphased assembly may leave haplotype
-blank. Optional `sex` describes the individual, independent of phase.
+Give each phase of one organism its own row with the same `id` and a distinct
+`haplotype`. An unphased assembly leaves `haplotype` blank. Ingest labels each
+assembly `<id>_h<haplotype>`. See the [sample sheet reference](sample-sheet.md#identity).
 
 ```tsv
-sample	taxon	individual	haplotype	pep	cds	gff	genome
-A_h1	A	v01	h1	A1.pep	A1.cds	A1.gff3	A1.fa
-A_h2	A	v01	h2	A2.pep	A2.cds	A2.gff3	A2.fa
-B	B	v02		B.pep	B.cds	B.gff3	B.fa
+id	haplotype	pep	cds	gff	genome
+A	1	A1.pep	A1.cds	A1.gff3	A1.fa
+A	2	A2.pep	A2.cds	A2.gff3	A2.fa
+B		B.pep	B.cds	B.gff3	B.fa
 ```
 
-Use the same rows for `search` and `graft`. DIAMOND searches
+Pass the ingested sheet to `search` and `graft`. DIAMOND searches
 the three assemblies separately. Before normalizing scores, `families`
 pools the hit blocks into two biological taxa, keeping cross-phase hits.
 The protein IDs and the historical `taxon` column in memberships and copy

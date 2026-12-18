@@ -10,7 +10,7 @@ albumin 1 transfer into the broomrape lineage.
 
 Use the protein FASTA, CDS FASTA, and GFF3 from the same annotation release.
 List their paths in `samples.tsv` under `pep`, `cds`, and `gff`, with a unique
-`taxon` for each row. Include the `genome` path to make the assembly available
+`id` for each row. Include the `genome` path to make the assembly available
 for later HGT locus review. The [release manifest](reference-panel/releases.tsv)
 lists the exact inputs for the 30 taxa. [Reference-genome input format](../reference-genome-data.md)
 

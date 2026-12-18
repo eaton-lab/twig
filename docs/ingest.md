@@ -1,7 +1,7 @@
 # twig ingest
 
-`twig ingest` is the first step of every Twig analysis. It checks every input
-named in `samples.tsv`, derives CDS and protein FASTAs where a genome row lacks
+`twig ingest` is the first step of every Twig analysis. It checks every column
+and input file named in `samples.tsv` (see the [sample sheet reference](sample-sheet.md)), derives CDS and protein FASTAs where a genome row lacks
 them, removes organelle genes, and writes a checked `samples.tsv` with an
 `ingest.json` receipt. [`twig search`](search.md) and [`twig graft`](graft.md)
 accept only a sheet written by ingest, and only while every file it names is
@@ -64,6 +64,11 @@ contigs, so later steps never see them.
 | --- | --- |
 | `review/organelles.tsv` | Each organelle contig: sample, seqid, kind, evidence, action and model count. |
 | `review/organelle-records.tsv` | Supplied records that were removed, that matched both organelle and nuclear models (kept), or that matched no GFF model and could not be checked (kept). |
+
+A sample whose assembly contains only organelle contigs is kept whole as an
+organelle genome (action `organelle_genome`). A sheet that mixes organelle
+genomes with nuclear samples stops unless you add `--keep-organelles`, for
+example to study organelle-to-nucleus transfers.
 
 Use `--keep-organelles` to keep the genes. The contigs are still listed, with
 the action `kept`.

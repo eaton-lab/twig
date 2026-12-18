@@ -70,71 +70,23 @@ Inferred frames are logged, flagged `phase_inferred_N`, counted as
 Confirm against the authors' CDS when one is available.
 `ingest.json` records checksums of every input and output and per-sample counts.
 
-## Format the sample table
+## Format the sample sheet
 
-- Include a header row with the exact column names shown below.
-- Separate columns with tabs, and put each sample on its own row. A spreadsheet
-  can be exported as tab-separated text.
-- Use a unique `taxon` label for every sample. Begin with an ASCII letter or
-  digit and use letters, digits, periods, underscores, or hyphens. Reserve
-  `__` for Twig's sample-scoped protein IDs.
-- Paths may be absolute or relative to the directory containing `samples.tsv`.
-  FASTA and annotation files can be plain text or gzip-compressed.
-- Omit unused optional columns or leave their cells empty. Each row should
-  contain the same number of tab-separated cells as the header.
-
-For a protein search, only `taxon` and `pep` are required. Include `cds` to
-export coding sequences for alignment, and add `gff` to resolve gene parents.
-The following is an illustrative table for two annotated samples.
+Each row needs an `id` and either `genome` and `gff` (ingest derives the CDS
+and proteins) or the authors' `cds` and `pep`. Supplying all four lets ingest
+compare and filter the authors' files. The
+[sample sheet reference](sample-sheet.md) lists every column, including the
+release labels and locus-validation files.
 
 ```tsv
-taxon	pep	cds	gff
-SampleA	inputs/A.pep.fa.gz	inputs/A.cds.fa.gz	inputs/A.gff3.gz
-SampleB	inputs/B.pep.fa.gz	inputs/B.cds.fa.gz	inputs/B.gff3.gz
+id	genome	gff	cds	pep
+SampleA	inputs/A.genome.fa.gz	inputs/A.gff3.gz	inputs/A.cds.fa.gz	inputs/A.pep.fa.gz
+SampleB	inputs/B.genome.fa.gz	inputs/B.gff3.gz		
 ```
 
-For a larger study, simply add more rows. To combine genome and transcriptome
-samples, include `source_kind` and set it to `genome` or `transcriptome` on
-each row. [Transcriptome input options](transcriptome-data.md)
-
-## Supported columns
-
-### Sequence and annotation inputs
-
-| Column | Requirement or default | Value |
-| --- | --- | --- |
-| `taxon` | Required | Unique sample label used throughout the workflow. |
-| `pep` | Required for DIAMOND | Path to the protein FASTA. |
-| `cds` | Required for family CDS export | Path to the matching coding nucleotide FASTA. |
-| `gff` | Recommended | Path to the annotation. The column name `annotation` is also accepted. If both are populated, their paths must agree. |
-| `genome` | Optional for family inference | Path to the source genome assembly. Supply it with the annotation for genomic locus validation. |
-| `source_kind` | Defaults to genome input | Use `genome` for an annotated reference assembly. |
-| `proteins` | Optional | Expected number of submitted protein records used to check family export counts. |
-
-### Metadata and locus evidence
-
-These columns allow Twig to record the release of each sample and prepare
-inputs for the locus-validation workflow.
-
-| Column | Requirement or default | Value |
-| --- | --- | --- |
-| `specimen_id` | Optional | Voucher, individual, or specimen identifier. |
-| `assembly_release` | Required for a generated locus-validation manifest | Assembly accession or version label. |
-| `annotation_release` | Required for a generated locus-validation manifest | Annotation release or version label. |
-| `compartment` | Required for a generated locus-validation manifest | `nuclear`, `plastid`, or `mitochondrial`. |
-| `genetic_code` | Translation audit defaults to 1 | Positive integer genetic code. Specify it explicitly for locus validation. Translation checks currently assess code 1. |
-| `id_map` | Optional | TSV of explicit annotation, CDS, and protein identities for locus validation. |
-| `phase_review` | Optional | JSON documenting an explicitly reviewed annotation phase convention for locus validation. |
-| `validation_manifest` | Optional | Path to the `manifest.json` of a completed locus-validation run for this genome and annotation. |
-
-For example, a genome study with release metadata could use the following
-table (the release labels and locations are illustrative).
-
-```tsv
-taxon	pep	cds	gff	genome	source_kind	specimen_id	assembly_release	annotation_release	compartment	genetic_code
-SampleA	inputs/A.pep.fa.gz	inputs/A.cds.fa.gz	inputs/A.gff3.gz	inputs/A.genome.fa.gz	genome	VoucherA	A-v1	A-ann-v1	nuclear	1
-SampleB	inputs/B.pep.fa.gz	inputs/B.cds.fa.gz	inputs/B.gff3.gz	inputs/B.genome.fa.gz	genome	VoucherB	B-v2	B-ann-v1	nuclear	1
-```
+For phased assemblies, give each haplotype its own row with the same `id` and
+a `haplotype` label. To combine genome and transcriptome samples, add
+`source_kind` to each row. [Transcriptome input options](transcriptome-data.md)
 
 ### Resolve identifiers and alternative isoforms
 
@@ -167,36 +119,27 @@ clustering or alignment.
 
 ## Check the inputs
 
-From the project directory, check the protein identifiers before submitting a
-full search.
+Run [`twig ingest`](ingest.md) from the project directory before the search.
 
 ```bash
-twig search \
-  --samples samples.tsv \
-  --check-only
-```
-
-Then audit the available CDS and annotation files without specifying family
-memberships.
-
-```bash
-twig graft \
-  --samples samples.tsv \
-  -o input-review/
+twig ingest \
+  -i samples.tsv \
+  -o ingested/
 ```
 
 Inspect these outputs before moving on.
 
 | Output | What to check |
 | --- | --- |
-| `input-review/id-link-review.tsv` | Missing or ambiguous CDS links. |
-| `input-review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons, and internal stops. |
-| `input-review/isoform-parents/` | Resolved parent gene maps and unresolved assignments, when annotations are available. |
-| `input-review/locus-references.tsv` | Availability of genome and annotation inputs and missing metadata for locus validation. |
+| `ingested/review/id-link-review.tsv` | Missing or ambiguous CDS links. Ingest fails until these are resolved. |
+| `ingested/review/translation-qc.tsv` | CDS–protein agreement, partial terminal codons and internal stops. |
+| `ingested/review/organelles.tsv` | Organelle contigs found and removed. |
+| `ingested/derived/<id>.models.tsv` | Status and flags of every derived model. |
 
 Resolve ambiguous links against the original files and annotation release.
 A translation discrepancy warrants inspection alongside the genomic evidence.
-Models without a resolved parent are handled independently during alignment.
+Graft resolves gene parents from the GFF; models without a resolved parent are
+handled independently during alignment.
 
 ## Optional genome-coordinate validation
 

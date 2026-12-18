@@ -1,7 +1,7 @@
 # twig search
 
 `twig search` runs DIAMOND BLASTP for every ordered pair of samples in a
-`samples.tsv` written by [`twig ingest`](ingest.md). It reads the `taxon` and
+`samples.tsv` written by [`twig ingest`](ingest.md). It reads the `id` and
 `pep` columns. A complete search includes queries in both directions and
 searches within each sample, for a total of **n² directed searches**. Keep
 within-sample searches enabled when passing the result to

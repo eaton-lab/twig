@@ -23,6 +23,7 @@ nav:
     - protein-families.md
     - Data preparation:
       - data-guide.md
+      - sample-sheet.md
       - reference-genome-data.md
       - transcriptome-data.md
     - Commands:

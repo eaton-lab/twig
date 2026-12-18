@@ -39,3 +39,11 @@ Ingest replaces `twig diamond-pw --check-only` and `twig prepare` without
 **Organelle genes are removed by default.** Ingest drops chloroplast and
 mitochondrial genes found by the GFF, the FASTA descriptions or contig names.
 Use `--keep-organelles` to keep them. See [twig ingest](ingest.md#organelle-genes).
+
+**The sample sheet uses `id` and `haplotype`.** `id` replaces `taxon`, and
+phased assemblies share an `id` with distinct `haplotype` labels instead of
+separate `sample` and `individual` columns. Old sheets still work: ingest reads
+`taxon`, `sample`/`individual`, `specimen_id` and `annotation` with a warning,
+and ignores `proteins`, `compartment` and `sex`. Ingest no longer merges
+different individuals into one taxon. See the
+[sample sheet reference](sample-sheet.md).

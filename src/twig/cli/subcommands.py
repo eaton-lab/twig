@@ -516,7 +516,8 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
               derived/S.pep.fa.gz  code-1 translation without terminal stop
               derived/S.models.tsv per-model status, flags and comparison
                                    with any provided CDS or PEP
-              review/              protein-to-CDS link and translation tables
+              review/              organelle contigs, protein-to-CDS links and
+                                   translation QC tables
               ingest.json          checksums of every file, counts and checks
         """),
     )
@@ -563,7 +564,12 @@ def get_parser_extract(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--exclude-seqids",
         nargs="+",
         metavar="ID",
-        help="Skip models on these genome contigs (after any seqid_map), for example ChrC ChrM. They are listed as excluded.",
+        help="Skip models on these genome contigs (after any seqid_map). Organelle contigs are found without this; use it for other contigs. They are listed as excluded.",
+    )
+    options.add_argument(
+        "--keep-organelles",
+        action="store_true",
+        help="Keep genes on chloroplast and mitochondrial contigs. By default they are removed from derived and supplied CDS, proteins and GFFs and listed in review/organelles.tsv.",
     )
     runtime.add_argument(
         "--workers",

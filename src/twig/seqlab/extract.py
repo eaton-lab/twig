@@ -26,6 +26,7 @@ from twig.locus.annotation import (
     _translate,
 )
 from twig.seqlab.ingest_checks import check_inputs, sheet_files
+from twig.seqlab.organelles import filter_supplied, write_report
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
 
@@ -33,6 +34,7 @@ from twig.utils.provenance_schema import _now, digest_file
 # only phase or convention flags are still written and reported.
 _EXCLUDE = {
     "excluded_seqid",
+    "organelle_seqid",
     "missing_genome_contig",
     "CDS_out_of_bounds",
     "multi_contig_or_strand_model",
@@ -339,29 +341,73 @@ def _match(sequence, digests, normal):
     return "identical" if digest in digests else "differs"
 
 
+def _organelle_rows(name, organelles, on_contig, item, keep):
+    """One report row per organelle contig, under its FASTA name when known."""
+    aliases = (
+        _seqid_map(item["paths"]["seqid_map"]) if "seqid_map" in item["paths"] else {}
+    )
+    rows = []
+    for seqid, (kind, evidence) in sorted(organelles.items()):
+        # detect() lists a renamed contig under both names; keep the FASTA one.
+        if aliases.get(seqid, seqid) != seqid:
+            continue
+        models = on_contig.get(seqid, 0) + sum(
+            on_contig.get(g, 0) for g, f in aliases.items() if f == seqid and g != f
+        )
+        rows.append(
+            dict(
+                sample=name,
+                seqid=seqid,
+                kind=kind,
+                evidence=evidence,
+                action="kept" if keep else "removed",
+                models=models,
+            )
+        )
+    return rows
+
+
 def _derive(task):
     """Write one sample's CDS and protein FASTAs and return its receipt entry."""
-    name, genome, gff, aliases_path, provided, policy, folder, skip = task
+    name, genome, gff, aliases_path, provided, policy, folder, skip, keep = task
     try:
         return _derive_sample(
-            name, genome, gff, aliases_path, provided, policy, Path(folder), set(skip)
+            name,
+            genome,
+            gff,
+            aliases_path,
+            provided,
+            policy,
+            Path(folder),
+            set(skip),
+            keep,
         )
     except TwigError as exc:
         raise TwigError(f"{name}: {exc}") from exc
 
 
-def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, skip):  # noqa: E501
+def _derive_sample(
+    name, genome, gff, aliases_path, provided, policy, folder, skip, keep=False
+):  # noqa: E501
+    from twig.seqlab.organelles import detect, filter_gff
+
     aliases = _seqid_map(Path(aliases_path)) if aliases_path else {}
+    organelles = detect(Path(genome), Path(gff), aliases)
+    on_organelle = defaultdict(int)
     staged = folder / f".{name}.gff3.gz"
     normal = _normalize(Path(gff), staged, aliases)
     source = staged if normal else Path(gff)
     models = _annotation(source)
     _extract(Path(genome), models)
     for model in models.values():
-        # Excluded contigs (e.g. organelles) stay in the genome and GFF but
-        # contribute no proteins to family inference.
-        if model["features"][0]["contig"] in skip:
+        contig = model["features"][0]["contig"]
+        # Excluded contigs stay in the genome but contribute no proteins.
+        if contig in skip:
             model["issues"].append("excluded_seqid")
+        if contig in organelles:
+            on_organelle[contig] += 1
+            if not keep:
+                model["issues"].append("organelle_seqid")
     phases = {}
     cds_hashes = _provided(provided.get("cds"), _normal_cds)
     pep_hashes = _provided(provided.get("pep"), _normal_pep)
@@ -374,6 +420,7 @@ def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, sk
             "written",
             "excluded",
             "excluded_seqid",
+            "excluded_organelle",
             "initial_partial",
             "terminal_partial",
             "internal_stop",
@@ -408,6 +455,7 @@ def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, sk
             if fatal:
                 counts["excluded"] += 1
                 counts["excluded_seqid"] += "excluded_seqid" in issues
+                counts["excluded_organelle"] += "organelle_seqid" in issues
                 writer.writerow([*row, "", "", "excluded", ",".join(issues), "", ""])
                 continue
             infer = policy == "infer"
@@ -478,7 +526,21 @@ def _derive_sample(name, genome, gff, aliases_path, provided, policy, folder, sk
             staged.unlink(missing_ok=True)
         else:
             staged.rename(gff_out)
-    return name, counts, normal or {}, gff_out is not None
+    if organelles and not keep:
+        # Graft reads the GFF again; without organelle rows it cannot meet
+        # their repeated or circular-genome IDs.
+        filtered = folder / f".{name}.nuclear.gff3.gz"
+        filter_gff(gff_out or Path(gff), filtered, organelles)
+        gff_out = folder / f"{name}.gff3.gz"
+        filtered.replace(gff_out)
+    return (
+        name,
+        counts,
+        normal or {},
+        gff_out is not None,
+        organelles,
+        dict(on_organelle),
+    )
 
 
 def run_extract(args):
@@ -510,7 +572,7 @@ def run_extract(args):
         raise TwigError(f"--workers must be at least 1 (got {args.workers}).")
     fields, rows = _rows(samples)
     base = samples.parent
-    tasks, plan = [], {}
+    tasks, supplied, plan = [], [], {}
     for row in rows:
         name = row.get("sample") or row["taxon"]
         if name in plan:
@@ -549,6 +611,18 @@ def run_extract(args):
                     policy,
                 )
             )
+        elif row.get("source_kind", "genome") != "transcriptome" and (
+            gff or "genome" in paths
+        ):
+            supplied.append(
+                (
+                    name,
+                    str(paths.get("genome", "")),
+                    str(gff or ""),
+                    str(paths.get("seqid_map", "")),
+                    {k: str(paths[k]) for k in ("cds", "pep") if k in paths},
+                )
+            )
     work = output.with_name(output.name + ".partial")
     if work.exists():
         shutil.rmtree(work)
@@ -573,16 +647,26 @@ def run_extract(args):
     receipt["exclude_seqids"] = skip
     if skip:
         logger.info("Excluding models on contigs named {}", ", ".join(skip))
-    jobs = [(*task, str(folder), skip) for task in tasks]
+    keep = bool(getattr(args, "keep_organelles", False))
+    receipt["keep_organelles"] = keep
+    jobs = [(*task, str(folder), skip, keep) for task in tasks]
+    checks = [(*task, str(folder), keep) for task in supplied]
     if args.workers > 1:
         pool = ProcessPoolExecutor(
             max_workers=args.workers, mp_context=get_context("spawn")
         )
         results = pool.map(_derive, jobs)
+        filtered = pool.map(filter_supplied, checks)
     else:
         pool, results = None, map(_derive, jobs)
+        filtered = map(filter_supplied, checks)
+    contig_rows, record_rows = [], []
     try:
-        for name, counts, normal, gff_written in results:
+        for name, counts, normal, gff_written, organelles, on_contig in results:
+            plan[name]["organelles"] = organelles
+            contig_rows.extend(
+                _organelle_rows(name, organelles, on_contig, plan[name], keep)
+            )
             logger.info(
                 "{}: wrote {:,} of {:,} models to {} and {} ({:,} excluded, "
                 "{:,} with internal stops)",
@@ -634,12 +718,64 @@ def run_extract(args):
                     normal.get("inferred_transcripts", 0),
                     counts["phase_inferred"] + counts["phase_unresolved"],
                 )
+        for name, organelles, outputs, report, on_contig in filtered:
+            item = plan[name]
+            item["organelles"] = organelles
+            item["filtered"] = {k: str(v) for k, v in outputs.items()}
+            item["filter_report"] = {
+                k: {"removed": v["removed"]} for k, v in report.items()
+            }
+            contig_rows.extend(_organelle_rows(name, organelles, on_contig, item, keep))
+            if organelles and not item["gff"] and not keep:
+                logger.warning(
+                    "{}: the genome has organelle contigs but no GFF, so its "
+                    "supplied CDS and proteins could not be filtered.",
+                    name,
+                )
+            for kind, entry in report.items():
+                for record, status in entry.get("records", ()):
+                    record_rows.append(
+                        dict(sample=name, file=kind, record_id=record, status=status)
+                    )
+                if entry["removed"]:
+                    logger.info(
+                        "{}: removed {:,} organelle records from the supplied {}",
+                        name,
+                        entry["removed"],
+                        kind.upper() if kind != "gff" else "GFF",
+                    )
+                unplaced = sum(
+                    status == "unplaced" for _, status in entry.get("records", ())
+                )
+                if unplaced:
+                    logger.warning(
+                        "{}: {:,} supplied {} records match no GFF model, so "
+                        "Twig cannot tell whether they are organelle genes. "
+                        "They are kept and listed in {}.",
+                        name,
+                        unplaced,
+                        kind.upper(),
+                        output / "review" / "organelle-records.tsv",
+                    )
     finally:
         if pool:
             pool.shutdown()
+    (work / "review").mkdir()
+    write_report(work / "review" / "organelles.tsv", contig_rows, record_rows)
+    if contig_rows:
+        logger.info(
+            "{} organelle contigs {} in {} samples; see {}",
+            len(contig_rows),
+            "kept (--keep-organelles)" if keep else "removed",
+            len({row["sample"] for row in contig_rows}),
+            output / "review" / "organelles.tsv",
+        )
     out_fields = list(fields)
     columns = ["cds", "pep", "provided_cds", "provided_pep"]
-    if any(item.get("gff_written") for item in plan.values()):
+    if any(
+        item.get("gff_written") or "gff" in item.get("filtered", {})
+        for item in plan.values()
+    ):
         columns.append("gff")
     for column in columns:
         if column not in out_fields:
@@ -685,6 +821,27 @@ def run_extract(args):
                 }
                 entry["counts"] = item["counts"]
                 entry["normalized_gff"] = item["normalized"]
+            elif item.get("filtered"):
+                files = {}
+                for key, path in item["filtered"].items():
+                    rel = f"derived/{Path(path).name}"
+                    files[key] = rel
+                    if key in ("cds", "pep"):
+                        row[f"provided_{key}"] = row.get(key, "") or ""
+                        row[key] = rel
+                    else:
+                        row["gff"] = rel
+                        if row.get("annotation"):
+                            row["annotation"] = rel
+                entry["outputs"] = {
+                    k: dict(path=v, sha256=digest_file(work / v))
+                    for k, v in files.items()
+                }
+                entry["organelle_filter"] = item["filter_report"]
+            entry["organelles"] = {
+                seqid: dict(kind=kind, evidence=evidence)
+                for seqid, (kind, evidence) in item.get("organelles", {}).items()
+            }
             receipt["samples"][name] = entry
             writer.writerow(row)
     checks = check_inputs(work, manifest, args.workers)

@@ -207,7 +207,12 @@ def main(cmd: str | None = None) -> int:
     # Deprecated names keep working until the alias cleanup after the next
     # stable release; they are rewritten to the public name before parsing.
     if argv and argv[0] in RENAMED:
-        print(deprecation_notice(argv[0]), file=sys.stderr, flush=True)
+        from loguru import logger
+
+        from twig.utils import set_log_level
+
+        set_log_level("INFO")
+        logger.warning(deprecation_notice(argv[0]))
         argv[0] = RENAMED[argv[0]]
     selected = argv[0] if argv else None
     parser = setup_parsers()
@@ -273,8 +278,11 @@ def main(cmd: str | None = None) -> int:
     if mode in _MODES or args.subcommand in DISPATCH:
         from loguru import logger
 
-        from twig.utils import TwigError
+        from twig.utils import TwigError, set_log_level
 
+        # One log format for every command; commands that configure their own
+        # level later reuse the same format.
+        set_log_level(getattr(args, "log_level", None) or "INFO")
         meth = args.subcommand.replace("-", "_")
         if mode not in _MODES:
             path = DISPATCH[args.subcommand]

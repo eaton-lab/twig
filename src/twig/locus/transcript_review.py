@@ -1,5 +1,6 @@
 """Review family representatives using a separately registered annotated genome."""
 
+from loguru import logger
 import csv
 import json
 import shutil
@@ -540,11 +541,9 @@ def _review(args):
             list(dict.fromkeys(key for row in catalog.values() for key in row)),
         )
         groups = _queries(prepared, prep, panel, recs, root)
-        print(
-            f"[locus-revise] Placing copies from {len(groups)} families on the "
-            "external reference. Reusing the saved baseline alignments.",
-            file=sys.stderr,
-            flush=True,
+        logger.info(
+            f"Placing copies from {len(groups)} families on the "
+            "external reference. Reusing the saved baseline alignments."
         )
         receipt["tools"] = _search(root, files, args)
         hits = _proteins(root / "hits.tsv", catalog)
@@ -611,11 +610,9 @@ def _review(args):
             if placement_only:
                 record["trial_status"] = "placements_only"
             elif options and b[1] == "completed":
-                print(
-                    f"[locus-revise] {group}: realigning to test {options[0][4]} "
-                    f"for {options[0][1]}.",
-                    file=sys.stderr,
-                    flush=True,
+                logger.info(
+                    f"{group}: realigning to test {options[0][4]} "
+                    f"for {options[0][1]}."
                 )
                 alt, copies = _trial(
                     group,
@@ -703,10 +700,9 @@ def _review(args):
     finally:
         _atomic_json(root / "review.json", receipt)
     print(f"Reviewed {len(results)} families in {root}")
-    print(
-        f"[locus-revise] Attempted {receipt['trials']} alternative alignments. "
+    logger.info(
+        f"Attempted {receipt['trials']} alternative alignments. "
         f"Compare candidate retention and coverage in {root / 'comparison.tsv'}. "
-        "Gene-tree inference is a separate step.",
-        file=sys.stderr,
+        "Gene-tree inference is a separate step."
     )
     return root

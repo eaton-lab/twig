@@ -1,11 +1,11 @@
 """Evaluate gene-tree root edges against an independently rooted species tree."""
 
+from loguru import logger
 import csv
 import inspect
 import json
 import math
 import shutil
-import sys
 from argparse import Namespace
 from collections import defaultdict
 from pathlib import Path
@@ -174,9 +174,8 @@ def run_tree_root(args: Namespace) -> Path:
         meta["root_implementation_sha256"] = (
             digest_file(Path(location)) if location else None
         )
-        print(
-            f"[tree-root] Checking {len(trees)} families against {species.ntips} species tips; weights={tuple(args.weights)}.",
-            file=sys.stderr,
+        logger.info(
+            f"Checking {len(trees)} families against {species.ntips} species tips; weights={tuple(args.weights)}."
         )
         summaries = {}
         for g, r in trees.items():
@@ -219,10 +218,7 @@ def run_tree_root(args: Namespace) -> Path:
                 rooted_tree_sha256=digest_file(target),
             )
             if len(summaries) % 50 == 0:
-                print(
-                    f"[tree-root] Verified {len(summaries)} rooted families.",
-                    file=sys.stderr,
-                )
+                logger.info(f"Verified {len(summaries)} rooted families.")
         extras = [
             "root_optima",
             "root_minimum",
@@ -257,8 +253,7 @@ def run_tree_root(args: Namespace) -> Path:
         _atomic_json(out / "run.json", dict(meta, status="failed", error=str(exc)))
         raise
     tied = sum(r["root_optima"] > 1 for r in summaries.values())
-    print(
-        f"[tree-root] {len(summaries)} rooted, {len(trees)-len(summaries)} held; {tied} families have tied roots. See run.json.",
-        file=sys.stderr,
+    logger.info(
+        f"{len(summaries)} rooted, {len(trees)-len(summaries)} held; {tied} families have tied roots. See run.json."
     )
     return out

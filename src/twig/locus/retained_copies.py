@@ -1,7 +1,7 @@
 """Report overlapping retained transcripts across assembler parents in one voucher."""
 
+from loguru import logger
 import json
-import sys
 from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
@@ -161,10 +161,9 @@ def _report(review: Path, output: Path) -> Path:
             + "\n"
         )
         work.rename(out)
-    print(
-        f"[locus-revise] Reviewed saved placements for {rec['families']} families. "
+    logger.info(
+        f"Reviewed saved placements for {rec['families']} families. "
         f"Found {len(pairs)} overlapping pairs. See {out / 'retained-copy-pairs.tsv'}. "
-        "This report reuses existing alignments.",
-        file=sys.stderr,
+        "This report reuses existing alignments."
     )
     return out

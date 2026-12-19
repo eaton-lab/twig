@@ -1,5 +1,6 @@
 """Test saved FastTree splits on independently inferred protein trees."""
 
+from loguru import logger
 import hashlib
 import json
 import math
@@ -7,7 +8,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -233,11 +233,7 @@ def _validate(root, trees, args, saved=None):
     for q in keys:
         alignment = root / "trees" / q / "aligned.fa"
         tips = alignment.with_name("tips.tsv")
-        print(
-            f"[hgt-evidence] {q}: {'checking saved' if cache else 'inferring'} IQ-TREE split",
-            file=sys.stderr,
-            flush=True,
-        )
+        logger.info(f"{q}: {'checking saved' if cache else 'inferring'} IQ-TREE split")
         if cache:
             data, methods[q] = _replay(cache, receipt, q, alignment, tips)
         else:

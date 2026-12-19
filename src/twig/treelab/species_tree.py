@@ -1,12 +1,12 @@
 """Estimate species trees from the verified Twig gene-tree and taxon ledgers."""
 
+from loguru import logger
 import csv
 import hashlib
 import json
 import math
 import shutil
 import subprocess
-import sys
 from argparse import Namespace
 from pathlib import Path
 
@@ -94,10 +94,7 @@ def run_species_tree(args: Namespace) -> Path:
     receipt = out / "run.json"
     _atomic_json(receipt, dict(report, status="running"))
     try:
-        print(
-            f"[species-tree] Checking tree checksums and taxon assignments in {src}.",
-            file=sys.stderr,
-        )
+        logger.info(f"Checking tree checksums and taxon assignments in {src}.")
         families = list(_load(src))
         with (out / "families.tsv").open("x") as stream:
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
@@ -122,10 +119,7 @@ def run_species_tree(args: Namespace) -> Path:
             fit = report["methods"][m] = dict(families=len(group))
             if not group:
                 fit["status"] = "no_eligible_families"
-                print(
-                    f"[species-tree] {m}: skipped; no eligible families.",
-                    file=sys.stderr,
-                )
+                logger.info(f"{m}: skipped; no eligible families.")
                 continue
             binary = shutil.which(args.astral if m == "astral" else args.astral_pro)
             if not binary:
@@ -165,9 +159,8 @@ def run_species_tree(args: Namespace) -> Path:
             fit.update(
                 taxa=len(taxa), command=cmd, binary_sha256=digest_file(Path(binary))
             )
-            print(
-                f"[species-tree] {m}: fitting {len(group)}/{len(families)} families across {len(taxa)} taxa.",
-                file=sys.stderr,
+            logger.info(
+                f"{m}: fitting {len(group)}/{len(families)} families across {len(taxa)} taxa."
             )
             with (work / "execution.log").open("x") as log:
                 status = subprocess.run(
@@ -188,9 +181,8 @@ def run_species_tree(args: Namespace) -> Path:
                 "native" if lengths_ok else "omitted_invalid_estimates"
             )
             if not lengths_ok:
-                print(
-                    f"[species-tree] {m}: undefined branch lengths; publishing topology and support only.",
-                    file=sys.stderr,
+                logger.info(
+                    f"{m}: undefined branch lengths; publishing topology and support only."
                 )
                 for node in tree:
                     node._dist = 1.0
@@ -198,7 +190,7 @@ def run_species_tree(args: Namespace) -> Path:
             target = work / "species.nwk"
             tree.write(target, **({} if lengths_ok else {"dist_formatter": None}))
             fit.update(status="completed", sha256=digest_file(target))
-            print(f"[species-tree] {m}: verified {target}", file=sys.stderr)
+            logger.info(f"{m}: verified {target}")
         if not any(selected.values()):
             raise TwigError("No eligible families; see families.tsv")
     except Exception as exc:

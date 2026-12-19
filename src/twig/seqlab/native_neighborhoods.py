@@ -1,9 +1,9 @@
 """Study-independent native genomic neighborhoods for frozen Twig memberships."""
 
+from loguru import logger
 import csv
 import gzip
 import json
-import sys
 from collections import defaultdict
 from itertools import combinations
 
@@ -103,10 +103,8 @@ def _build_native(root, members, meta, out):
     available = _available(meta)
 
     def progress(sample, counts, **kwargs):
-        print(
-            f"[prepare] {sample} linked {counts.get('linked',0):,}/{counts['assigned']:,} assigned proteins to genomic positions.",
-            file=sys.stderr,
-            flush=True,
+        logger.info(
+            f"{sample} linked {counts.get('linked',0):,}/{counts['assigned']:,} assigned proteins to genomic positions."
         )
 
     out.mkdir()
@@ -160,10 +158,8 @@ def _prepare_native(root, members, meta):
         return
     receipt = _build_native(root, members, meta, root / "neighborhoods")
     meta["neighborhoods"] = receipt
-    print(
-        f"[prepare] Indexed {len(receipt['samples'])} genomes, {receipt['conserved']:,} conserved pairs and {receipt['crossed']:,} crossed pairs.",
-        file=sys.stderr,
-        flush=True,
+    logger.info(
+        f"Indexed {len(receipt['samples'])} genomes, {receipt['conserved']:,} conserved pairs and {receipt['crossed']:,} crossed pairs."
     )
 
 

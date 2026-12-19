@@ -34,6 +34,10 @@ from pathlib import Path
 from loguru import logger
 
 
+# Handler ids added by set_log_level.
+_OWNED: list[int] = []
+
+
 def formatter(record):
     """Custom formatter that allows for progress bar."""
     end = record["extra"].get("end", "\n")
@@ -64,29 +68,40 @@ def set_log_level(log_level: str = "DEBUG", log_file: Optional[Path] = None):
     logger.info("...")
     logger.bind(to_file=True).info("...")
     """
-    logger.remove()
+    # Replace only Twig's own handlers (and loguru's default one) so that sinks
+    # added by a caller, such as a test or an embedding script, keep working.
+    for handler in _OWNED + [0]:
+        try:
+            logger.remove(handler)
+        except ValueError:
+            pass
+    _OWNED.clear()
 
     # always log to stderr
-    logger.add(
-        sink=sys.stderr,
-        level=normalize_log_level(log_level),
-        colorize=color_support(),
-        format=formatter,
-        enqueue=False,
-        # traceback=True,
+    _OWNED.append(
+        logger.add(
+            sink=sys.stderr,
+            level=normalize_log_level(log_level),
+            colorize=color_support(),
+            format=formatter,
+            enqueue=False,
+            # traceback=True,
+        )
     )
     # optionally log to file
     if log_file:
         log_file = Path(log_file)
         log_file.parent.mkdir(exist_ok=True)
         log_file.touch(exist_ok=True)
-        logger.add(
-            sink=str(log_file),
-            level=normalize_log_level(log_level),
-            colorize=False,
-            format=formatter,
-            enqueue=True,
-            rotation="50 MB",
+        _OWNED.append(
+            logger.add(
+                sink=str(log_file),
+                level=normalize_log_level(log_level),
+                colorize=False,
+                format=formatter,
+                enqueue=True,
+                rotation="50 MB",
+            )
         )
     return logger
 

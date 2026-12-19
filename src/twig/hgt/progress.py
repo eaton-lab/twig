@@ -1,7 +1,7 @@
 """Record HGT analysis phases separately from the external tools' output."""
 
+from loguru import logger
 import json
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -28,11 +28,7 @@ def _phase(root, phase, **counts):
         if not console:
             return
         detail = ", ".join(f"{k}={v}" for k, v in {**counts, **info}.items())
-        print(
-            f"[hgt-evidence] {phase}: {status}" + (f" ({detail})" if detail else ""),
-            file=sys.stderr,
-            flush=True,
-        )
+        logger.info(f"{phase}: {status}" + (f" ({detail})" if detail else ""))
 
     record("started")
     try:

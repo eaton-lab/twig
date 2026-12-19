@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from loguru import logger
+
 import json
 import os
 import subprocess
@@ -649,12 +651,10 @@ def run_locus_revise(args) -> Path:
             proposals, skipped = _proposals(
                 record, context, models, args.max_genomic_candidates
             )
-            print(
-                f"[locus-revise] Case {index + 1}/{len(cases)} {case['case_id']}: "
+            logger.info(
+                f"Case {index + 1}/{len(cases)} {case['case_id']}: "
                 f"original CDS and {len(proposals) - 1} alternative model(s), "
-                f"{len(variants)} settings per model, {len(skipped)} omitted.",
-                file=sys.stderr,
-                flush=True,
+                f"{len(variants)} settings per model, {len(skipped)} omitted."
             )
             omitted.append(dict(case_id=case["case_id"], proposals=skipped))
             for proposal_index, proposal in enumerate(proposals):
@@ -797,12 +797,11 @@ def run_locus_revise(args) -> Path:
         _write_table(run.root / "comparison.tsv", comparison, list(comparison[0]))
         run.artifact(run.root / "comparison.tsv", "output_comparison.tsv", retain=False)
         run.finish("completed")
-        print(
-            f"[locus-revise] Completed {len(trials)} alignment comparisons "
+        logger.info(
+            f"Completed {len(trials)} alignment comparisons "
             f"({sum(t['cache']['status'] == 'hit' for t in trials)} cache hits). "
             f"Review {run.root / 'comparison.tsv'} before choosing a model. "
-            "Gene-tree inference is a separate step.",
-            file=sys.stderr,
+            "Gene-tree inference is a separate step."
         )
         return run.root
     except BaseException as exc:

@@ -9,7 +9,7 @@ import json
 import re
 import shutil
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from multiprocessing import get_context
 from pathlib import Path
 from time import monotonic
@@ -73,6 +73,46 @@ _MODELS = (
     "provided_cds",
     "provided_pep",
 )
+
+
+def _digest_all(paths, workers: int) -> dict:
+    """Checksum many files at once.
+
+    Parameters
+    ----------
+    paths : iterable of path-like
+        Files to hash; duplicates are hashed once.
+    workers : int
+        Concurrent reads.
+
+    Returns
+    -------
+    dict
+        Resolved absolute path string to SHA-256 hex digest.
+    """
+    unique = sorted({str(Path(p).resolve()) for p in paths})
+    if not unique:
+        return {}
+    size = sum(Path(p).stat().st_size for p in unique) / 1e9
+    logger.info(
+        "Checksumming {} input and output files ({:.1f} GB) with {} workers",
+        len(unique),
+        size,
+        workers,
+    )
+    started = monotonic()
+    digests = {}
+    # hashlib releases the GIL while hashing large blocks, so threads overlap
+    # disk reads and hashing; most of the time is network file system I/O.
+    with ThreadPoolExecutor(max(1, workers)) as pool:
+        jobs = {pool.submit(digest_file, Path(p)): p for p in unique}
+        step = max(1, len(jobs) // 4)
+        for done, job in enumerate(as_completed(jobs), 1):
+            digests[jobs[job]] = job.result()
+            if done % step == 0 and done < len(jobs):
+                logger.info("Checksummed {}/{} files", done, len(jobs))
+    logger.info("Checksummed {} files in {:.0f} s", len(unique), monotonic() - started)
+    return digests
 
 
 def _rows(path):
@@ -666,7 +706,11 @@ def run_extract(args):
     checks = [(*task, str(folder), keep) for task in supplied]
     if args.workers > 1:
         pool = ProcessPoolExecutor(
-            max_workers=args.workers, mp_context=get_context("spawn")
+            max_workers=args.workers,
+            mp_context=get_context("spawn"),
+            # Spawned workers start with loguru's default format.
+            initializer=set_log_level,
+            initargs=("INFO",),
         )
         results = pool.map(_derive, jobs)
         filtered = pool.map(filter_supplied, checks)
@@ -820,6 +864,20 @@ def run_extract(args):
         if column not in out_fields:
             out_fields.append(column)
     manifest = work / "samples.tsv"
+    # Hash every input and every file written so far in one parallel pass; the
+    # serial loop below then only looks digests up.
+    digests = _digest_all(
+        [p for item in plan.values() for p in item["paths"].values()]
+        + [p for p in (work / "derived").glob("*") if p.is_file()],
+        args.workers,
+    )
+
+    def digest(path):
+        key = str(Path(path).resolve())
+        if key not in digests:
+            digests[key] = digest_file(path)
+        return digests[key]
+
     parent_rows = []
     with manifest.open("w", newline="") as stream:
         writer = csv.DictWriter(
@@ -836,7 +894,7 @@ def run_extract(args):
                 derived=item["derive"],
                 phase_policy=item["policy"],
                 inputs={
-                    k: dict(path=str(p), sha256=digest_file(p))
+                    k: dict(path=str(p), sha256=digest(p))
                     for k, p in item["paths"].items()
                 },
             )
@@ -856,8 +914,7 @@ def run_extract(args):
                         row["annotation"] = gff_out
                 row["cds"], row["pep"] = files["cds"], files["pep"]
                 entry["outputs"] = {
-                    k: dict(path=v, sha256=digest_file(work / v))
-                    for k, v in files.items()
+                    k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
                 }
                 entry["counts"] = item["counts"]
                 entry["normalized_gff"] = item["normalized"]
@@ -874,8 +931,7 @@ def run_extract(args):
                         if row.get("annotation"):
                             row["annotation"] = rel
                 entry["outputs"] = {
-                    k: dict(path=v, sha256=digest_file(work / v))
-                    for k, v in files.items()
+                    k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
                 }
                 entry["organelle_filter"] = item["filter_report"]
             entry["organelles"] = {
@@ -897,7 +953,7 @@ def run_extract(args):
                 row["assembler_parent_map"] = rel
                 row["provided_corset_clusters"] = row.pop("corset_clusters")
                 entry.setdefault("outputs", {})["assembler_parent_map"] = dict(
-                    path=rel, sha256=digest_file(parents)
+                    path=rel, sha256=digest(parents)
                 )
             if message := parent_warning(report):
                 logger.warning(message)
@@ -908,13 +964,7 @@ def run_extract(args):
     checks = check_inputs(work, manifest, args.workers)
     # Later commands verify these hashes instead of re-checking every file.
     # Reuse digests computed above so large genomes are hashed once.
-    known = {}
-    for entry in receipt["samples"].values():
-        for item in entry["inputs"].values():
-            known[item["path"]] = item["sha256"]
-        for item in entry.get("outputs", {}).values():
-            known[str((work / item["path"]).resolve())] = item["sha256"]
-    receipt["files"] = sheet_files(manifest, _PATH_COLUMNS, known)
+    receipt["files"] = sheet_files(manifest, _PATH_COLUMNS, digests)
     receipt["sheet"] = dict(path="samples.tsv", sha256=digest_file(manifest))
     receipt["checks"] = checks
     receipt["seconds"] = round(monotonic() - started, 1)

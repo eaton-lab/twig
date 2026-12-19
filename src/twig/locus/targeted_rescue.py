@@ -1,8 +1,8 @@
 """Discover missing family members in selected genomes and replay the saved alignment."""
 
+from loguru import logger
 import json
 import shutil
-import sys
 import time
 from argparse import Namespace
 from collections import defaultdict
@@ -25,7 +25,7 @@ from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
 def _log(message):
-    print(f"[locus-revise] {message}", file=sys.stderr, flush=True)
+    logger.info(f"{message}")
 
 
 def _targets(args, groups, samples):

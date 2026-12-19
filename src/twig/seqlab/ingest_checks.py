@@ -18,6 +18,8 @@ from tempfile import TemporaryDirectory
 
 from loguru import logger
 
+from twig.utils import set_log_level
+
 from twig.utils.provenance_schema import digest_file
 
 # Review tables copied from the identity check into OUT/review/.
@@ -65,7 +67,13 @@ def check_inputs(root: Path, manifest: Path, workers: int = 1) -> dict:
     if any({"pep", "cds"} & files.keys() for files, _ in samples.values()):
         logger.info("Checking protein-to-CDS links and translations")
         executor = (
-            ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+            ProcessPoolExecutor(
+                max_workers=workers,
+                mp_context=get_context("spawn"),
+                # Spawned workers start with loguru's default format.
+                initializer=set_log_level,
+                initargs=("INFO",),
+            )
             if workers > 1
             else nullcontext()
         )

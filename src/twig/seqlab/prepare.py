@@ -1,11 +1,13 @@
 """Prepare an auditable set of inputs for Twig's downstream commands."""
 
+from loguru import logger
+
+from twig.utils import set_log_level
 import csv
 import gzip
 import io
 import json
 import shutil
-import sys
 from argparse import Namespace
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, wait
@@ -463,12 +465,10 @@ def _prepare(args):
     sample_path = args.samples.resolve(strict=True)
     ingested = None
     if args.groups is None:
-        print(
-            "[prepare] Running twig graft without --groups is deprecated: twig "
+        logger.warning(
+            "Running twig graft without --groups is deprecated: twig "
             "ingest now runs these input checks. It will be removed in a later "
-            "release.",
-            file=sys.stderr,
-            flush=True,
+            "release."
         )
     else:
         from twig.utils.ingested import require_ingested
@@ -481,11 +481,7 @@ def _prepare(args):
         for taxon, count in ingested.get("checks", {}).get("proteins", {}).items():
             if taxon in samples:
                 samples[taxon][1]["proteins"] = str(count)
-    print(
-        f"[prepare] Checking sequence identities for {len(samples)} samples.",
-        file=sys.stderr,
-        flush=True,
-    )
+    logger.info(f"Checking sequence identities for {len(samples)} samples.")
     source_states = {
         path: _file_state(path)
         for files, _ in samples.values()
@@ -519,7 +515,13 @@ def _prepare(args):
         source_states,
     )
     executor = (
-        ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn"))
+        ProcessPoolExecutor(
+            max_workers=args.workers,
+            mp_context=get_context("spawn"),
+            # Spawned workers start with loguru's default format.
+            initializer=set_log_level,
+            initargs=("INFO",),
+        )
         if args.workers > 1
         else nullcontext()
     )
@@ -679,18 +681,12 @@ def _prepare(args):
         if generated:
             matched = sum(counts.get("matched", 0) for counts in inferred.values())
             total = sum(sum(counts.values()) for counts in inferred.values())
-            print(
-                f"[prepare] Matched {matched}/{total} CDS links. "
-                f"Parent maps available for {len(parent_paths)}/{len(samples)} samples.",
-                file=sys.stderr,
-                flush=True,
+            logger.info(
+                f"Matched {matched}/{total} CDS links. "
+                f"Parent maps available for {len(parent_paths)}/{len(samples)} samples."
             )
         if args.groups is not None:
-            print(
-                "[prepare] Exporting family CDS and checking taxon coverage.",
-                file=sys.stderr,
-                flush=True,
-            )
+            logger.info("Exporting family CDS and checking taxon coverage.")
             receipt["orthogroups"] = _group_inputs(
                 args, samples, links, root, pins, parent_paths, generated, execute
             )
@@ -871,11 +867,9 @@ def _run_prepare(args: Namespace) -> None:
         raise TwigError(str(error)) from error
     if groups := receipt.get("orthogroups"):
         selection = groups["selection"]
-        print(
-            f"[prepare] {selection['eligible']}/{groups['groups']} families eligible. "
-            "See orthogroups/selection/eligible.tsv.",
-            file=sys.stderr,
-            flush=True,
+        logger.info(
+            f"{selection['eligible']}/{groups['groups']} families eligible. "
+            "See orthogroups/selection/eligible.tsv."
         )
     print(
         json.dumps(

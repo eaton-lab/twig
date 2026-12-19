@@ -1,12 +1,12 @@
 """Export a portable, checksummed subset of a completed genomic block comparison."""
 
+from loguru import logger
 import csv
 import hashlib
 import io
 import json
 import os
 import re
-import sys
 import tempfile
 import zipfile
 from argparse import Namespace
@@ -229,8 +229,5 @@ def _export_report(source, output, args):
             encoding="utf-8",
         )
         _zip(root, output)
-    print(
-        f"[hgt-evidence] Verified and packaged {len(trees)} gene queries.",
-        file=sys.stderr,
-    )
+    logger.info(f"Verified and packaged {len(trees)} gene queries.")
     print(output)

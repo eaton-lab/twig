@@ -1,7 +1,7 @@
 """Create reviewable, non-submitting Slurm jobs around reference mapping."""
 
+from loguru import logger
 import shlex
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -84,9 +84,8 @@ def _write_scripts(args):
             ]
             (staging / f"{name}.sbatch").write_text("\n".join(lines) + "\n")
         staging.rename(root)
-    print(
-        f"[prepare] No jobs submitted. Review {root}/prepare.sbatch first. "
+    logger.info(
+        f"No jobs submitted. Review {root}/prepare.sbatch first. "
         f"After preparation, run {output}/reference-map/prepare.sbatch as an array, "
-        f"then {root}/verify.sbatch.",
-        file=sys.stderr,
+        f"then {root}/verify.sbatch."
     )

@@ -655,6 +655,17 @@ def _run_align(args: Namespace) -> None:
             logger.info("Using alignment settings from {}", profile)
         else:
             logger.info("Using the {} alignment preset", preset)
+    enrich_workers = getattr(args, "enrichment_workers", None)
+    if enrich_workers is not None:
+        if enrich_workers < 1 or settings["align-cds"]["engine"] != "hybrid":
+            raise TwigError(
+                "--enrichment-workers requires a positive value and hybrid alignment"
+            )
+        if enrich_workers > 1:
+            settings["align-cds"]["enrichment-workers"] = enrich_workers
+            logger.info(
+                "Parallel MACSE enrichment: {} calls per family", enrich_workers
+            )
     if heap is not None:
         if settings["align-cds"]["engine"] != "hybrid":
             raise TwigError("--enrichment-heap-gb requires hybrid alignment")

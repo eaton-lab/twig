@@ -30,6 +30,7 @@ def _hybrid_settings(args):
     for key in (
         "fallback-on-enrichment-error",
         "enrichment-heap-gb",
+        "enrichment-workers",
         "traceback-mb",
         "audit-frames",
     ):
@@ -322,7 +323,13 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
                 try:
                     _cached_operation(
                         "enrichment",
-                        (ids, projected, unsure, settings.get("enrichment-heap-gb", 0)),
+                        (
+                            ids,
+                            projected,
+                            unsure,
+                            settings.get("enrichment-heap-gb", 0),
+                            settings.get("enrichment-workers", 1),
+                        ),
                         lambda: _align_to_backbone(
                             placement, backbone, True, False, stage_snapshot=False
                         ),

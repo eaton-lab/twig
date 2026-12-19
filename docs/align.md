@@ -1161,6 +1161,25 @@ twig align-cds \
   -o trial/guarded.nt.fa
 ```
 
+### Place uncertain copies in parallel (experimental)
+
+MACSE adds uncertain copies one after another in a single Java process. In
+families with many long uncertain copies this one step can take most of the
+run. `--enrichment-workers N` instead places each copy on the same fixed
+backbone in its own MACSE call, with up to N calls at once per family. Families
+with fewer than eight uncertain copies keep the single call.
+
+```bash
+twig align -i prepared/ -o aligned/ --workers 4 --enrichment-workers 6
+```
+
+Each placement passes the usual checks: every backbone column is unchanged
+and every input base is retained. Placements do not depend on copy order.
+Insertions relative to the backbone stay in their own columns for each copy,
+so two uncertain copies with an insertion at the same position are not aligned
+to each other there. Budget cores as `--workers` times `--enrichment-workers`.
+The engine receipt records `enrichment_workers` under `profile_alignment`.
+
 To reproduce an older profile requesting `adaptive`, `adaptive-evidence`,
 `local-frame` or `independent`, use the Twig revision recorded for that run.
 Twig rejects these retired settings before launching workers. Select a

@@ -318,6 +318,158 @@ def _verify_profile(backbone, additions, aligned, outcomes, allow_insertions):
     return original_positions, marker_restorations
 
 
+# Fewer additions than this run in one MACSE call: one JVM start per copy
+# costs more than the parallel placement saves.
+_PARALLEL_MIN_ADDITIONS = 8
+
+
+def _run_enrichment(
+    tmp, backend_path, reliable, less_reliable, heap, insertions, outputs, n_backbone
+):
+    """Run one MACSE enrichAlignment call and fail on a missing or empty result."""
+    nt, aa, tested = outputs
+    # Slurm memory is independent of the Conda launcher's JVM ceiling.
+    # Ask Java to report heap exhaustion even if MACSE swallows the error.
+    jvm = [f"-Xmx{heap}g", "-XX:+ExitOnOutOfMemoryError"] if heap else []
+    command = [BIN_MACSE, *jvm, "-prog", "enrichAlignment", "-align", str(backend_path)]
+    reliable_file = _masked_file(reliable or less_reliable, tmp / "reliable.fa")
+    command.extend(["-seq", str(reliable_file)])
+    if reliable and less_reliable:
+        less_reliable_file = _masked_file(less_reliable, tmp / "less-reliable.fa")
+        command.extend(["-seq_lr", str(less_reliable_file)])
+    elif less_reliable:
+        # MACSE 2.07 requires a nonempty -seq for enrichment. With all
+        # additions tagged, apply its LR default costs to that input.
+        command.extend(["-fs", "10", "-fs_term", "7", "-stop", "17"])
+    if not insertions:
+        command.append("-fixed_alignment_ON")
+    command.extend(
+        ["-out_NT", str(nt), "-out_AA", str(aa), "-out_tested_seq_info", str(tested)]
+    )
+    proc = run_command(command, capture_output=True, text=True, check=False)
+    if proc.returncode or not (nt.is_file() and tested.is_file()):
+        capture_artifact(tested, "profile_tested_sequences")
+        # Preserve both streams in provenance. Progress-only output can
+        # otherwise obscure which step and how many additions failed.
+        detail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+        detail = next(
+            (line for line in detail.splitlines() if "OutOfMemoryError" in line),
+            detail[-500:] or "missing output",
+        )
+        raise _EnrichmentFailed(
+            f"MACSE enrichAlignment exit={proc.returncode}, backbone={n_backbone}, "
+            f"additions={len(reliable) + len(less_reliable)}, "
+            f"progress_marks={(proc.stdout or '').count('+')}: {detail}"
+        )
+
+
+def _write_outcomes(outcomes, path):
+    """Write merged MACSE copy decisions in MACSE's own semicolon format."""
+    with path.open("w", newline="") as stream:
+        writer = csv.DictWriter(
+            stream,
+            fieldnames=list(next(iter(outcomes.values()))),
+            delimiter=";",
+            lineterminator="\n",
+        )
+        writer.writeheader()
+        writer.writerows(outcomes.values())
+
+
+def _merge_enrichments(backbone, chunks):
+    """Merge per-chunk enrichments of one fixed backbone into one alignment.
+
+    Parameters
+    ----------
+    backbone : dict
+        Masked backbone rows, all of one width in complete codons.
+    chunks : list of tuple
+        ``(aligned, positions)`` per chunk: the verified MACSE output rows and
+        the output codon offsets holding each original backbone codon.
+
+    Returns
+    -------
+    dict
+        Backbone rows followed by every added copy. Original backbone codons
+        keep their order. Insertion columns from different chunks between the
+        same two backbone codons are kept side by side, each gapped in the rows
+        of the other chunks, so no chunk's placement is altered.
+    """
+    names = list(backbone)
+    width = len(backbone[names[0]]) // 3
+    merged = {name: [] for name in names}
+    owner = {}
+    for c, (aligned, _) in enumerate(chunks):
+        for name in aligned:
+            if name not in backbone:
+                owner[name] = c
+                merged[name] = []
+    for k in range(width + 1):
+        # Collect each chunk's insertion block ahead of backbone codon k.
+        for c, (aligned, positions) in enumerate(chunks):
+            start = positions[k - 1] + 3 if k else 0
+            end = positions[k] if k < width else len(next(iter(aligned.values())))
+            if end <= start:
+                continue
+            for name, row in merged.items():
+                row.append(
+                    aligned[name][start:end]
+                    if owner.get(name) == c
+                    else "-" * (end - start)
+                )
+        if k < width:
+            for name, row in merged.items():
+                if name in owner:
+                    aligned, positions = chunks[owner[name]]
+                    row.append(aligned[name][positions[k] : positions[k] + 3])
+                else:
+                    row.append(backbone[name][3 * k : 3 * k + 3])
+    return {name: "".join(row) for name, row in merged.items()}
+
+
+def _parallel_enrichment(
+    tmp, backbone, backend_path, additions, selectors, heap, insertions, workers
+):
+    """Place each added copy on the same backbone in separate MACSE calls."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def place(c, name):
+        work = tmp / f"chunk-{c}"
+        work.mkdir()
+        nt, aa, tested = work / "nt.fa", work / "aa.fa", work / "tested.csv"
+        chunk = {name: additions[name]}
+        reliable, less_reliable = _split_records_by_selectors(
+            list(chunk.items()), selectors
+        )
+        _run_enrichment(
+            work,
+            backend_path,
+            reliable,
+            less_reliable,
+            heap,
+            insertions,
+            (nt, aa, tested),
+            len(backbone),
+        )
+        aligned = _profile_records(nt, aligned=True)
+        outcomes = _profile_outcomes(tested, chunk)
+        positions, _ = _verify_profile(backbone, chunk, aligned, outcomes, insertions)
+        return aligned, positions, outcomes
+
+    # MACSE is a separate JVM per call, so threads only wait on subprocesses.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(lambda x: place(*x), enumerate(additions)))
+    outcomes = {}
+    for _, _, chunk_outcomes in results:
+        outcomes.update(chunk_outcomes)
+    logger.info(
+        "Placed {} copies on the backbone in parallel MACSE calls ({} workers)",
+        len(additions),
+        workers,
+    )
+    return _merge_enrichments(backbone, [(a, p) for a, p, _ in results]), outcomes
+
+
 def _align_to_backbone(
     args, backbone_path, allow_insertions, project, *, stage_snapshot=True
 ):
@@ -354,57 +506,38 @@ def _align_to_backbone(
         backend_path = _write_fasta_records(
             list(masked_backbone.items()), tmp / "backbone.fa"
         )
-        # Slurm memory is independent of the Conda launcher's JVM ceiling.
-        # Ask Java to report heap exhaustion even if MACSE swallows the error.
         heap = getattr(args, "enrichment_heap_gb", 0)
-        jvm = [f"-Xmx{heap}g", "-XX:+ExitOnOutOfMemoryError"] if heap else []
-        command = [
-            BIN_MACSE,
-            *jvm,
-            "-prog",
-            "enrichAlignment",
-            "-align",
-            str(backend_path),
-        ]
-        reliable_file = _masked_file(reliable or less_reliable, tmp / "reliable.fa")
-        command.extend(["-seq", str(reliable_file)])
-        if reliable and less_reliable:
-            less_reliable_file = _masked_file(less_reliable, tmp / "less-reliable.fa")
-            command.extend(["-seq_lr", str(less_reliable_file)])
-        elif less_reliable:
-            # MACSE 2.07 requires a nonempty -seq for enrichment. With all
-            # additions tagged, apply its LR default costs to that input.
-            command.extend(["-fs", "10", "-fs_term", "7", "-stop", "17"])
-        if not (allow_insertions or project):
-            command.append("-fixed_alignment_ON")
-        command.extend(
-            [
-                "-out_NT",
-                str(nt),
-                "-out_AA",
-                str(aa),
-                "-out_tested_seq_info",
-                str(tested),
-            ]
-        )
-        try:
-            proc = run_command(command, capture_output=True, text=True, check=False)
-        finally:
+        workers = getattr(args, "enrichment_workers", 0) or 1
+        insertions = allow_insertions or project
+        if workers > 1 and len(additions) >= _PARALLEL_MIN_ADDITIONS:
+            aligned, outcomes = _parallel_enrichment(
+                tmp,
+                masked_backbone,
+                backend_path,
+                additions,
+                selectors,
+                heap,
+                insertions,
+                workers,
+            )
+            _write_outcomes(outcomes, tested)
             capture_artifact(tested, "profile_tested_sequences")
-        if proc.returncode or not (nt.is_file() and tested.is_file()):
-            # Preserve both streams in provenance. Progress-only output can
-            # otherwise obscure which step and how many additions failed.
-            detail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
-            detail = next(
-                (line for line in detail.splitlines() if "OutOfMemoryError" in line),
-                detail[-500:] or "missing output",
+            _write_fasta_records(list(aligned.items()), nt)
+        else:
+            workers = 1
+            _run_enrichment(
+                tmp,
+                backend_path,
+                reliable,
+                less_reliable,
+                heap,
+                insertions,
+                (nt, aa, tested),
+                len(masked_backbone),
             )
-            raise _EnrichmentFailed(
-                f"MACSE enrichAlignment exit={proc.returncode}, backbone={len(backbone)}, additions={len(additions)}, "
-                f"progress_marks={(proc.stdout or '').count('+')}: {detail}"
-            )
-        aligned = _profile_records(nt, aligned=True)
-        outcomes = _profile_outcomes(tested, additions)
+            capture_artifact(tested, "profile_tested_sequences")
+            aligned = _profile_records(nt, aligned=True)
+            outcomes = _profile_outcomes(tested, additions)
         changed = False
         source_names = getattr(args, "_source_names", {})
         for name in additions.keys() & aligned.keys():
@@ -500,6 +633,7 @@ def _align_to_backbone(
         backbone_columns_verified=True,
         allow_insertions=allow_insertions,
         backend_allowed_insertions=allow_insertions or project,
+        enrichment_workers=workers,
         projected=project,
         unprojected_width=profile_width,
         excluded_without_called_nt=sorted(projected_out),

@@ -342,3 +342,76 @@ def test_joint_preserves_iupac_and_rejects_invalid_result(tmp_path, monkeypatch)
     with pytest.raises(TwigError, match="barley at CDS position 1"):
         align_cds.call_macse_align(source, dest, -1, False)
     assert dest.read_text() == ">barley\nA!!--KC\n"
+
+
+def test_parallel_enrichment_merges_insertions_per_copy(tmp_path, monkeypatch):
+    """Each copy is placed alone; insertions at one anchor stay in own columns."""
+    backbone = tmp_path / "backbone.fa"
+    additions = tmp_path / "add.fa"
+    output = tmp_path / "result.fa"
+    tool = tmp_path / "macse"
+    tool.touch()
+    backbone.write_text(">a\nATGCCCTAA\n>b\nATGCCCTAA\n")
+    additions.write_text(
+        ">x1\nATGGGGCCCTAA\n>x2\nATGAAACCCTAA\n>x3\nATGCCCTAA\n>drop\nATGTTT\n"
+    )
+    args = get_parser_align_cds().parse_args(
+        [
+            "-i",
+            str(additions),
+            "-o",
+            str(output),
+            "--backbone",
+            str(backbone),
+            "--allow-backbone-insertions",
+            "--seq-lr",
+            ".*",
+            "--enrichment-workers",
+            "3",
+        ]
+    )
+    calls = []
+
+    def fake(command, **_):
+        seq_file = Path(command[command.index("-seq") + 1])
+        ((name, seq),) = align_cds._parse_fasta_records(seq_file)
+        calls.append(name)
+        rows = {"a": "ATGCCCTAA", "b": "ATGCCCTAA"}
+        if len(seq) == 12:
+            rows = {k: "ATG---CCCTAA" for k in rows}
+        if name != "drop":
+            rows[name] = seq
+        Path(command[command.index("-out_NT") + 1]).write_text(
+            "".join(f">{k}\n{v}\n" for k, v in rows.items())
+        )
+        added = "no" if name == "drop" else "yes"
+        Path(command[command.index("-out_tested_seq_info") + 1]).write_text(
+            f"name;added;FS_inSeq\n{name};{added};0\n"
+        )
+        return CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(align_cds, "_PARALLEL_MIN_ADDITIONS", 2)
+    monkeypatch.setattr(align_cds, "BIN_MACSE", str(tool))
+    monkeypatch.setattr("twig.utils.provenance.subprocess.run", fake)
+    assert align_cds.run_align_cds(args) == 0
+    assert sorted(calls) == ["drop", "x1", "x2", "x3"]
+    rows = dict(align_cds._parse_fasta_records(output))
+    assert rows == {
+        "a": "ATG------CCCTAA",
+        "b": "ATG------CCCTAA",
+        "x1": "ATGGGG---CCCTAA",
+        "x2": "ATG---AAACCCTAA",
+        "x3": "ATG------CCCTAA",
+    }
+    report = (tmp_path / "result.fa.additions.tsv").read_text()
+    assert "drop\tno" in report and "x1\tyes" in report
+
+
+def test_merge_enrichments_keeps_terminal_insertions():
+    backbone = {"a": "ATGTAA"}
+    chunks = [
+        ({"a": "---ATGTAA", "x": "CCCATGTAA"}, [3, 6]),
+        ({"a": "ATGTAA---", "y": "ATGTAAGGG"}, [0, 3]),
+    ]
+    merged = align_cds._merge_enrichments(backbone, chunks)
+    assert merged == {"a": "---ATGTAA---", "x": "CCCATGTAA---", "y": "---ATGTAAGGG"}

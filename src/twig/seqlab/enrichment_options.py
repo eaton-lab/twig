@@ -83,6 +83,11 @@ def _validate_cds(cds, *, evidence, manual=False):
         raise TwigError(
             "Use --enrichment-heap-gb with hybrid or manual backbone enrichment"
         )
+    workers = cds.get("enrichment-workers", 1)
+    if workers < 1 or (workers > 1 and not hybrid and not manual):
+        raise TwigError(
+            "Use a positive --enrichment-workers with hybrid or manual backbone enrichment"
+        )
     if cds.get("max-refine-iter", -1) != -1 and (engine != "macse" or manual):
         raise TwigError(
             "--max-refine-iter applies only to joint MACSE. For hybrid use --fallback-max-refine-iter"

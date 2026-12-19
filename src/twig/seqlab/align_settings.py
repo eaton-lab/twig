@@ -58,6 +58,7 @@ _OPTIONS = {
             "fallback-max-refine-iter",
             "fallback-on-enrichment-error",
             "enrichment-heap-gb",
+            "enrichment-workers",
             "enrichment-method",
             "insertion-policy",
             "audit-frames",
@@ -199,6 +200,9 @@ def _resolve(stages, *, preset="macse"):
     ):
         if not result[stage].get(key):
             result[stage].pop(key, None)
+    # Serial enrichment is the default and leaves no trace in saved settings.
+    if result["align-cds"].get("enrichment-workers", 1) <= 1:
+        result["align-cds"].pop("enrichment-workers", None)
     return result
 
 

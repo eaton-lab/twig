@@ -197,7 +197,7 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         for assembly, protein, cds in rows:
             if assembly not in samples or protein in expected[assembly]:
                 raise TwigError(
-                    f"{mapping}:{rows.line_num}: unexpected sample or repeated protein"
+                    f"{mapping}:{rows.line_num}: unexpected assembly or repeated protein"
                 )
             crosswalk_cds = links.get(assembly, {}).get(protein, ("", ""))[1]
             if crosswalk_cds and crosswalk_cds != cds:
@@ -483,7 +483,7 @@ def _prepare(args):
         for assembly, count in ingested.get("checks", {}).get("proteins", {}).items():
             if assembly in samples:
                 samples[assembly][1]["proteins"] = str(count)
-    logger.info(f"Checking sequence identities for {len(samples)} samples.")
+    logger.info(f"Checking sequence identities for {len(samples)} assemblies.")
     source_states = {
         path: _file_state(path)
         for files, _ in samples.values()
@@ -562,14 +562,14 @@ def _prepare(args):
                 }
                 if unresolved:
                     raise TwigError(
-                        f"Unresolved CDS links by sample: {unresolved}. "
+                        f"Unresolved CDS links by assembly: {unresolved}. "
                         "Run twig ingest and review its review/id-link-review.tsv."
                     )
         crosswalk_pin = _sha256(crosswalk) if crosswalk else None
         links = _protein_links(samples, crosswalk) if crosswalk else {}
         if crosswalk and not links:
             raise TwigError(
-                "Protein crosswalk contains no records for the samples in this run"
+                "Protein crosswalk contains no records for the assemblies in this run"
             )
         annotations = {
             assembly: files["gff"]
@@ -685,7 +685,7 @@ def _prepare(args):
             total = sum(sum(counts.values()) for counts in inferred.values())
             logger.info(
                 f"Matched {matched}/{total} CDS links. "
-                f"Parent maps available for {len(parent_paths)}/{len(samples)} samples."
+                f"Parent maps available for {len(parent_paths)}/{len(samples)} assemblies."
             )
         if args.groups is not None:
             logger.info("Exporting family CDS and checking sample coverage.")

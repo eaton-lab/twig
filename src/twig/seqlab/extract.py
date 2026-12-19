@@ -632,7 +632,7 @@ def run_extract(args):
     for row in rows:
         name = row["assembly"]
         if name in plan:
-            raise TwigError(f"{samples}: repeated sample {name}")
+            raise TwigError(f"{samples}: repeated assembly {name}")
         paths = {
             key: (base / row[key]).resolve() for key in _PATH_COLUMNS if row.get(key)
         }
@@ -683,7 +683,7 @@ def run_extract(args):
     folder = work / "derived"
     folder.mkdir(parents=True)
     logger.info(
-        "Deriving CDS and proteins for {} of {} samples into {}",
+        "Deriving CDS and proteins for {} of {} assemblies into {}",
         len(tasks),
         len(rows),
         output / "derived",
@@ -830,7 +830,7 @@ def run_extract(args):
         if not keep:
             shutil.rmtree(work, ignore_errors=True)
             raise TwigError(
-                "The sheet mixes organelle genomes ({}) with nuclear samples ({}). "
+                "The sheet mixes organelle genomes ({}) with nuclear assemblies ({}). "
                 "Run them separately, or add --keep-organelles to analyze them "
                 "together, for example to study organelle-to-nucleus "
                 "transfers.".format(
@@ -838,7 +838,7 @@ def run_extract(args):
                 )
             )
         logger.warning(
-            "Analyzing organelle genomes ({}) together with nuclear samples, as "
+            "Analyzing organelle genomes ({}) together with nuclear assemblies, as "
             "requested with --keep-organelles. This is not a standard run.",
             ", ".join(organelle_genomes),
         )
@@ -846,7 +846,7 @@ def run_extract(args):
     write_report(work / "review" / "organelles.tsv", contig_rows, record_rows)
     if contig_rows:
         logger.info(
-            "{} organelle contigs {} in {} samples; see {}",
+            "{} organelle contigs {} in {} assemblies; see {}",
             len(contig_rows),
             "kept (--keep-organelles)" if keep else "removed",
             len({row["assembly"] for row in contig_rows}),
@@ -880,6 +880,7 @@ def run_extract(args):
         return digests[key]
 
     parent_rows = []
+    logger.info("Checking isoform parents for {} assemblies", len(plan))
     with manifest.open("w", newline="") as stream:
         writer = csv.DictWriter(
             stream, out_fields, delimiter="\t", lineterminator="\n", restval=""
@@ -973,7 +974,7 @@ def run_extract(args):
     work.rename(output)
     if not checks["passed"]:
         raise TwigError(
-            "Unresolved protein-to-CDS links by sample: {}. Review {} and fix the "
+            "Unresolved protein-to-CDS links by assembly: {}. Review {} and fix the "
             "inputs, then rerun twig ingest. Later commands refuse this sheet.".format(
                 checks["unresolved_links"], output / "review" / "id-link-review.tsv"
             )

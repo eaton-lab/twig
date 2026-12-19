@@ -124,7 +124,7 @@ def _inventory(paths, dest=None, *, ordered=None, digest_stream=None):
                 )
             )
             if (i + 1) % 10 == 0 and i + 1 < len(paths):
-                logger.info("Inventoried {}/{} samples", i + 1, len(paths))
+                logger.info("Inventoried {}/{} assemblies", i + 1, len(paths))
     return samples
 
 
@@ -183,7 +183,7 @@ def _extension(parent, config, ordered):
     # A sequence digest cannot detect a reassigned phase or a different specimen.
     for sample, identity in source.get("assemblies", {}).items():
         if config.get("assemblies", {}).get(sample) != identity:
-            raise TwigError(f"Cannot extend: assembly identity changed for {sample}")
+            raise TwigError(f"Cannot extend: identity changed for assembly {sample}")
     missing = set(old) - indices.keys()
     if missing or len(set(old)) != len(old):
         raise TwigError(
@@ -520,9 +520,10 @@ def _search(
             if _sha256(parent / rec["path"]) != rec["sha256"]:
                 raise TwigError(f"{parent / rec['path']}: parent hit checksum mismatch")
         existing = old if parent else list(paths) if spec.exists() else []
-        print("Existing samples:", ", ".join(existing) or "(none)")
+        print("Existing assemblies:", ", ".join(existing) or "(none)")
         print(
-            "New samples:", ", ".join(t for t in paths if t not in existing) or "(none)"
+            "New assemblies:",
+            ", ".join(t for t in paths if t not in existing) or "(none)",
         )
         print(
             f"Pairs: {len(pairs)} total; {len(done)} verified in output; {len(reuse)} from parent; {len(pending)} to search"
@@ -801,7 +802,7 @@ def _run_search(args, started_at, started):
         samples = _inventory(_inputs(args))
         for sample in samples:
             print(sample["assembly"], sample["count"], sample["digest"], sep="\t")
-        logger.info("Protein identity check complete: {} samples", len(samples))
+        logger.info("Protein identity check complete: {} assemblies", len(samples))
         return
     if (
         min(args.jobs, args.threads) < 1
@@ -855,7 +856,7 @@ def _run_search(args, started_at, started):
             )
         paths = _inputs(args)
         ordered = {}
-        logger.info("Inventorying protein FASTAs for {} samples", len(paths))
+        logger.info("Inventorying protein FASTAs for {} assemblies", len(paths))
         if args.plan:
             stream = _InventoryDigest()
             samples = _inventory(paths, ordered=ordered, digest_stream=stream)
@@ -864,7 +865,7 @@ def _run_search(args, started_at, started):
             samples = _inventory(paths, stage, ordered=ordered)
             inventory_hash = _sha256(stage / "inventory.tsv")
         logger.info(
-            "Inventoried {} samples and {:,} proteins",
+            "Inventoried {} assemblies and {:,} proteins",
             len(samples),
             sum(sample["count"] for sample in samples),
         )

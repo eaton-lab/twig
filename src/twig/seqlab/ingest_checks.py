@@ -60,7 +60,7 @@ def check_inputs(root: Path, manifest: Path, workers: int = 1) -> dict:
         for assembly, (files, _) in samples.items()
         if "pep" in files
     }
-    logger.info("Checking protein IDs for {} samples", len(proteins))
+    logger.info("Checking protein IDs for {} assemblies", len(proteins))
     counts = {row["assembly"]: row["count"] for row in _inventory(proteins)}
 
     review = root / "review"

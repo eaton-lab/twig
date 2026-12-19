@@ -51,7 +51,7 @@ def _validate_sample(assembly, seen, location):
             suggestion = f"{base}_{index}"
             index += 1
         raise TwigError(
-            f"{location}: invalid or repeated sample {assembly!r}. "
+            f"{location}: invalid or repeated assembly {assembly!r}. "
             f"Use a unique assembly label such as {suggestion!r} in samples.tsv."
         )
 
@@ -96,7 +96,7 @@ def _namespace_check(samples):
     def check(assembly, protein):
         if assembly in overlapping and owners.setdefault(protein, assembly) != assembly:
             raise TwigError(
-                f"Samples {assembly} and {owners[protein]} produce the same ID {protein}; "
+                f"Assemblies {assembly} and {owners[protein]} produce the same ID {protein}; "
                 "change one sample label in samples.tsv"
             )
 
@@ -142,7 +142,7 @@ def _verify_group_receipt(groups, samples):
             "Assembly identities differ from the family search; verify sample, assembly and phase labels"
         )
     if set(data["proteins"]) != set(samples):
-        raise TwigError("Family inventory and sample manifest have different samples")
+        raise TwigError("Family inventory and sample sheet have different assemblies")
     for assembly, (files, _) in samples.items():
         if "pep" in files:
             observed = _digest_rows(

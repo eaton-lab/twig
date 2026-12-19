@@ -42,7 +42,7 @@ def _load_search(root):
         _validate_sample(s["assembly"], by_assembly, receipt)
         by_assembly[s["assembly"]] = i
     if len(samples) < 2:
-        raise TwigError("Families require at least two samples")
+        raise TwigError("Families require at least two assemblies")
     inventory = root / "inventory.tsv"
     if _sha256(inventory) != source["inventory_sha256"]:
         raise TwigError(f"{inventory}: protein inventory checksum mismatch")

@@ -136,7 +136,7 @@ def _crosswalk(path, sources):
                 )
             )
     if missing := [sample for sample, entries in rows.items() if not entries]:
-        raise TwigError(f"No crosswalk records for samples: {', '.join(missing)}")
+        raise TwigError(f"No crosswalk records for assemblies: {', '.join(missing)}")
     return rows
 
 
@@ -457,5 +457,5 @@ def _build_maps(sources, path, output, crosswalk_reference=None, *, execute=map)
         if output.exists() or output.is_symlink():
             raise TwigError(f"Output already exists: {output}")
         staging.rename(output)
-    logger.info(f"Wrote {len(sources)} sample maps to {output}")
+    logger.info(f"Wrote {len(sources)} assembly maps to {output}")
     return receipt

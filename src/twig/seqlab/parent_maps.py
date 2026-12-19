@@ -172,7 +172,7 @@ def check_sample(
     Parameters
     ----------
     name : str
-        Sample name.
+        Assembly label.
     row : dict
         The sample's sheet row, for ``source_kind``, ``isoforms`` and
         ``isoform_pattern``.

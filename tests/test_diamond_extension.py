@@ -211,7 +211,7 @@ def test_search_logging_keeps_progress_on_stderr(panel, tmp_path, monkeypatch, c
             r"Starting DIAMOND search from .+ in .+",
             lines[0],
         )
-        assert "Inventorying protein FASTAs for 2 samples" in lines[1]
+        assert "Inventorying protein FASTAs for 2 assemblies" in lines[1]
         return original_inventory(*args, **kwargs)
 
     with monkeypatch.context() as patch:
@@ -238,12 +238,12 @@ def test_search_logging_keeps_progress_on_stderr(panel, tmp_path, monkeypatch, c
 
     assert _search(manifest, output, "--plan") == 0
     captured = capsys.readouterr()
-    assert captured.out.startswith("Existing samples:")
+    assert captured.out.startswith("Existing assemblies:")
     assert "Planning DIAMOND search" in captured.err
     assert main(f"diamond-pw --samples {manifest} --check-only") == 0
     captured = capsys.readouterr()
     assert [row.split("\t")[0] for row in captured.out.splitlines()] == ["A", "B"]
-    assert "Protein identity check complete: 2 samples" in captured.err
+    assert "Protein identity check complete: 2 assemblies" in captured.err
 
 
 @pytest.mark.parametrize("stop_at", ["inventory", "second_pair"])

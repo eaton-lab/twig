@@ -162,4 +162,4 @@ intervals to their original exons. See [locus validation](locus-validation.md)
 and [fragment review](macse-prep.md#review-proposed-fragment-boundaries).
 
 Continue with the [orthofamily workflow](protein-families.md). For studies with
-focal taxa and outgroups, see [family coverage rules](graft.md#require-coverage-in-particular-taxon-sets).
+focal samples and outgroups, see [family coverage rules](graft.md#require-coverage-in-particular-assembly-sets).

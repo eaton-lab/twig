@@ -91,3 +91,16 @@ def test_legacy_receipt_keys_are_translated():
         "groups": [{"status": "below_min_samples"}],
     }
     assert renamed({"min_taxa": 1, "min_samples": 2}) == {"min_samples": 2}
+
+
+def test_old_table_columns_read_under_new_names():
+    import io
+
+    from twig.utils.legacy import DictReader
+
+    old = DictReader(
+        io.StringIO("orthogroup\ttaxon\tmin_taxa\nOG1\tA\t2\n"), delimiter="\t"
+    )
+    assert next(old) == {"orthogroup": "OG1", "assembly": "A", "min_samples": "2"}
+    both = DictReader(io.StringIO("taxon\tassembly\nX\tY\n"), delimiter="\t")
+    assert both.fieldnames == ["taxon", "assembly"]

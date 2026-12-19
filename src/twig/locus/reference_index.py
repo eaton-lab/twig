@@ -19,6 +19,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.slurm_plan import _lock
 from twig.utils.scratch import diamond_tmpdir
+from twig.utils.legacy import DictReader
 
 
 def _targets(prep):
@@ -218,7 +219,7 @@ def _index(root, targets, args, pin):
         _locked_path(index / f, digest)
     links = _Links()
     with (index / "relationships.tsv").open() as stream:
-        for r in csv.DictReader(stream, delimiter="\t"):
+        for r in DictReader(stream, delimiter="\t"):
             if r["status"] not in {"competing", "empty_interval"}:
                 continue
             a, g = r["reference"], r["gene"]

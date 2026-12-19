@@ -25,6 +25,7 @@ from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.seqlab.post_metrics import _DNA, _codon_support, _informative_sites, _utility
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _atomic_json, _now
+from twig.utils.legacy import DictReader
 
 _INT_SETTINGS = {
     "mem_length",
@@ -98,7 +99,7 @@ def _load_settings(args):
     pin = _sha256(path)
     settings = {}
     with path.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         fields = reader.fieldnames or []
         if (
             "setting" not in fields
@@ -376,7 +377,7 @@ def _rerank(root, weight):
                 "Calibration comparison.tsv checksum differs from the saved ranking"
             )
         with table.open(newline="") as stream:
-            rows = list(csv.DictReader(stream, delimiter="\t"))
+            rows = list(DictReader(stream, delimiter="\t"))
         expected = {(g, name) for g in config["groups"] for name in profiles}
         if (
             len(rows) != len(expected)

@@ -25,6 +25,7 @@ from twig.locus.read_evidence import (
 )
 from twig.utils import TwigError
 from twig.utils.provenance_schema import EvidenceRun, digest_file
+from twig.utils.legacy import DictReader
 
 RULE_VERSION = "baseline-4"
 _REQUIRED = (
@@ -95,7 +96,7 @@ def _mapping(row, models, cds, pep):
     if row.get("id_map"):
         used = set()
         with Path(row["id_map"]).open() as stream:
-            reader = csv.DictReader(stream, delimiter="\t")
+            reader = DictReader(stream, delimiter="\t")
             if not {"transcript_id", "cds_id", "protein_id"} <= set(
                 reader.fieldnames or []
             ):

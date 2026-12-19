@@ -17,6 +17,7 @@ from twig.seqlab.align_pre import get_scores
 from twig.seqlab.isoform_naming import groups_from_parent_map
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, provenance_workflow
+from twig.utils.legacy import DictReader
 
 _MODEL_STATES = {
     "intact",
@@ -55,7 +56,7 @@ def _read_evidence(path: Path, sources: dict[str, str]) -> dict[str, dict[str, s
     """Bind external observations to the exact original, untrimmed CDS."""
     evidence = {}
     with path.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if not _EVIDENCE_COLUMNS <= set(reader.fieldnames or ()):
             raise TwigError(
                 f"{path}: required evidence columns are {sorted(_EVIDENCE_COLUMNS)}"

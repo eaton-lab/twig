@@ -7,6 +7,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.isoform_naming import _read_parent_map
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event
+from twig.utils.legacy import DictReader
 
 
 def _alias_input(source, parents_file, work):
@@ -44,7 +45,7 @@ def _expand_aliases(prefix, aliases, work):
         with dest.open("w", newline="") as out:
             if suffix == ".trim_info":
                 with path.open(newline="") as stream:
-                    reader = csv.DictReader(stream, delimiter=";")
+                    reader = DictReader(stream, delimiter=";")
                     scores = {}
                     for row in reader:
                         name = row["seqName"]

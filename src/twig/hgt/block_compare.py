@@ -1,6 +1,5 @@
 """Compare DNA boundaries and gene trees using a completed neighborhood receipt."""
 
-import csv
 import hashlib
 import json
 import shutil
@@ -15,6 +14,7 @@ from twig.hgt.progress import _phase
 from twig.seqlab.prepare import _read_samples
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _checked(path, receipt, key):
@@ -30,7 +30,7 @@ def _checked(path, receipt, key):
 
 def _rows(path):
     with path.open() as stream:
-        return list(csv.DictReader(stream, delimiter="\t"))
+        return list(DictReader(stream, delimiter="\t"))
 
 
 def _load(args, samples, root):

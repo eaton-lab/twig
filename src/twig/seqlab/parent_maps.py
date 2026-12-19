@@ -21,6 +21,7 @@ from pathlib import Path
 
 from twig.locus.annotation import _annotation, _fasta, _open
 from twig.utils.exceptions import TwigError
+from twig.utils.legacy import DictReader
 
 # Built-in transcript naming rules. Each captures the assembler gene.
 NAMING_RULES = {
@@ -144,7 +145,7 @@ def _read_parent_map(path: Path, proteins) -> dict:
     """Read a protein_id, parent_id TSV and check it against the proteins."""
     parents = {}
     with _open(path) as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if not {"protein_id", "parent_id"} <= set(reader.fieldnames or ()):
             raise TwigError(f"{path}: needs protein_id and parent_id columns")
         for row in reader:

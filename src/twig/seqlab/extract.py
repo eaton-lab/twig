@@ -118,6 +118,7 @@ def _digest_all(paths, workers: int) -> dict:
 def _rows(path):
     """Read the manifest without validating columns that later steps own."""
     with _open(path) as stream:
+        # The schema module translates old sheet columns itself, with warnings.
         reader = csv.DictReader(stream, delimiter="\t")
         fields = list(reader.fieldnames or [])
         if len(set(fields)) != len(fields):

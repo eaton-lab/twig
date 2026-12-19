@@ -45,5 +45,24 @@ phased assemblies share an `id` with distinct `haplotype` labels instead of
 separate `sample` and `individual` columns. Old sheets still work: ingest reads
 `taxon`, `sample`/`individual`, `specimen_id` and `annotation` with a warning,
 and ignores `proteins`, `compartment` and `sex`. Ingest no longer merges
-different individuals into one taxon. See the
-[sample sheet reference](sample-sheet.md).
+different individuals into one sample. Sheets ingested before this change must
+be ingested again. See the [sample sheet reference](sample-sheet.md).
+
+**Samples and assemblies replace taxa.** A sample is one `id` in the sheet; an
+assembly is one genome or haplotype of a sample. Options and output columns
+follow those words:
+
+| Before | Now |
+| --- | --- |
+| `--min-taxa`, `--min-taxa-map`, `--backbone-min-taxa` | `--min-samples`, `--min-samples-map`, `--backbone-min-samples` |
+| `--taxon-delim`, `--taxon-delim-idxs`, `--taxon-delim-join` | `--assembly-delim`, `--assembly-delim-idxs`, `--assembly-delim-join` |
+| `--affinity-taxon`, `--copies-per-taxon` | `--affinity-assembly`, `--copies-per-assembly` |
+| `--rescue-taxa`; locus-validate `--taxa` | `--rescue-assemblies`; `--samples` |
+| `taxon` column in memberships, members, copies and other tables | `assembly` |
+| `taxa` and `min_taxa` columns | `samples` and `min_samples` |
+| Coverage map columns `group`, `min_taxa`, `taxa` | `group`, `min_samples`, `samples` |
+| Locus manifests: `taxa` list with `taxon_id` | `samples` list with `sample_id` |
+
+The old option names still work and print a notice. Tables and coverage maps
+with the old column names still load. Receipts and run folders written by
+earlier releases may need the steps from graft onward to be rerun.

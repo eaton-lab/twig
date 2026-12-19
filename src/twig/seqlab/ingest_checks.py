@@ -7,7 +7,6 @@ commands can trust an ingested sheet and only confirm that it is unchanged.
 
 from __future__ import annotations
 
-import csv
 import shutil
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
@@ -21,6 +20,7 @@ from loguru import logger
 from twig.utils import set_log_level
 
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 # Review tables copied from the identity check into OUT/review/.
 REVIEW_TABLES = ("id-link-review.tsv", "translation-qc.tsv")
@@ -123,7 +123,7 @@ def sheet_files(manifest: Path, columns, known: dict | None = None) -> dict:
     known = dict(known or {})
     files = {}
     with manifest.open(newline="") as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
+        for row in DictReader(stream, delimiter="\t"):
             name = row["assembly"]
             entry = files.setdefault(name, {})
             for column in columns:

@@ -1,6 +1,5 @@
 """Offline ToyTree drawings for screened proteins and their optional validation trees."""
 
-import csv
 import math
 import re
 from html import escape
@@ -10,11 +9,12 @@ import toyplot.svg
 import toytree
 
 from twig.utils import TwigError
+from twig.utils.legacy import DictReader
 
 
 def _tips(folder):
     with (folder / "tips.tsv").open() as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
+        rows = list(DictReader(stream, delimiter="\t"))
     tips = {r["tip"]: r for r in rows}
     if len(tips) != len(rows) or not all(tips):
         raise TwigError(f"Missing or duplicate tip IDs: {folder}/tips.tsv")

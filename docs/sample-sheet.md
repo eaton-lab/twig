@@ -17,13 +17,14 @@ Every row needs an `id` and one of these:
 
 | Column | Required | Meaning |
 | --- | --- | --- |
-| `id` | Yes | One organism. It is the tip label in every tree and the prefix of every protein ID. Start with a letter or digit; use letters, digits, periods, underscores or hyphens, and no `__`. |
+| `id` | Yes | One sample: one organism. It is the tip label in every species tree and, for an unphased sample, the prefix of every protein ID. Start with a letter or digit; use letters, digits, periods, underscores or hyphens, and no `__`. |
 | `haplotype` | No | Haplotype label when one `id` has several phased assemblies. Rows that share an `id` must each have a different haplotype. |
 
-Twig labels each assembly `<id>_h<haplotype>` (or `<id>_<haplotype>` when the
-haplotype already starts with a letter, such as `hap1`). The haplotypes of one
-`id` count as one taxon in `--min-samples` and in species trees. Different `id`s
-are never merged.
+Each row is one **assembly**. Twig labels it `<id>_h<haplotype>` (or
+`<id>_<haplotype>` when the haplotype already starts with a letter, such as
+`hap1`), or just `<id>` when unphased. Protein IDs and per-assembly files use
+that label. The haplotypes of one `id` count as one **sample** in
+`--min-samples` and in species trees. Different `id`s are never merged.
 
 ```text
 id	haplotype	genome	gff
@@ -80,7 +81,7 @@ The checked sheet adds these columns. You do not fill them in.
 
 | Column | Contents |
 | --- | --- |
-| `taxon`, `sample`, `individual` | Twig's internal identity: the `id`, the assembly label, and the `id` again. |
+| `assembly` | The assembly label: the `id`, or `<id>_h<haplotype>` for a phased sample. |
 | `provided_cds`, `provided_pep` | The original files when ingest derived or filtered new ones. |
 | `provided_corset_clusters` | The original Corset file behind `assembler_parent_map`. |
 

@@ -1,10 +1,10 @@
 # twig root-gtrees
 
-Root each full-family gene tree by reconciling its copies against a rooted species tree. This is useful when a family lacks the study outgroup, or when the outgroup itself has multiple copies. Twig uses the taxon recorded for each retained copy in the inference ledger. It preserves the gene-tree topology and branch-support labels while evaluating alternative root positions.
+Root each full-family gene tree by reconciling its copies against a rooted species tree. This is useful when a family lacks the study outgroup, or when the outgroup itself has multiple copies. Twig uses the sample recorded for each retained copy in the inference ledger. It preserves the gene-tree topology and branch-support labels while evaluating alternative root positions.
 
 ## Worked example — 199 public plant gene trees
 
-Start in the project directory from [tree inference](infer-gtrees.md). The review handed off 199 families and held OG0011855. Use the [50-taxon ASTRAL-Pro estimate rooted on *Amborella trichopoda*](infer-sptree.md#root-and-inspect-the-species-tree). The downloadable [species-rooted.nwk](examples/public-200/species-rooted.nwk) is the exact reference used here.
+Start in the project directory from [tree inference](infer-gtrees.md). The review handed off 199 families and held OG0011855. Use the [50-sample ASTRAL-Pro estimate rooted on *Amborella trichopoda*](infer-sptree.md#root-and-inspect-the-species-tree). The downloadable [species-rooted.nwk](examples/public-200/species-rooted.nwk) is the exact reference used here.
 
 ```bash
 twig root-gtrees \
@@ -30,13 +30,13 @@ The run scored **15,001 candidate root edges** across 199 gene trees and 7,799 c
 
 ## Read a unique minimum — OG0010936
 
-This family has 49 retained copies from 39 taxa and lacks an *Amborella* tip. Twig scored all 95 edges. Only the terminal edge leading to the *Aquilegia* copy `Aqcoe2G064200.1.p` reached the minimum. Its inferred 18 duplications and 42 losses give a cost of **96**. The reconciliation also counted 23 extra lineages. The next distinct cost is **97**. A unique winner with a one-unit gap is worth checking for sensitivity to the weights or the supplied species topology.
+This family has 49 retained copies from 39 samples and lacks an *Amborella* tip. Twig scored all 95 edges. Only the terminal edge leading to the *Aquilegia* copy `Aqcoe2G064200.1.p` reached the minimum. Its inferred 18 duplications and 42 losses give a cost of **96**. The reconciliation also counted 23 extra lineages. The next distinct cost is **97**. A unique winner with a one-unit gap is worth checking for sensitivity to the weights or the supplied species topology.
 
 <iframe src="../examples/public-200/OG0010936.rooted.html" title="OG0010936 gene tree rooted on the Aquilegia copy" style="width:100%; height:650px; border:1px solid #dde4e6;"></iframe>
 
 [Full-size drawing](examples/public-200/OG0010936.rooted.html) · [Rooted Newick](examples/public-200/OG0010936.rooted.nwk) · [Input Newick](examples/public-200/OG0010936.nwk)
 
-Read the tree from left to right. Tip labels retain the taxon and original copy identifier as encoded by Twig. Internal branch labels are the original IQ-TREE SH-aLRT/UFBoot percentages. They measure support for an unrooted split. Root placement is assessed separately by comparing reconciliation costs. Both drawings use cladogram spacing for readability.
+Read the tree from left to right. Tip labels retain the sample and original copy identifier as encoded by Twig. Internal branch labels are the original IQ-TREE SH-aLRT/UFBoot percentages. They measure support for an unrooted split. Root placement is assessed separately by comparing reconciliation costs. Both drawings use cladogram spacing for readability.
 
 ## Recognize an ambiguous root — OG0011037
 

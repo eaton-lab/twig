@@ -1,10 +1,10 @@
 """Named recipient comparisons independent of family assignment and annotation."""
 
-import csv
 import re
 from dataclasses import dataclass
 
 from twig.utils import TwigError
+from twig.utils.legacy import DictReader
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ def _study(path, samples):
     contrasts = {}
     fields = ["contrast", "mode", "focal", "relatives"]
     with path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
+        reader = DictReader(f, delimiter="\t")
         if sorted(reader.fieldnames or []) != sorted(fields):
             raise TwigError(f"{path}: expected columns {', '.join(fields)}")
         for row in reader:

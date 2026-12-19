@@ -20,11 +20,11 @@ The [manifest schema](schemas/locus-summary-manifest-v1.schema.json) describes f
 arrays. File paths are relative to the manifest; run paths identify exact run
 directories, not mutable `latest.json` pointers.
 
-- `universe`: unique requested `family_id`/`taxon_id` combinations. Include requested
+- `universe`: unique requested `family_id`/`sample_id` combinations. Include requested
   loci with no model or alignment evidence so they remain in the denominator.
-- `subjects`: unique versioned models with `subject_id`, `family_id`, `taxon_id`,
+- `subjects`: unique versioned models with `subject_id`, `family_id`, `sample_id`,
   `copy_id`, `context_run`, `case_id`, `variant`, and `source_model_id`. The context
-  model, assembly, taxon, and family must match. One taxon cannot combine distinct
+  model, assembly, sample, and family must match. One sample cannot combine distinct
   assemblies in the same summary; summarize those samples separately. Copy and
   family assignments are supplied hypotheses, not inferred orthology.
 - `attempts`: unique `attempt_id`, `family_id`, explicit `selected` boolean, and
@@ -49,9 +49,9 @@ For example, the structure for one annotated target is:
 ```json
 {
   "schema_version": 1,
-  "universe": [{"family_id": "family1", "taxon_id": "target"}],
+  "universe": [{"family_id": "family1", "sample_id": "target"}],
   "subjects": [{
-    "subject_id": "target:model1", "family_id": "family1", "taxon_id": "target",
+    "subject_id": "target:model1", "family_id": "family1", "sample_id": "target",
     "copy_id": "copy1", "context_run": "context/runs/EXACT_RUN_ID",
     "case_id": "target:model1", "variant": "default", "source_model_id": "EXACT_MODEL_ID"
   }],
@@ -82,9 +82,9 @@ Each table is available as TSV and JSONL; nested TSV cells contain JSON.
 | Output | Unit and purpose |
 |---|---|
 | `sequence-attempts` | Each explicitly mapped sequence version and alignment attempt; stage snapshots, hashes, exclusions, whole-locus rejections, original headers, and selected/historical status |
-| `copy-assessments` | Each explicit family/taxon/copy; all model assessments and conflicting isoform evidence |
-| `locus-sample` | Each requested family/taxon, including unlinked requests; biological flags and selected participation |
-| `sample-summary` | Distinct requested loci, assessment denominators, evidence categories, and overall participation counts per taxon |
+| `copy-assessments` | Each explicit family/sample/copy; all model assessments and conflicting isoform evidence |
+| `locus-sample` | Each requested family/sample, including unlinked requests; biological flags and selected participation |
+| `sample-summary` | Distinct requested loci, assessment denominators, evidence categories, and overall participation counts per sample |
 | `sample-category-participation` | Distinct loci by evidence category and participation of the subjects carrying that evidence |
 | `sample-exclusion-reasons` | Distinct loci by recorded removal stage/reason; categories can overlap |
 
@@ -129,7 +129,7 @@ missing model, or alignment exclusion establishes gene absence. Absence-assessab
 counts are zero and confirmed-loss/validated-disruption counts are null because
 those assessments are not implemented here.
 
-Count families per taxon, not event rows, transcripts, copies, or attempts. Category
+Count families per sample, not event rows, transcripts, copies, or attempts. Category
 counts may overlap and should not be summed into a total. Denominators come only
 from the explicit universe. Unknown copy assignments need resolution outside this
 tool; the summary cannot establish native-copy loss versus xenolog replacement.

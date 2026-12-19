@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from twig.utils.legacy import DictReader
 
 MAP = ["species", "protein_id", "cds_id"]
 AUDIT_PARENT_COLUMNS = ["protein_id", "source_protein_id", "contig", "source_gene_id"]
@@ -42,7 +43,7 @@ def _roster(handoff):
     inventory = handoff / "inventory.tsv"
     _require(_sha256(inventory) == pins["inventory.tsv"], "Inventory checksum failed")
     with inventory.open(newline="") as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
+        rows = list(DictReader(stream, delimiter="\t"))
     roster_samples = {}
     for row in rows:
         assembly = row["assembly"]
@@ -425,7 +426,7 @@ def _coverage_rules(path, roster_samples):
     roster_samples = set(roster_samples)
     requested, named = {}, set()
     with path.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         header = rows.fieldnames or []
         # Maps written before the rename use min_taxa and taxa.
         old = {"group", "min_taxa", "taxa"}
@@ -499,7 +500,7 @@ def _write_selection(
             set(assembly_map.values()) if assembly_map else roster_samples,
         )
         with (root / "members.tsv").open(newline="") as stream:
-            for member in csv.DictReader(stream, delimiter="\t"):
+            for member in DictReader(stream, delimiter="\t"):
                 present[member["orthogroup"]].add(
                     assembly_map[member["assembly"]]
                     if assembly_map
@@ -518,7 +519,7 @@ def _write_selection(
         (target / "eligible.tsv").open("x", newline="") as include,
         (target / "below-min-samples.tsv").open("x", newline="") as exclude,
     ):
-        reader = csv.DictReader(manifest, delimiter="\t")
+        reader = DictReader(manifest, delimiter="\t")
         coverage_field = "failed_coverage_groups" if sample_sets else "min_samples"
         fields = [*reader.fieldnames, "occupancy_status", coverage_field]
         keep = csv.DictWriter(include, fields, delimiter="\t", lineterminator="\n")
@@ -572,7 +573,7 @@ def _native_membership(path, assignments, aliases=None):
     """Read source-neutral memberships, including rows with blank group IDs."""
     by_group = defaultdict(Counter)
     with path.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         # families wrote a taxon column before samples and assemblies were named.
         if rows.fieldnames == ["orthogroup", "taxon", "protein_id"]:
             rows.fieldnames = ["orthogroup", "assembly", "protein_id"]

@@ -1,6 +1,5 @@
 """Shared prepared-worklist validation and default family alignment stages."""
 
-import csv
 import hashlib
 import json
 import os
@@ -19,6 +18,7 @@ from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
 from twig.utils.legacy import renamed
+from twig.utils.legacy import DictReader
 
 
 def _locked_path(path, expected):
@@ -44,7 +44,7 @@ def _load_panel(args, *, all_eligible=False):
     elif export["selection"].get("manifest_sha256"):
         _locked_path(groups / "manifest.tsv", export["selection"]["manifest_sha256"])
     with selection.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if not {"orthogroup", "members", "max_cds_bases", "sha256"} <= set(
             reader.fieldnames or []
         ):

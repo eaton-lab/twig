@@ -15,6 +15,7 @@ from pathlib import Path
 from twig.hgt.block_report import _report
 from twig.hgt.iq_validation import _validate
 from twig.utils import TwigError
+from twig.utils.legacy import DictReader
 
 _TABLES = (
     "windows",
@@ -43,7 +44,7 @@ def _sha(data):
 
 def _project(data, columns):
     """Remove local filesystem columns while preserving the public identities and digests."""
-    reader = csv.DictReader(io.StringIO(data.decode("utf-8")), delimiter="\t")
+    reader = DictReader(io.StringIO(data.decode("utf-8")), delimiter="\t")
     if not set(columns) <= set(reader.fieldnames or []):
         raise TwigError("Missing columns in a block evidence table")
     out = io.StringIO()
@@ -60,7 +61,7 @@ def _project(data, columns):
 
 
 def _read_rows(data, integers=()):
-    rows = list(csv.DictReader(io.StringIO(data.decode("utf-8")), delimiter="\t"))
+    rows = list(DictReader(io.StringIO(data.decode("utf-8")), delimiter="\t"))
     for row in rows:
         for field in integers:
             row[field] = int(row[field])

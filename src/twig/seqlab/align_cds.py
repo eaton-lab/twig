@@ -27,6 +27,7 @@ from twig.utils.provenance import (
     record_stage,
     run_command,
 )
+from twig.utils.legacy import DictReader
 
 
 BIN = Path(sys.prefix) / "bin"
@@ -250,7 +251,7 @@ def _profile_outcomes(table, expected):
     """Read MACSE's tested-copy table, checking every input has one decision."""
     outcomes = {}
     with table.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter=";")
+        rows = DictReader(stream, delimiter=";")
         if not {"name", "added"} <= set(rows.fieldnames or []):
             raise TwigError(f"{table}: missing MACSE tested-sequence fields")
         for row in rows:

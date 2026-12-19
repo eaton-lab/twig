@@ -31,7 +31,7 @@ Manifests are replaced atomically. Events are appended and closed individually.
 ## Explicit GFF parent assignments
 
 `twig graft parents` builds per-sample parent tables before alignment. Use
-repeatable `--gff SAMPLE=PATH` arguments or a `--samples` TSV with `taxon`
+repeatable `--gff SAMPLE=PATH` arguments or a `--samples` TSV with `assembly`
 and `gff` columns. Supply the exported-to-source ID table as
 `--protein-crosswalk` and a new directory as `--output`. The builder keeps
 unresolved records in the sample maps with blank parent coordinates. It
@@ -42,7 +42,7 @@ records candidate parents and any disjoint gene intervals in
 columns in order.
 
 ```tsv
-protein_id	taxon	contig	gene_id
+protein_id	assembly	contig	gene_id
 Plant_A__XP.1	Plant_A	chr1	gene-17
 Plant_A__XR.2	Plant_A	chr1	gene-17
 Plant_A__XP.3	Plant_A	chr2	gene-17

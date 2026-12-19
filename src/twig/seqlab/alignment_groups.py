@@ -1,6 +1,5 @@
 """Use calibrated groups as alignment guides without changing family membership."""
 
-import csv
 import json
 from collections import defaultdict
 from itertools import zip_longest
@@ -12,6 +11,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _load_guides(directory, prepared, panel, policy, expected=None, *, native=False):
@@ -47,7 +47,7 @@ def _load_guides(directory, prepared, panel, policy, expected=None, *, native=Fa
             if digest_file(table) != meta["hashes"][filename]:
                 raise TwigError(f"Calibration checksum mismatch for {table}")
             with table.open(newline="") as stream:
-                yield from csv.DictReader(stream, delimiter="\t")
+                yield from DictReader(stream, delimiter="\t")
 
         selected = {}
         for r in rows("alignment-groups.tsv"):

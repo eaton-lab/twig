@@ -1,6 +1,5 @@
 """Select independent native-locus and cross-clade controls for calibration."""
 
-import csv
 import gzip
 import json
 from collections import defaultdict
@@ -15,6 +14,7 @@ from twig.seqlab.family_graph import _read_block
 from twig.seqlab.study_design import _study, _Contrast
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _best(matrix):
@@ -165,7 +165,7 @@ def _read_cases(path, index, samples):
     cases = []
     seen = set()
     with path.open() as f:
-        rows = csv.DictReader(f, delimiter="\t")
+        rows = DictReader(f, delimiter="\t")
         if not set(_COLS).issubset(rows.fieldnames or ()):
             raise TwigError(f"{path} requires columns {', '.join(_COLS)}")
         for row in rows:
@@ -213,7 +213,7 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
     # Isoforms share one vote at a native locus. Use all assigned genes as
     # potential flanks, including ones that failed the assembly threshold.
     with gzip.open(folder / "loci.tsv.gz", "rt") as f:
-        for serial, row in enumerate(csv.DictReader(f, delimiter="\t"), 1):
+        for serial, row in enumerate(DictReader(f, delimiter="\t"), 1):
             reps = defaultdict(list)
             for name in row["proteins"].split(","):
                 i = index[name]

@@ -9,6 +9,7 @@ from loguru import logger
 from twig.locus.annotation import _TABLE, _unique_fasta
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 _SENSE = frozenset(codon for codon, aa in _TABLE.items() if aa != "*")
 _SCORES = ("shared", "query_sites", "core_sites", "matches", "overlap", "identity")
@@ -152,7 +153,7 @@ def _core_report(root, scratch):
             out, fieldnames=_FIELDS, delimiter="\t", lineterminator="\n"
         )
         writer.writeheader()
-        for family in csv.DictReader(families, delimiter="\t"):
+        for family in DictReader(families, delimiter="\t"):
             for row in _rows(root, family):
                 writer.writerow(row)
                 total += 1

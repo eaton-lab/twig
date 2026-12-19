@@ -22,7 +22,7 @@ below apply to both execution modes. [Running Twig on HPC](hpc.md)
 | [`align-calibrate`](align-calibrate.md), optional | A selected profile under `settings/` to use with `align --settings`. |
 | [`align`](align.md) | Filtered codon alignments and per-family and per-copy ledgers. |
 | [`review`](align-review.md) | Published `gene-trees/input-manifest.tsv` and the selected FASTAs. |
-| [`infer-gtrees`](infer-gtrees.md) | Unrooted gene trees and the copy-to-taxon ledger. |
+| [`infer-gtrees`](infer-gtrees.md) | Unrooted gene trees and the copy-to-sample ledger. |
 | [`root-gtrees`](root-gtrees.md) | Rooted trees and root-edge scores, using a supplied rooted species tree. |
 
 ## Search proteins, infer families, and export CDS
@@ -54,8 +54,8 @@ twig graft \
    that passed the six-voucher rule before alignment.
 
 Check the translation audit and the coverage work list in `prepared/` before
-starting alignments. For a study with focal-taxon and outgroup requirements,
-use a [coverage map](graft.md#require-coverage-in-particular-taxon-sets).
+starting alignments. For a study with focal-sample and outgroup requirements,
+use a [coverage map](graft.md#require-coverage-in-particular-assembly-sets).
 
 ## Calibrate and align
 
@@ -110,7 +110,7 @@ twig align-calibrate \
 The pilot completed all 48 trials. All 24 sampled families retained every
 input voucher under both anchor lengths, and five final alignments differed.
 Use `trials.tsv`, `copies.tsv`, and `comparison.tsv` to compare retained
-taxa, retained copies, and callable codons. Inspect the changed alignments.
+samples, retained copies, and callable codons. Inspect the changed alignments.
 These observations apply to the sampled families.
 
 To compare settings across stages, repeat `--vary STAGE.OPTION=VALUE1,VALUE2`
@@ -129,7 +129,7 @@ the complete settings.
 Use `--preset hybrid` for reviewed homolog-blocks, hybrid codon alignment,
 and trimAl. Use `--preset macse` for MACSE pretrim with a six-amino-acid
 anchor and joint MACSE. Both presets use the prepared isoform parents and
-recheck taxon coverage after post-filtering.
+recheck sample coverage after post-filtering.
 
 For finer control, pass one JSON file with `twig align --settings FILE`.
 Use the long flag names without `--` under the relevant stage. For example,
@@ -192,16 +192,16 @@ Prepared inputs supply the same isoform parents and coverage rule in both comman
 
 `recommendation.json` ranks the tested settings. A profile must finish every
 family, with a filtering rejection counted as a completed observation. The
-primary criterion is how many families pass the study's taxon-coverage rule.
+primary criterion is how many families pass the study's sample-coverage rule.
 Among profiles tied on that count, each family gets the same weight. An
 eligible family's score averages two quantities by default.
 
 - **Shared codons** count aligned codons callable in at least half the input
-  taxa, rounded up, with a minimum of two. The count is divided by the best
+  samples, rounded up, with a minimum of two. The count is divided by the best
   eligible count for that family across the evaluated profiles.
-- **Occupancy** is the fraction of input-taxon by aligned-codon cells with at
-  least one retained copy containing three A/C/G/T bases. A missing taxon
-  contributes empty cells. Multiple transcripts from one taxon count once.
+- **Occupancy** is the fraction of input-sample by aligned-codon cells with at
+  least one retained copy containing three A/C/G/T bases. A missing sample
+  contributes empty cells. Multiple transcripts from one sample count once.
 
 An ineligible family contributes zero. `--shared-codon-weight` controls the
 first quantity's weight on a scale of 0 to 1 (default 0.5). A value of 0 gives
@@ -238,7 +238,7 @@ effective settings, the prepared inputs and the software fingerprint. Use a
 separate output directory to compare a different profile.
 
 Twig selects eligible isoform representatives within each sample and family
-and rechecks taxon coverage after filtering. Inspect `alignments/families.tsv`
+and rechecks sample coverage after filtering. Inspect `alignments/families.tsv`
 for family outcomes and `alignments/copies.tsv` for retained and excluded
 copies.
 
@@ -291,7 +291,7 @@ one supported unrooted nucleotide tree per selected family. Inspect
 ## Root the gene trees
 
 Supply an independently inferred, explicitly rooted species tree in Newick
-format. Species tree tip labels must match the taxon labels in the copy
+format. Species tree tip labels must match the sample labels in the copy
 ledger, including voucher labels if the study uses them.
 
 ```bash

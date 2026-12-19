@@ -12,7 +12,7 @@ Use the protein FASTA, CDS FASTA, and GFF3 from the same annotation release.
 List their paths in `samples.tsv` under `pep`, `cds`, and `gff`, with a unique
 `id` for each row. Include the `genome` path to make the assembly available
 for later HGT locus review. The [release manifest](reference-panel/releases.tsv)
-lists the exact inputs for the 30 taxa. [Reference-genome input format](../reference-genome-data.md)
+lists the exact inputs for the 30 samples. [Reference-genome input format](../reference-genome-data.md)
 
 DIAMOND and MCL group proteins. Codon alignment needs the corresponding
 nucleotide sequence for each family member. `twig graft` connects those
@@ -62,7 +62,7 @@ A completed [search](../search.md) for 30 samples contains 900 directed
 hit tables, including within-sample searches. The
 [clustering step](../families.md) consumes the completed search and writes
 `memberships.tsv`. [Prepare](../graft.md) uses that table and the sample
-manifest to export family CDS and flag families with at least four taxa for alignment.
+manifest to export family CDS and flag families with at least four samples for alignment.
 The first `graft` command audits the inputs without exporting families.
 Check `input-review/id-link-review.tsv` for missing or ambiguous links and
 `input-review/translation-qc.tsv` for translation discrepancies before
@@ -94,8 +94,8 @@ twig align-calibrate \
 ```
 
 For the worked run, use Twig's default hybrid alignment. The planned subset
-takes 24 families from the prepared work list with at least 20 taxa, one
-copy per represented taxon, and a longest CDS of 450–2,400 bases. The
+takes 24 families from the prepared work list with at least 20 samples, one
+copy per represented sample, and a longest CDS of 450–2,400 bases. The
 final family IDs will be recorded one per line in `walkthrough-groups.txt`.
 Read `alignments/families.tsv` and `alignments/copies.tsv` for coverage and
 copy outcomes. [Default hybrid alignment](../align.md)

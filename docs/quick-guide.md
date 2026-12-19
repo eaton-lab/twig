@@ -145,7 +145,7 @@ TODO
 
 ### Orthogroup sequence trimming & alignment
 Before running evolutionary analysis of orthogroup sequences we should filter and align 
-them. Filters can be used to skip files that do not have taxa of interest. 
+them. Filters can be used to skip files that do not have samples of interest. 
 
 ```bash
 # filter homology hits to write a graph
@@ -155,7 +155,7 @@ ortholab seqs orthogroup-align \
     --cds ... \
     --align-tool macse2 \
     --trim-tool ... \
-    # require taxon A,B,C (use if --map then use mapped names)
+    # require assembly A,B,C (use if --map then use mapped names)
     --sample-require A B \ 
     # exlude sequence with too many variant sites, indels?
     --sequence-filter ... \  # 

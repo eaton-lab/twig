@@ -8,6 +8,7 @@ from loguru import logger
 
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _post_report(root, scratch):
@@ -47,7 +48,7 @@ def _post_report(root, scratch):
                 "check_scope",
             )
         )
-        for row in csv.DictReader(families, delimiter="\t"):
+        for row in DictReader(families, delimiter="\t"):
             group = row["orthogroup"]
             receipt = root / "twig-post" / group / "family.json"
             if not receipt.is_file():

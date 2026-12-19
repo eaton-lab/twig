@@ -14,9 +14,9 @@ Input manifest (paths are relative to the manifest file):
 ```json
 {
   "schema_version": 1,
-  "taxa": [
+  "samples": [
     {
-      "taxon_id": "Pedicularis_cranolopha",
+      "sample_id": "Pedicularis_cranolopha",
       "specimen_id": "Liuliu",
       "assembly_release": "PCr262426N1",
       "annotation_release": "2025-N1",
@@ -49,7 +49,7 @@ IDs with protein accessions identify separate coding models. This preserves
 isoforms even when the file has no mRNA features; the original gene parent is
 retained. The ID map uses those CDS IDs instead of inventing transcript IDs.
 
-`--taxa all` is the default. Supply a file of whitespace-separated exact taxon IDs
+`--samples all` is the default. Supply a file of whitespace-separated exact sample IDs
 to limit the run. `--dry-run` validates the manifest and source paths without reading
 genome sequences; it does not imply data consistency. No automatic downloads or
 external executables are used by the baseline stage. The contextual stage uses
@@ -114,9 +114,9 @@ current alignment filters, thresholds and output files remain unchanged.
 ## Explicit review of mixed phase encodings
 
 The default remains literal GFF3 interpretation. Rule `baseline-3` adds an opt-in
-`phase_review` path to each taxon entry. It points to a JSON review containing
+`phase_review` path to each sample entry. It points to a JSON review containing
 `schema_version: 1`, `policy: "mixed_standard_and_codon_offset"`, the exact
-`taxon_id`, `assembly_release`, `annotation_release`, a `source_sha256` object for
+`sample_id`, `assembly_release`, `annotation_release`, a `source_sha256` object for
 **all** genome/GFF/CDS/PEP and optional ID-map inputs, and a nonempty `evidence`
 object recording the audit and its rationale. An optional `parent_run_id` links
 the original validation. A changed input or release identity rejects the review.
@@ -125,7 +125,7 @@ end of the run. The [review schema](schemas/locus-phase-review-v1.schema.json)
 documents its format.
 
 This policy is appropriate only after an audit demonstrates mixed encodings in
-that exact release. It is not automatic phase repair or a taxon-specific default.
+that exact release. It is not automatic phase repair or a sample-specific default.
 The [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md)
 defines phase as bases forward to the next codon. Some audited models instead
 encode the complementary codon offset; conversion is `effective = (-original) % 3`.
@@ -173,10 +173,10 @@ result = evaluate_locus_context(original_record, candidates, references_by_id)
 comparison = compare_locus_contexts({"default": result, "alternative": other_result})
 ```
 
-The original record supplies its assembly/taxon/model identity and CDS features.
+The original record supplies its assembly/sample/model identity and CDS features.
 Candidates retain miniprot PAF/CIGAR, inferred exon sequences, genomic windows,
-assembly/taxon bindings, and explicit reference IDs. `references_by_id` supplies
-the reference taxon and protein identity. The caller verifies bundle checksums,
+assembly/sample bindings, and explicit reference IDs. `references_by_id` supplies
+the reference sample and protein identity. The caller verifies bundle checksums,
 selects the family, and stores outputs with `EvidenceRun`; the pure API performs
 no file I/O, caching, selection of references, or filtering.
 
@@ -197,15 +197,15 @@ conflicts, frame support, ambiguous genomic bases, and coordinate-level lesions.
 Strong frame support requires at least 80% coverage of both the original CDS and
 query, 60 shared coding bases, 95% frame agreement, and no observed alignment
 disruption or ambiguous inferred coding bases. This supports a frame hypothesis,
-not functional intactness. Self-taxon references cannot provide independent votes.
+not functional intactness. Self-sample references cannot provide independent votes.
 
-Interior lesion priorities require at least two reference taxa with at least 80%
+Interior lesion priorities require at least two reference samples with at least 80%
 query and 50% original-CDS coverage. Events must be inside the original CDS,
 unambiguous, outside the annotated terminal codon, and at least six bases from
 both original and inferred feature edges. All weaker/boundary/extension events
 remain available. Stops are not localized from naive translations across a
 frameshift. Alignment operations never become confirmed mutations or pseudogene
-calls, and duplicate scopes or isoforms do not increase taxon support.
+calls, and duplicate scopes or isoforms do not increase sample support.
 
 `compare_locus_contexts` retains per-setting evidence and identifies priority
 coordinates shared across every supplied setting. It refuses comparisons between
@@ -229,7 +229,7 @@ twig locus-validate --stage contextual --manifest context-manifest.json \
 ```
 
 The [context manifest schema](schemas/locus-context-manifest-v1.schema.json) differs
-from the baseline taxon manifest. It identifies exact models in completed baseline
+from the baseline sample manifest. It identifies exact models in completed baseline
 bundles and explicit validated homolog references, with no inference from reused
 gene names:
 
@@ -245,7 +245,7 @@ gene names:
   "references": [{
     "reference_id": "family1:reference:gene2",
     "family_id": "family1",
-    "taxon_id": "reference",
+    "sample_id": "reference",
     "assembly_release": "assembly-v1",
     "annotation_release": "annotation-v1",
     "protein_fasta": "reference.pep.fa",
@@ -259,7 +259,7 @@ gene names:
 
 Paths resolve relative to the manifest. Case and reference IDs must be unique;
 reference families must be requested. Reference admission uses the existing
-verified-translation rules from homolog recovery. Self-taxon references are
+verified-translation rules from homolog recovery. Self-sample references are
 excluded from local searches; their IDs and all reference rejection reasons remain
 available. Optional `supporting_evidence` entries specify `path`, `sha256`, and
 `role`; their bytes are verified and retained, but are not automatically interpreted

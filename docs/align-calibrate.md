@@ -1,6 +1,6 @@
 # twig align-calibrate
 
-Use `align-calibrate` after `graft` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained taxa satisfy the study's coverage rule, and how many aligned codons are callable across taxa.
+Use `align-calibrate` after `graft` to decide which settings to carry into a larger alignment run. It runs pretrimming, codon alignment and post-filtering on the **same families** under each profile. Each trial reports which copies survived, whether the retained samples satisfy the study's coverage rule, and how many aligned codons are callable across samples.
 
 Twig uses [reference placements](reference-map.md) from the prepared directory automatically. If using a separate map, pass the same `--reference-map EXTRA/` to calibration and alignment. The calibration receipt pins the evidence separately from the settings.
 
@@ -10,7 +10,7 @@ Without `--vary`, Twig evaluates **20 profiles**. Two homology quorums and two h
 
 | Setting | Default calibration grid | What changes |
 | --- | --- | --- |
-| `align-pre.min-homology-coverage` | 3, 2 | Distinct peer taxa required to support an interval during trimming |
+| `align-pre.min-homology-coverage` | 3, 2 | Distinct peer samples required to support an interval during trimming |
 | `align-cds.backbone-min-sites` | 25, 40 | Shared amino-acid positions required in every clean backbone row |
 | `align-post.trimal-algorithm` | `automated1`, `gappyout`, `strict` | Column filtering on the same raw codon alignment |
 | `align-post.adaptive-post` | profiles 13–16 | Compare automated1 with skipping trimAl per family, favoring the configured filter on a tie |
@@ -24,7 +24,7 @@ To **calibrate each engine**, vary `align-cds.engine` and at least one scientifi
 
 ### Tune homolog-blocks with hybrid fixed
 
-With the default preset, supplying explicit `--vary` axes replaces the default grid. Any stage setting omitted from the grid keeps its preset value. For example, this grid tests how many independent peer taxa must support homology during trimming and which trimAl algorithm to use after alignment. All four profiles use hybrid. The peer quorum concerns support for a sequence interval; the family still has to meet the study's separate taxon-coverage rule.
+With the default preset, supplying explicit `--vary` axes replaces the default grid. Any stage setting omitted from the grid keeps its preset value. For example, this grid tests how many independent peer samples must support homology during trimming and which trimAl algorithm to use after alignment. All four profiles use hybrid. The peer quorum concerns support for a sequence interval; the family still has to meet the study's separate sample-coverage rule.
 
 ```bash
 twig align-calibrate \
@@ -42,7 +42,7 @@ Other homolog-blocks axes include `align-pre.mem-length` (anchor length) and `al
 | Hybrid setting | Default | When it is used |
 | --- | ---: | --- |
 | `align-cds.backbone-strategy` | `auto` | MAFFT chooses its protein alignment strategy. Use `fast` to test one guide tree with no iterative refinement. |
-| `align-cds.backbone-min-samples` | 3 | Once at least two clean CDS are available, count distinct identified taxa. The same threshold also defines occupancy at a shared position. Minimum 2. |
+| `align-cds.backbone-min-samples` | 3 | Once at least two clean CDS are available, count distinct identified samples. The same threshold also defines occupancy at a shared position. Minimum 2. |
 | `align-cds.backbone-min-sites` | 25 | After MAFFT, count shared positions in each backbone row. Minimum 1. |
 | `align-cds.fallback-max-refine-iter` | −1 | Passed to MACSE only if hybrid realigns the **whole family**. −1 uses the MACSE default. MACSE addition to a successful backbone does not use this setting. |
 
@@ -149,7 +149,7 @@ alignment. `different` means both carry markers but their lists differ.
 `unassessed` means an alignment was unavailable. Identical lists are
 omitted, and profiles that reuse the same pair of alignments count once.
 
-To check alternate-frame hits against other taxa, add
+To check alternate-frame hits against other samples, add
 `--vary align-cds.audit-frames=true` to the example above. Inspect the
 [frame audit](align.md#check-for-missing-frameshift-evidence) in each
 engine receipt. Both reports are advisory and leave profile ranking rules
@@ -159,7 +159,7 @@ unchanged.
 
 This archived run tested the three fixed trimAl algorithms. Use these explicit axes to repeat it. Omit the three `--vary` lines for the expanded grid with 4,000 trials on the same 200 families. The archived scores do not include adaptive or local filtering.
 
-The [prepared example](graft.md#worked-example-200-families-from-50-plant-genomes) contains 50 taxa. Every eligible family must include at least three parasites, three named outgroups and ten additional taxa. To evaluate the default grid across the entire panel, run
+The [prepared example](graft.md#worked-example-200-families-from-50-plant-genomes) contains 50 samples. Every eligible family must include at least three parasites, three named outgroups and ten additional samples. To evaluate the default grid across the entire panel, run
 
 ```bash
 twig align-calibrate \
@@ -175,9 +175,9 @@ twig align-calibrate \
   > calibration-hybrid-grid.stdout.log 2> calibration-hybrid-grid.log
 ```
 
-All **2,400 trials completed** in 24 minutes 10 seconds with 24 workers on brain. The winner was **`settings/profile-05.json`**. It required three peer taxa during trimming, used a three-taxon backbone with at least 40 shared residues per row, and applied `gappyout`. All 200 families met the original coverage rule. The median post-filter time within each profile was 3.6–3.8 seconds, and varying trimAl reused the same raw alignment.
+All **2,400 trials completed** in 24 minutes 10 seconds with 24 workers on brain. The winner was **`settings/profile-05.json`**. It required three peer samples during trimming, used a three-sample backbone with at least 40 shared residues per row, and applied `gappyout`. All 200 families met the original coverage rule. The median post-filter time within each profile was 3.6–3.8 seconds, and varying trimAl reused the same raw alignment.
 
-| Profile | Peer taxa | Backbone sites | trimAl | Families eligible | Mean utility |
+| Profile | Peer samples | Backbone sites | trimAl | Families eligible | Mean utility |
 | --- | ---: | ---: | --- | ---: | ---: |
 | 02 | 3 | 25 | gappyout | 199/200 | 0.9591 |
 | 04 | 3 | 40 | automated1 | 200/200 | 0.8211 |
@@ -187,7 +187,7 @@ All **2,400 trials completed** in 24 minutes 10 seconds with 24 workers on brain
 
 **Which settings mattered?** Profile 05 checked both backbone thresholds in 200 families. Six used protein alignment and codon projection alone, 193 added uncertain copies to the backbone with MACSE, and one used joint MACSE. Comparing profiles 02 and 05 isolates the backbone length threshold: only OG0011855 changed. With the two-peer trimming quorum, changing the backbone threshold produced identical final nucleotide alignments for all 200 families at each trimAl setting. At three peers and 40 sites, switching from `automated1` to `gappyout` changed the final nucleotide alignment for 161 families. All 200 nucleotide and amino-acid checksums from profile 02 reproduced the earlier standalone run. [All 12 profiles and per-stage times](examples/public-200/hybrid-profiles.tsv) · [Family counts for every setting](examples/public-200/hybrid-setting-usage.tsv)
 
-**OG0011855 explains the coverage gain.** With three peers, 25 backbone sites and `gappyout`, hybrid enrichment retained 36 copies from 16 taxa and only nine of the ten required additional taxa. Requiring 40 sites triggered joint fallback. With normal refinement, it kept 43 copies from 17 taxa, met the ten-taxon requirement and retained 110 shared codons. A matched follow-up on the identical pretrimmed CDS tested zero refinement. The codon alignment stage took 35.6 seconds versus 548.5 seconds with normal refinement. It retained the same counts of copies and taxa, but only 67 shared codons after `gappyout`. Keep normal fallback refinement for this panel. One naturally affected family gives limited evidence for other datasets.
+**OG0011855 explains the coverage gain.** With three peers, 25 backbone sites and `gappyout`, hybrid enrichment retained 36 copies from 16 samples and only nine of the ten required additional samples. Requiring 40 sites triggered joint fallback. With normal refinement, it kept 43 copies from 17 samples, met the ten-sample requirement and retained 110 shared codons. A matched follow-up on the identical pretrimmed CDS tested zero refinement. The codon alignment stage took 35.6 seconds versus 548.5 seconds with normal refinement. It retained the same counts of copies and samples, but only 67 shared codons after `gappyout`. Keep normal fallback refinement for this panel. One naturally affected family gives limited evidence for other datasets.
 
 To replay the coverage-ranked profile in your own run directory, use
 
@@ -199,13 +199,13 @@ twig align \
   -o aligned-hybrid-grid/
 ```
 
-A separate control used OG0010936 to check the fallback controls. Requiring 100 backbone taxa deliberately exceeds the 50-taxon roster. With `align-cds.fallback-max-refine-iter=0`, the engine receipt records a joint fallback with a refinement limit of zero. The usage table counts one family for the taxon check and fallback, and zero for the site check. The control retained 49 copies from 39 taxa and passed coverage. Control results are excluded from the ranking.
+A separate control used OG0010936 to check the fallback controls. Requiring 100 backbone samples deliberately exceeds the 50-sample roster. With `align-cds.fallback-max-refine-iter=0`, the engine receipt records a joint fallback with a refinement limit of zero. The usage table counts one family for the sample check and fallback, and zero for the site check. The control retained 49 copies from 39 samples and passed coverage. Control results are excluded from the ranking.
 
 ## Worked example — 200 families
 
 **Earlier hybrid versus joint-MACSE benchmark.** This explicit grid is useful for comparing alignment engines. The [current default calibration](#replaying-the-original-12-profile-comparison-on-200-families) tunes the hybrid workflow.
 
-The [public plant panel](graft.md#worked-example-200-families-from-50-plant-genomes) contains 200 families from 50 genome-backed samples. The project requires at least three parasite taxa, three named outgroups and ten other taxa in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and **800 family trials**. The lookup order is the order of the two `--vary` axes and the values within them.
+The [public plant panel](graft.md#worked-example-200-families-from-50-plant-genomes) contains 200 families from 50 genome-backed samples. The project requires at least three parasite samples, three named outgroups and ten other samples in each family, both before and after alignment. The command below tests two engines and two trimAl settings within each. This gives four profiles and **800 family trials**. The lookup order is the order of the two `--vary` axes and the values within them.
 
 ```bash
 twig align-calibrate \
@@ -229,7 +229,7 @@ YYYY-MM-DD HH:mm:ss | INFO | Calibration grid (families × profiles): 200 × 4. 
 YYYY-MM-DD HH:mm:ss | INFO | Trials recorded: 800/800
 ```
 
-Every completed alignment retained at least three parasites, three named outgroups and ten other taxa. Both hybrid settings stopped on the same two families. The coverage column uses the full 200-family panel. To compare utility and time fairly across engines, the last two columns use the 198 families for which every trial completed and every unfiltered alignment preserved the submitted bases.
+Every completed alignment retained at least three parasites, three named outgroups and ten other samples. Both hybrid settings stopped on the same two families. The coverage column uses the full 200-family panel. To compare utility and time fairly across engines, the last two columns use the 198 families for which every trial completed and every unfiltered alignment preserved the submitted bases.
 
 | Profile | Engine | trimAl setting | Retained coverage | Mean utility on 198 | Estimated serial time on 198 |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -253,7 +253,7 @@ Every completed alignment retained at least three parasites, three named outgrou
 | --- | --- |
 | `calibration.json` | Which families, profiles, seed and coverage policy were tested? Records the command, UTC start and finish times, elapsed seconds, status, and trial counts. |
 | `setting-usage.tsv` | How many families in each profile reached a step using this setting? `exercised` includes reuse of a verified upstream result; it does not imply that changing the value changed the alignment. `inactive` means the route skipped this setting. `unassessed` means the stage or its evidence was incomplete. Each row sums to the panel size. A zero exercised count supplies no evidence for choosing that value. |
-| `comparison.tsv` | Which families retained adequate taxon coverage? How did shared codons, occupancy, informative sites, retained copies and execution time change? |
+| `comparison.tsv` | Which families retained adequate sample coverage? How did shared codons, occupancy, informative sites, retained copies and execution time change? |
 | `copies.tsv` and `trials.tsv` | Which copies were lost or gained, and at which stage did a trial finish? |
 | `<family>/<profile>/` | What do the filtered NT and AA alignments look like? Read `stages.log` for tool messages and `trial.json` for execution status and errors. |
 | `recommendation.json` and `settings/` | Which settings ranked first overall and within each engine? Which ties, scores and estimated times support that choice? |
@@ -265,7 +265,7 @@ it records `completed`, `failed`, or `interrupted`. A hard stop
 can leave the receipt marked `running` with unknown runtime.
 `--rank-only` reads an existing run and prints the ranking JSON to stdout.
 
-The ranking first considers profiles whose trials finished or reached a documented filter rejection. Within those profiles it maximizes the number of eligible families, then mean family utility. A codon is shared when it is callable in at least half the input taxa, rounded up, with a minimum of two. Utility averages two quantities by default. The first is the fraction of the best shared-codon count for that family across eligible profiles. The second is the fraction of taxon-by-codon cells with callable sequence. An ineligible family contributes zero. Multiple copies from one taxon count once per codon.
+The ranking first considers profiles whose trials finished or reached a documented filter rejection. Within those profiles it maximizes the number of eligible families, then mean family utility. A codon is shared when it is callable in at least half the input samples, rounded up, with a minimum of two. Utility averages two quantities by default. The first is the fraction of the best shared-codon count for that family across eligible profiles. The second is the fraction of sample-by-codon cells with callable sequence. An ineligible family contributes zero. Multiple copies from one sample count once per codon.
 
 ### Which calculations were reused?
 
@@ -282,11 +282,11 @@ reuse appears under `reused_from` in `trial.json` and is counted separately.
 An empty table with a header means no partial operations were shared.
 The cache lasts only for that family and pretrim in one calibration run.
 
-Check the alignments where the profiles disagree, especially if extra sites fall in gappy ends or a focal taxon disappears. The ranking measures callable coverage. It provides no independent test of homology or correctness of a gene tree. For a speed comparison, use `estimated_serial_seconds` in each row of `ranking`. It sums the elapsed stage times across families and includes the measured source time for each reused stage. `executed_seconds` instead counts only work newly executed for that profile. The serial estimate describes the tested panel on that machine. Worker scheduling, cache state and family size affect the wall time of a production run.
+Check the alignments where the profiles disagree, especially if extra sites fall in gappy ends or a focal sample disappears. The ranking measures callable coverage. It provides no independent test of homology or correctness of a gene tree. For a speed comparison, use `estimated_serial_seconds` in each row of `ranking`. It sums the elapsed stage times across families and includes the measured source time for each reused stage. `executed_seconds` instead counts only work newly executed for that profile. The serial estimate describes the tested panel on that machine. Worker scheduling, cache state and family size affect the wall time of a production run.
 
 ## Replay or vary settings
 
-Pass the calibration directory to `twig align --settings` to use its saved `preferred_profile`. Pass a specific profile JSON when you want to choose a different profile. Here the strict full-panel choice is `settings/profile-04.json`. The earlier standalone replay used that benchmark’s hybrid `settings/profile-02.json`. The [current alignment example](align.md) uses the winner of the subsequent hybrid grid, `calibration-hybrid-grid/settings/profile-05.json`. Profile names are local to each calibration directory. A null value means the panel provides no eligible recommendation. Examine `stage_status` and `coverage` in `comparison.tsv` to distinguish tool failure, filter rejection and insufficient retained taxa.
+Pass the calibration directory to `twig align --settings` to use its saved `preferred_profile`. Pass a specific profile JSON when you want to choose a different profile. Here the strict full-panel choice is `settings/profile-04.json`. The earlier standalone replay used that benchmark’s hybrid `settings/profile-02.json`. The [current alignment example](align.md) uses the winner of the subsequent hybrid grid, `calibration-hybrid-grid/settings/profile-05.json`. Profile names are local to each calibration directory. A null value means the panel provides no eligible recommendation. Examine `stage_status` and `coverage` in `comparison.tsv` to distinguish tool failure, filter rejection and insufficient retained samples.
 
 ```bash
 # Replay the selected hybrid settings from the matched comparison.

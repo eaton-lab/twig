@@ -13,6 +13,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.orthogroup_cds import _coverage_counts
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 FIELDS = ["orthogroup", "scope", "target", "alignment_sha256", "reason", "reviewer"]
 SCOPES = {"inference", "full", "sample", "codons"}
@@ -24,7 +25,7 @@ def _read_exclusions(root):
         raw = path.read_bytes()
     except FileNotFoundError:
         raw = ("\t".join(FIELDS) + "\n").encode()
-    rows = csv.DictReader(StringIO(raw.decode(), newline=""), delimiter="\t")
+    rows = DictReader(StringIO(raw.decode(), newline=""), delimiter="\t")
     if rows.fieldnames != FIELDS:
         raise TwigError(f"{path}: invalid exclusion manifest columns")
     groups = {}

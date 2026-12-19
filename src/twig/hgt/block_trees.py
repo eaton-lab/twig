@@ -1,6 +1,5 @@
 """Screen every annotated gene in a bracket with query-centered protein trees."""
 
-import csv
 import math
 from collections import defaultdict
 
@@ -12,13 +11,14 @@ from twig.hgt.progress import _run_items
 from twig.locus.annotation import _open, _unique_fasta
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _parents(path, wanted=None):
     """Resolve protein aliases to contig-scoped genes, excluding ambiguous assignments."""
     result = {}
     with _open(path) as f:
-        for r in csv.DictReader(f, delimiter="\t"):
+        for r in DictReader(f, delimiter="\t"):
             # A repeated bare gene ID on different chromosomes is a different locus.
             key = (r["contig"], r["source_gene_id"])
             if all(key):

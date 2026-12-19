@@ -22,7 +22,7 @@ favor of `twig ingest`.
 
 Use the native membership table produced by `twig families` and the same
 sample manifest used for the protein search. This 30-genome panel requires
-at least four distinct taxa before alignment. Assess representation of focal lineages separately for each
+at least four distinct samples before alignment. Assess representation of focal lineages separately for each
 downstream analysis.
 
 ```bash
@@ -38,13 +38,13 @@ twig graft \
 
 ## Worked example — 200 families from 50 plant genomes
 
-Start after `twig search` has searched the proteins in `ingested/samples.tsv` (written by `twig ingest` from `inputs/samples.tsv`) and `twig families` has clustered the hits into `families/memberships.tsv`. For `graft`, reuse that ingested sheet. In this example each of its 50 rows supplies `taxon`, `pep`, `cds`, `gff` and `genome`. The GFF lets Twig link alternative transcripts to the same parent gene. The genome path and checksum register the assembly for later locus checks. The membership table already accounts for unassigned proteins. [Run the protein search with `twig search`](search.md) · [Cluster the hits with `twig families`](families.md)
+Start after `twig search` has searched the proteins in `ingested/samples.tsv` (written by `twig ingest` from `inputs/samples.tsv`) and `twig families` has clustered the hits into `families/memberships.tsv`. For `graft`, reuse that ingested sheet. In this example each of its 50 rows supplies `assembly`, `pep`, `cds`, `gff` and `genome`. The GFF lets Twig link alternative transcripts to the same parent gene. The genome path and checksum register the assembly for later locus checks. The membership table already accounts for unassigned proteins. [Run the protein search with `twig search`](search.md) · [Cluster the hits with `twig families`](families.md)
 
-The example follows 8,503 protein–CDS pairs across 200 families from 50 public plant genomes, including *Orobanche*, *Cuscuta* and *Striga*. The families contain 16–50 taxa and 22–68 submitted proteins. Each selected family contains at least three parasitic taxa, three nonparasitic outgroups and ten other taxa. Each taxon counts once per family, however many copies it contributes. Run the command below from the project directory containing `inputs/` and `families/`. [Download the coverage map](examples/public-200/coverage.tsv)
+The example follows 8,503 protein–CDS pairs across 200 families from 50 public plant genomes, including *Orobanche*, *Cuscuta* and *Striga*. The families contain 16–50 samples and 22–68 submitted proteins. Each selected family contains at least three parasitic samples, three nonparasitic outgroups and ten other samples. Each sample counts once per family, however many copies it contributes. Run the command below from the project directory containing `inputs/` and `families/`. [Download the coverage map](examples/public-200/coverage.tsv)
 
 ??? info "Get the example inputs"
 
-    If you have your own Twig family results, use those directly. To reproduce the counts on this page, save the release roster, record table, coverage map and builder in one directory. Obtain the matching CDS, PEP, GFF and genome files, then create a tab-separated `sources.tsv` with columns `taxon`, `cds`, `pep`, `gff` and `genome`. Paths may be absolute or relative to this TSV. Use the taxon labels from the roster. [50 releases and providers](examples/public-200/releases.tsv) · [Coverage map](examples/public-200/coverage.tsv) · [Record identifiers and checksums](examples/public-200/records.tsv.gz) · [Example builder](examples/public-200/rebuild.py)
+    If you have your own Twig family results, use those directly. To reproduce the counts on this page, save the release roster, record table, coverage map and builder in one directory. Obtain the matching CDS, PEP, GFF and genome files, then create a tab-separated `sources.tsv` with columns `assembly`, `cds`, `pep`, `gff` and `genome`. Paths may be absolute or relative to this TSV. Use the sample labels from the roster. [50 releases and providers](examples/public-200/releases.tsv) · [Coverage map](examples/public-200/coverage.tsv) · [Record identifiers and checksums](examples/public-200/records.tsv.gz) · [Example builder](examples/public-200/rebuild.py)
 
     ```bash
     python rebuild.py \
@@ -58,7 +58,7 @@ The example follows 8,503 protein–CDS pairs across 200 families from 50 public
 
     The builder verifies the selected sequences and the exact GFF and genome files by SHA-256. It creates the CDS and PEP subsets, `inputs/samples.tsv`, `families/memberships.tsv` and `coverage.tsv`. The sample rows point at your existing assemblies and GFFs. The table preserves the historical OrthoFinder assignments in Twig's three-column format so that family IDs match the calibration results. Rebuilding this fixed panel skips reclustering. In a fresh Twig run, keep the `twig-families.json` receipt beside the membership table so `graft` can also verify the searched protein inventory.
 
-    Each selected protein matched its archived search record by source ID and amino-acid sequence, allowing a terminal stop. The record table lists the original CDS and protein identifiers for each pair. For a compact teaching panel we required proteins of at most 450 residues, represented all 50 taxa, then favored smaller qualifying families. Across the 50-taxon projection, 1,319 source families met the coverage rule and had at most 80 submitted proteins before the sequence-match and length checks. The 200 selected families illustrate this workflow on relatively short proteins.
+    Each selected protein matched its archived search record by source ID and amino-acid sequence, allowing a terminal stop. The record table lists the original CDS and protein identifiers for each pair. For a compact teaching panel we required proteins of at most 450 residues, represented all 50 samples, then favored smaller qualifying families. Across the 50-sample projection, 1,319 source families met the coverage rule and had at most 80 submitted proteins before the sequence-match and length checks. The 200 selected families illustrate this workflow on relatively short proteins.
 
 ### Run and interpret graft
 
@@ -77,11 +77,11 @@ The following lines summarize `prepare.log`. It also reports parent resolution f
 ```text
 [prepare] Checking sequence identities for 50 samples.
 [prepare] Matched 8503/8503 CDS links. Parent maps available for 50/50 samples.
-[prepare] Exporting family CDS and checking taxon coverage.
+[prepare] Exporting family CDS and checking assembly coverage.
 [prepare] 200/200 families eligible. See orthogroups/selection/eligible.tsv.
 ```
 
-Read `translation-qc.tsv` to check whether the linked proteins agree with their CDS translations. All 8,503 proteins agreed with their translations and resolved to 7,861 annotated parent loci. In 149 of 200 families, at least one taxon contributed multiple transcripts of the same gene. The GFF identifies those alternatives for isoform selection in alignment. A parent map can contain unresolved rows. Inspect `isoform-parents/unresolved.tsv` for their identifiers and reasons. `locus-references.tsv` lists the genome and GFF used for each sample. Supplying a genome and a GFF makes them available for locus review. A coordinate audit requires `twig locus-validate` and its validation receipt. [Genome and GFF validation](locus-validation.md)
+Read `translation-qc.tsv` to check whether the linked proteins agree with their CDS translations. All 8,503 proteins agreed with their translations and resolved to 7,861 annotated parent loci. In 149 of 200 families, at least one sample contributed multiple transcripts of the same gene. The GFF identifies those alternatives for isoform selection in alignment. A parent map can contain unresolved rows. Inspect `isoform-parents/unresolved.tsv` for their identifiers and reasons. `locus-references.tsv` lists the genome and GFF used for each sample. Supplying a genome and a GFF makes them available for locus review. A coordinate audit requires `twig locus-validate` and its validation receipt. [Genome and GFF validation](locus-validation.md)
 
 All 200 families met the three coverage minimums on input. Calibration checks the same map on the copies surviving each profile. [Continue with align-calibrate](align-calibrate.md#worked-example-200-families)
 
@@ -117,7 +117,7 @@ twig graft \
 ```
 
 The native table already includes unassigned proteins. Keep it with
-`twig-families.json` so Twig can verify the membership checksum, the taxon
+`twig-families.json` so Twig can verify the membership checksum, the sample
 roster, and the submitted PEP inventory for each supplied PEP FASTA. CDS links
 follow identity and annotation evidence, so CDS FASTA order can differ from
 PEP order. You can add matching CDS or annotation paths to the existing
@@ -153,7 +153,7 @@ Define recipient hypotheses later in [twig families-refine](families-refine.md).
 Changing the comparisons does not require rebuilding the index. You can
 also continue directly to [alignment calibration](align-calibrate.md).
 
-New per-family CDS and parent tables use a consistent order by taxon and
+New per-family CDS and parent tables use a consistent order by sample and
 canonical protein ID. Reordering sample rows, FASTA records or membership
 rows therefore gives the aligner the same sequence order. If you repeat a
 historical export, row order can differ from the original export.
@@ -163,22 +163,22 @@ copies from one sample count once. The default minimum is one. Twig exports
 assigned families below the threshold as well and records their disposition.
 Alignment rechecks the same coverage rule on the retained copies.
 
-## Require coverage in particular taxon sets
+## Require coverage in particular sample sets
 
 Use `--min-samples-map` in place of `--min-samples` to require several coverage rules
 at once. Each row gives a minimum for its comma-separated sample labels.
 `@others` expands to the manifest labels omitted from all explicitly named
 sets. Every row must pass.
 
-The worked example uses three disjoint sets drawn from the 50-sample roster. The observed median counts distinct taxa in the submitted sequences of each of the 200 families.
+The worked example uses three disjoint sets drawn from the 50-sample roster. The observed median counts distinct samples in the submitted sequences of each of the 200 families.
 
 | Group | Minimum per family | Observed median | Group membership |
 | --- | ---: | ---: | --- |
-| Parasites | 3 | 6 | The 11 named parasitic *Castilleja*, *Cuscuta*, *Orobanche*, *Phelipanche*, *Phtheirospermum* and *Striga* taxa. |
-| Outgroups | 3 | 5 | Ten named nonparasitic comparison taxa outside Lamiales and Solanales, including *Amborella*, *Arabidopsis* and rice. |
-| Background | 10 | 19 | `@others`, the other 29 roster taxa. |
+| Parasites | 3 | 6 | The 11 named parasitic *Castilleja*, *Cuscuta*, *Orobanche*, *Phelipanche*, *Phtheirospermum* and *Striga* samples. |
+| Outgroups | 3 | 5 | Ten named nonparasitic comparison samples outside Lamiales and Solanales, including *Amborella*, *Arabidopsis* and rice. |
+| Background | 10 | 19 | `@others`, the other 29 roster samples. |
 
-The minimum is sixteen distinct taxa. For example, a family with twenty surviving taxa can still fail if only two are named parasites. Twig records the names of the failed groups in its coverage results. These groups define study sampling requirements and do not root any trees. [Exact labels and thresholds](examples/public-200/coverage.tsv)
+The minimum is sixteen distinct samples. For example, a family with twenty surviving samples can still fail if only two are named parasites. Twig records the names of the failed groups in its coverage results. These groups define study sampling requirements and do not root any trees. [Exact labels and thresholds](examples/public-200/coverage.tsv)
 
 ## Use existing OrthoFinder memberships
 
@@ -215,7 +215,7 @@ Pass the whole output directory to `twig align-calibrate --prepared` or
 ## Register a reference for later review
 
 For [reference mapping before alignment](reference-map.md), put one or more
-external genomes in a separate manifest with columns `taxon`, `genome`, `gff`, `cds`, and
+external genomes in a separate manifest with columns `assembly`, `genome`, `gff`, `cds`, and
 `pep`. Use a nuclear genome under genetic code 1. Twig checks each protein's
 FASTA ID against the coding models and aliases in the GFF and the IDs in the CDS
 FASTA. Matching releases usually supply enough information for this check.
@@ -268,7 +268,7 @@ twig graft \
 
 With memberships and declared targets, `graft` searches every eligible copy. Plan for `--workers` concurrent batches of `--threads` threads each. Open [reference mapping](reference-map.md) for expected outputs, subset mapping, restart and Slurm instructions. `--skip-mapping` postpones searches. Supplying a genome and GFF alone indexes native loci without activating genome-wide searches.
 
-The optional `reference_role` column accepts `anchor` or `supplemental`. To use an annotated study genome as a target, set its role in the study manifest and leave it out of the external manifest. Each target has a checksummed ID table in `prepare.json` under `reference_targets`. Multiple targets use `reference-id-links.<taxon>.tsv`.
+The optional `reference_role` column accepts `anchor` or `supplemental`. To use an annotated study genome as a target, set its role in the study manifest and leave it out of the external manifest. Each target has a checksummed ID table in `prepare.json` under `reference_targets`. Multiple targets use `reference-id-links.<assembly>.tsv`.
 
 The single external reference workflow also supports later locus review.
 If no protein links uniquely, `graft` stops and prints example IDs from all
@@ -305,11 +305,11 @@ B		B.pep	B.cds	B.gff3	B.fa
 
 Pass the ingested sheet to `search` and `graft`. DIAMOND searches
 the three assemblies separately. Before normalizing scores, `families`
-pools the hit blocks into two biological taxa, keeping cross-phase hits.
-The protein IDs and the historical `taxon` column in memberships and copy
+pools the hit blocks of the three assemblies into two samples, keeping cross-phase hits.
+The protein IDs and the `assembly` column in memberships and copy
 tables identify the **assembly**. For example, `A_h1__gene1` and
 `A_h2__gene1` retain separate native coordinates. The `assemblies`
-object in `prepare.json` links each assembly to its taxon and individual.
+object in `prepare.json` links each assembly to its sample.
 
 Use A and B in coverage rules. Two phases of A alone cannot satisfy
 `--min-samples 2`. Isoform selection remains scoped to the original

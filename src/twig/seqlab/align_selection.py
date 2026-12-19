@@ -1,6 +1,5 @@
 """Translate CLI selection into the eligible IDs pinned by prepare."""
 
-import csv
 import json
 import re
 from argparse import Namespace
@@ -8,6 +7,7 @@ from argparse import Namespace
 from twig.seqlab.family_workflow import _locked_path
 from twig.utils import TwigError
 from twig.utils.legacy import renamed
+from twig.utils.legacy import DictReader
 
 
 def _select_align_groups(args):
@@ -38,7 +38,7 @@ def _select_align_groups(args):
         _locked_path(table, pin)
 
     with table.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         columns = set(reader.fieldnames or ())
         if "orthogroup" not in columns:
             raise TwigError(f"Malformed prepared work list: {table}")

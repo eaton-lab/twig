@@ -1,6 +1,5 @@
 """Experimental, parent-preserving guides from native gene-order evidence."""
 
-import csv
 import gzip
 import json
 from collections import defaultdict
@@ -12,6 +11,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _cores(samples, links, conflicts):
@@ -65,7 +65,7 @@ def _native_guides(prepared, panel, policy, expected):
         if digest_file(source) != receipt["hashes"].get(filename):
             raise TwigError(f"Neighborhood checksum mismatch for {source}")
         with gzip.open(source, "rt", newline="") as stream:
-            yield from csv.DictReader(stream, delimiter="\t")
+            yield from DictReader(stream, delimiter="\t")
 
     edges = defaultdict(list)
     vetoes = defaultdict(list)

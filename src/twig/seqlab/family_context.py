@@ -11,6 +11,7 @@ from twig.locus.annotation import _open
 from twig.seqlab.isoform_map import _attributes
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _checked(path, digest):
@@ -108,7 +109,7 @@ def _index(
     ]
     by_assembly = defaultdict(dict)
     with members.open() as stream:
-        for r in csv.DictReader(stream, delimiter="\t"):
+        for r in DictReader(stream, delimiter="\t"):
             if r["orthogroup"]:
                 by_assembly[r["assembly"]][r["protein_id"]] = r["orthogroup"]
     loci = {}
@@ -132,7 +133,7 @@ def _index(
             labels = defaultdict(set)
             names = defaultdict(list)
             with _open(path) as stream:
-                for r in csv.DictReader(stream, delimiter="\t"):
+                for r in DictReader(stream, delimiter="\t"):
                     pid = r["protein_id"]
                     key = r["contig"], r["source_gene_id"]
                     if pid in table and all(key):
@@ -181,7 +182,7 @@ def _reference_loci(prepared, receipt):
     unique = {key for key, *_ in _windows(layout, {})}
     genes = {}
     with _checked(prepared / ids["path"], ids["sha256"]).open() as stream:
-        for r in csv.DictReader(stream, delimiter="\t"):
+        for r in DictReader(stream, delimiter="\t"):
             key = transcripts.get(r["transcript_id"])
             if key in unique and r["status"].startswith("linked_"):
                 genes[r["protein_id"]] = key

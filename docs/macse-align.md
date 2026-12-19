@@ -36,7 +36,7 @@ matches, `twig` warns and falls back to a normal `align-cds` run without
 ## Reviewing a targeted rescue
 
 `twig revise add-copies` tests additions to a completed alignment after a
-required taxon was lost or evidence nominates a copy for review. It reads
+required sample was lost or evidence nominates a copy for review. It reads
 the original raw codon backbone and filtering settings from the completed
 `align-post` provenance and verifies the checksums before a trial.
 
@@ -61,7 +61,7 @@ evidence format as prepared copies.
 The evidence TSV uses `sequence_id`, `cds_sha256`, `model_status`,
 `homology_status`, and `evidence_reference`. The checksum is calculated
 from the untrimmed, uppercase CDS bases. A verified `intact` copy with
-`supported` homology can enter a trial when it represents a missing taxon
+`supported` homology can enter a trial when it represents a missing sample
 from a failed coverage group. `disrupted` and `partial` models with
 supported homology can be nominated from locus evidence. An optional
 `placement_status` of `defer` explicitly nominates an otherwise supported
@@ -94,11 +94,11 @@ held alternatives are saved separately from the baseline.
 -l, --log-level level        stderr logging level (DEBUG, [INFO], WARNING, ERROR)
 ```
 
-### Review excluded loci across taxa
+### Review excluded loci across samples
 
-Add `--review-all-loci` to the same `twig revise add-copies` command to review all gene parents in a family, including parents from taxa that already pass coverage. Supply the prepared parent map and checksum-bound evidence as usual. A retained transcript represents its parent. Other transcripts from that parent enter the isoform ledger. An unknown parent remains unresolved. For each absent, identified parent with supported homology and an intact, partial or disrupted model, Twig runs an independent trial against the same baseline and records the path to its decision.
+Add `--review-all-loci` to the same `twig revise add-copies` command to review all gene parents in a family, including parents from samples that already pass coverage. Supply the prepared parent map and checksum-bound evidence as usual. A retained transcript represents its parent. Other transcripts from that parent enter the isoform ledger. An unknown parent remains unresolved. For each absent, identified parent with supported homology and an intact, partial or disrupted model, Twig runs an independent trial against the same baseline and records the path to its decision.
 
-`excluded.tsv` links transcripts to exclusion events and evidence. `loci.tsv` reports one row per affected parent or unresolved record. For trial alignments it includes the number of unambiguous codons, the 1-based codon columns shared with at least two other baseline taxa, and how many retained alignment rows changed. A change in aligned width counts as a row change. Blank metrics mean no assessable trial. `taxa.tsv` counts absent, identified parents reviewed, rescued for review, and held, separately from represented parents with excluded isoforms and records lacking a parent. Each `trials/*/decision.json` can be inspected for a subsequent alignment decision. This review produces independent alternatives; selecting one for a tree and assessing suitability for codon-selection analysis are separate decisions.
+`excluded.tsv` links transcripts to exclusion events and evidence. `loci.tsv` reports one row per affected parent or unresolved record. For trial alignments it includes the number of unambiguous codons, the 1-based codon columns shared with at least two other baseline samples, and how many retained alignment rows changed. A change in aligned width counts as a row change. Blank metrics mean no assessable trial. `samples.tsv` counts absent, identified parents reviewed, rescued for review, and held, separately from represented parents with excluded isoforms and records lacking a parent. Each `trials/*/decision.json` can be inspected for a subsequent alignment decision. This review produces independent alternatives; selecting one for a tree and assessing suitability for codon-selection analysis are separate decisions.
 
 ### Comparing an intact-protein alignment with joint MACSE
 
@@ -109,7 +109,7 @@ twig align-cds -i trial/pre.fa -o trial/hybrid.nt.fa \
 twig align-post -i trial/hybrid.nt.fa -o trial/post
 ```
 
-The default engine, `macse`, can align coding sequences across frame changes. Two opt-in engines use MAFFT on the executable search path and the standard nuclear genetic code. `mafft-protein` translates each CDS, aligns its protein and projects the gaps through the original codons, including a submitted terminal stop. The command reports an error if any copy is uncertain. `hybrid` uses the intact copies for a protein backbone and places uncertain CDS with MACSE enrichment. The default backbone requires three identified taxa (`--backbone-min-samples`) and 25 shared amino-acid positions in each backbone copy (`--backbone-min-sites`). The taxon threshold applies to each shared position as well. Hybrid retries joint MACSE on all original CDS if the backbone is too small, overlap is insufficient, enrichment omits a copy, or enrichment changes an original backbone column. In the last case, provenance retains the original backbone and the rejected placement, and the engine receipt records `enrichment_changed_backbone`. Use `--fallback-max-refine-iter` to set the joint fallback refinement limit (default −1). MACSE profile addition uses its own placement settings. An explicit `--backbone` run stops if the supplied columns change.
+The default engine, `macse`, can align coding sequences across frame changes. Two opt-in engines use MAFFT on the executable search path and the standard nuclear genetic code. `mafft-protein` translates each CDS, aligns its protein and projects the gaps through the original codons, including a submitted terminal stop. The command reports an error if any copy is uncertain. `hybrid` uses the intact copies for a protein backbone and places uncertain CDS with MACSE enrichment. The default backbone requires three identified samples (`--backbone-min-samples`) and 25 shared amino-acid positions in each backbone copy (`--backbone-min-sites`). The sample threshold applies to each shared position as well. Hybrid retries joint MACSE on all original CDS if the backbone is too small, overlap is insufficient, enrichment omits a copy, or enrichment changes an original backbone column. In the last case, provenance retains the original backbone and the rejected placement, and the engine receipt records `enrichment_changed_backbone`. Use `--fallback-max-refine-iter` to set the joint fallback refinement limit (default −1). MACSE profile addition uses its own placement settings. An explicit `--backbone` run stops if the supplied columns change.
 
 Provide the homolog-blocks JSON for frame and homology evidence. Twig checks the trimmed CDS digest of each submitted copy. Without the JSON, the screen uses nucleotide ambiguity, translation and incomplete terminal codons. Two compensating frame changes can leave a stop-free ORF of length divisible by three. A known affected copy can also be nominated using `--seq-lr`. The engine receipt beside the alignment records the route, per-copy reasons, fallback, and alignment digest. All input bases and identities are checked before the experimental alignment is published. `align-post` still applies the usual masks, overlap filters and coverage rules.
 

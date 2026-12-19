@@ -10,7 +10,7 @@ controls use Orobanchaceae. Existing alignment filtering is unchanged.
 2. Review extraction and phase conventions; retain the original assessment.
 3. Export reviewed sequences with `locus-export`, separating unresolved models.
 4. Run `twig revise recover` with explicitly validated reference proteins and selected
-   family/taxon requests. This can precede orthogroup inference.
+   family/sample requests. This can precede orthogroup inference.
 5. Inspect candidate loci and their evidence before adding models to any protein
    input release. An initial orthogroup run can later identify additional targets.
 
@@ -26,7 +26,7 @@ twig locus-export --validation validation/Pedicularis_kansuensis \
 ```
 
 The validation input may be an immutable run or its parent with `latest.json`.
-It must be a completed, checksum-verified, single-taxon bundle using code 1.
+It must be a completed, checksum-verified, single-sample bundle using code 1.
 The command writes a new `runs/<uuid>` and publishes `latest.json` only on success.
 
 - `reviewed.cds.fa`, `reviewed.pep.fa`: retain original sequence IDs. CDS uses the
@@ -59,8 +59,8 @@ twig revise recover --manifest pilot-manifest.json \
   --cache-dir cache/homolog-recovery -o recovery/pilot
 ```
 
-The taxon manifest uses `{"schema_version": 1, "taxa": [...]}` with unique
-`taxon_id`, `assembly_release`, `annotation_release`, `genetic_code: 1`,
+The sample manifest uses `{"schema_version": 1, "samples": [...]}` with unique
+`sample_id`, `assembly_release`, `annotation_release`, `genetic_code: 1`,
 `compartment: "nuclear"`, and `genome` / optional `gff` paths. Missing genomes
 produce explicit `not_assessable` request rows. Supply `validation_run` for reviewed
 targets: their genome, GFF and optional `phase_review` are checked against the
@@ -74,7 +74,7 @@ reference requires:
 {
   "reference_id": "DE88-g2.t1",
   "family_id": "query-family-DE88-g2.t1",
-  "taxon_id": "Pedicularis_latituba",
+  "sample_id": "Pedicularis_latituba",
   "assembly_release": "DE88-local-BRAKER",
   "annotation_release": "DE88-local-BRAKER",
   "protein_fasta": "/absolute/path/to/selected.pep.fa",
@@ -85,12 +85,12 @@ reference requires:
 ```
 
 References must match the exact validated translation of a model assessed as
-`no_disruption_detected`, with consistent extraction and matching taxon/releases.
+`no_disruption_detected`, with consistent extraction and matching sample/releases.
 They must contain at least 30 residues, with standard amino acids or X. Every
 reference decision and rejection reason is retained. Self references are excluded
 unless `--allow-self-reference` is explicitly used for technical controls.
 
-Targets are a TSV with `family_id`, `taxon_id`, `reason`; each pair must be unique.
+Targets are a TSV with `family_id`, `sample_id`, `reason`; each pair must be unique.
 A query-defined family is just a search label, not an inferred orthogroup.
 Relative input paths resolve beside their containing manifest. `--dry-run` checks
 configuration only; it does not validate file contents or publish a successful
@@ -98,7 +98,7 @@ analysis pointer.
 
 ## Evidence and interpretation
 
-`requests.tsv` / `requests.jsonl` account for every requested family/taxon:
+`requests.tsv` / `requests.jsonl` account for every requested family/sample:
 `candidates_found`, `not_recovered`, or `not_assessable`. A completed no-hit search
 is **not evidence of gene absence**. Backend failure leaves a failed run and all
 request outcomes; it cannot become a cached no-hit result.

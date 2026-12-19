@@ -20,6 +20,7 @@ from twig.seqlab.prepare import _read_samples
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 from twig.utils.scratch import diamond_tmpdir
+from twig.utils.legacy import DictReader
 
 _INTERVAL = "neighborhood assembly anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene bp ambiguous_bases longest_N_run gene_count annotated_focal_genes elsewhere_focal_genes window_sha256"
 _HITS = "query protein identity query_cov subject_cov bitscore gene contig start1 end1 strand"
@@ -54,7 +55,7 @@ def _run(command, wd, stdout=None):
 
 def _specs(args, samples):
     with args.anchors.open() as f:
-        reader = csv.DictReader(f, delimiter="\t")
+        reader = DictReader(f, delimiter="\t")
         if not {"neighborhood", "assembly", "left", "focal", "right"} <= set(
             reader.fieldnames or []
         ):

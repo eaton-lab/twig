@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
-import csv
 import gzip
 import re
 from pathlib import Path
+from twig.utils.legacy import DictReader
 
 GO_DEFAULT_COLS = [
     "go_id",
@@ -85,9 +85,11 @@ def _load_tsv_annotations(
     """Load generic TSV annotations keyed by a user-defined column."""
     table: dict[str, list[dict[str, str]]] = {}
     with _open_text(path) as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
+        reader = DictReader(handle, delimiter="\t")
         if reader.fieldnames is None or key_col not in reader.fieldnames:
-            raise ValueError(f"annotation file must contain a '{key_col}' column: {path}")
+            raise ValueError(
+                f"annotation file must contain a '{key_col}' column: {path}"
+            )
 
         if wanted_cols:
             for col in wanted_cols:
@@ -121,7 +123,9 @@ def _load_gaf_annotations(
                 continue
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 15:
-                raise ValueError(f"malformed GAF row at line {i}: expected >=15 columns, found {len(parts)}")
+                raise ValueError(
+                    f"malformed GAF row at line {i}: expected >=15 columns, found {len(parts)}"
+                )
 
             key = parts[1].strip()  # DB_Object_ID
             if not key:
@@ -158,7 +162,9 @@ def _load_gpa_annotations(
                 continue
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 10:
-                raise ValueError(f"malformed GPA row at line {i}: expected >=10 columns, found {len(parts)}")
+                raise ValueError(
+                    f"malformed GPA row at line {i}: expected >=10 columns, found {len(parts)}"
+                )
 
             key = parts[1].strip()  # DB_Object_ID
             if not key:
@@ -191,7 +197,9 @@ def load_annotations(
         return _load_tsv_annotations(path, key_col, wanted_cols)
 
     if key_col != "sseqid":
-        raise ValueError("--annotation-key is only supported for TSV annotations; use default key for GAF/GPA")
+        raise ValueError(
+            "--annotation-key is only supported for TSV annotations; use default key for GAF/GPA"
+        )
 
     if fmt == "gaf":
         return _load_gaf_annotations(path, wanted_cols)

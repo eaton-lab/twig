@@ -105,7 +105,7 @@ the old names.
 The command guides cover [input checks](docs/ingest.md),
 [directed protein searches](docs/search.md),
 [family inference with MCL](docs/families.md), and
-[CDS export and taxon coverage](docs/graft.md).
+[CDS export and sample coverage](docs/graft.md).
 
 `twig align --prepared prepared --workers 2 --timeout 300 -o alignments`
 runs the default pretrim, CDS alignment and post-filter stages on eligible

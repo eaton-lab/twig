@@ -8,6 +8,7 @@ from pathlib import Path
 from twig.seqlab.isoform_naming import groups_from_parent_map
 from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils.provenance import capture_artifact
+from twig.utils.legacy import DictReader
 
 
 def _table(path, columns, rows):
@@ -74,8 +75,7 @@ def _review_loci(
     groups, _ = groups_from_parent_map(list(sources), args.isoform_parent_map)
     with args.isoform_parent_map.open() as stream:
         samples = {
-            r["protein_id"]: r["assembly"]
-            for r in csv.DictReader(stream, delimiter="\t")
+            r["protein_id"]: r["assembly"] for r in DictReader(stream, delimiter="\t")
         }
     for n in sources:
         samples.setdefault(n, n.partition("__")[0] if "__" in n else "")

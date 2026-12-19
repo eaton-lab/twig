@@ -42,7 +42,7 @@ twig families --search search -o families-geometric \
   --scoring geometric-rbh --inflation 1.2 --threads 12
 ```
 
-Compare sets of `(taxon, protein_id)` pairs across runs. Rank-based family
+Compare sets of `(assembly, protein_id)` pairs across runs. Rank-based family
 numbers can change when family sizes or the order of tied families change.
 Compare unassigned proteins as well. Each multi-protein cluster is a family.
 Singleton proteins are unassigned. The graph can group paralogs and isoforms
@@ -53,19 +53,19 @@ In the 16-genome benchmark, both modes used the same archived DIAMOND hits on
 Moto at inflation 1.2. `pair-fit` reproduced all 28,626 archived OrthoFinder
 MCL families by membership. `geometric-rbh` produced 17,790 families, of which
 10,093 matched an archived family exactly. These counts measure agreement
-with the archived partition. The [CDS handoff and coverage example](graft.md#require-coverage-in-particular-taxon-sets)
+with the archived partition. The [CDS handoff and coverage example](graft.md#require-coverage-in-particular-assembly-sets)
 shows how the `pair-fit` families were used on brain.
 
 ## Inspect outputs and export CDS
 
 | Output | Contents |
 | --- | --- |
-| `memberships.tsv` | One row per searched protein, with `orthogroup`, `taxon`, and `protein_id`. A blank orthogroup marks an unassigned protein. |
-| `unassigned.tsv` | The unassigned subset, with taxon and protein IDs. |
-| `twig-families.json` | Search and inventory checksums, per-taxon protein digests, scoring and MCL settings, and output checksums and counts. |
+| `memberships.tsv` | One row per searched protein, with `orthogroup`, `assembly`, and `protein_id`. A blank orthogroup marks an unassigned protein. |
+| `unassigned.tsv` | The unassigned subset, with sample and protein IDs. |
+| `twig-families.json` | Search and inventory checksums, per-sample protein digests, scoring and MCL settings, and output checksums and counts. |
 | `mcl.log` | MCL process output. |
 
 Keep `memberships.tsv` beside `twig-families.json`. Give only the membership
 table to [`twig graft`](graft.md#export-cds-for-a-native-family-run) using
-`--groups`. Preparation exports CDS and applies the study's taxon coverage
+`--groups`. Preparation exports CDS and applies the study's sample coverage
 rules. Alignment handles isoform selection.

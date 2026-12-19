@@ -1,7 +1,6 @@
 """Study-independent native genomic neighborhoods for frozen Twig memberships."""
 
 from loguru import logger
-import csv
 import gzip
 import json
 from collections import defaultdict
@@ -11,6 +10,7 @@ from twig.seqlab.family_context import _index, _markers, _match, _checked
 from twig.seqlab.phases import _assembly_map
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _pairs(samples, anchors):
@@ -65,7 +65,7 @@ def _links(out, meta):
     biological = _assembly_map(meta.get("assemblies", {}))
     families = defaultdict(list)
     with gzip.open(out / "loci.tsv.gz", "rt") as f:
-        for row_id, row in enumerate(csv.DictReader(f, delimiter="\t"), 1):
+        for row_id, row in enumerate(DictReader(f, delimiter="\t"), 1):
             sample = row["assembly"]
             # One locus votes once per family even with multiple protein isoforms.
             for family in row["family"].split(","):

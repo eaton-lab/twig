@@ -37,6 +37,7 @@ from twig.utils.slurm_plan import (
     _run_batch,
     _slurm_options,
 )
+from twig.utils.legacy import DictReader
 
 _COMMAND = "prepare"
 
@@ -280,7 +281,7 @@ def _check_prepared_phases(prepared, targets):
             with table.open(newline="") as stream:
                 pairs = (
                     (r["protein_id"], r["transcript_id"])
-                    for r in csv.DictReader(stream, delimiter="\t")
+                    for r in DictReader(stream, delimiter="\t")
                     if r["status"] in _LINKED
                 )
                 _, summary = _reference_phases(models, pairs)

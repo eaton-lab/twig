@@ -30,6 +30,7 @@ from twig.seqlab.profile_agreement import _concordant_profiles
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, provenance_workflow, record_event
 from twig.utils.stages import _run_stage
+from twig.utils.legacy import DictReader
 
 _POST_FILTERS = (
     "exclude",
@@ -214,7 +215,7 @@ def _role_inputs(args, out, evidence, nominations, decision):
     if decision["stages"]["align_roles"]["status"] != "completed":
         raise TwigError("Alignment role assignment failed. See the trial provenance")
     with (roles / "roles.tsv").open(newline="") as stream:
-        records = {r["sequence_id"]: r for r in csv.DictReader(stream, delimiter="\t")}
+        records = {r["sequence_id"]: r for r in DictReader(stream, delimiter="\t")}
     decision["role_table"] = str(roles / "roles.tsv")
     return {
         name: records[name]

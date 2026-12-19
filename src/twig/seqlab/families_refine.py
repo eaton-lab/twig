@@ -1,6 +1,5 @@
 """Calibrate inflation on one immutable Twig graph, retaining the baseline."""
 
-import csv
 import fcntl
 import json
 import math
@@ -21,6 +20,7 @@ from twig.seqlab.family_graph import _write_graph
 from twig.seqlab.phases import _pool, _assembly_map
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
+from twig.utils.legacy import DictReader
 
 
 def _baseline(path, ids):
@@ -30,7 +30,7 @@ def _baseline(path, ids):
     first = {}
     with path.open() as f:
         for i, (row, pair) in enumerate(
-            zip(csv.DictReader(f, delimiter="\t"), ids, strict=True)
+            zip(DictReader(f, delimiter="\t"), ids, strict=True)
         ):
             if (row["assembly"], row["protein_id"]) != pair:
                 raise TwigError(

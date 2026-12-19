@@ -20,7 +20,7 @@ Ingest has already checked the protein IDs described below. The
 **1,358,423 proteins** across the 30 samples.
 [Per-sample preflight results](examples/reference-panel/preflight.tsv)
 
-`twig search --check-only` still prints each taxon, its protein count and its
+`twig search --check-only` still prints each sample, its protein count and its
 sequence-inventory SHA-256 for a raw sheet, but it is deprecated in favor of
 `twig ingest` and will be removed in a later release.
 

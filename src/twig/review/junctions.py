@@ -1,6 +1,5 @@
 """Index optional native STAR junction counts by sample, assembly and stranded intron."""
 
-import csv
 import gzip
 import sqlite3
 from contextlib import closing
@@ -10,6 +9,7 @@ from tempfile import TemporaryDirectory
 from twig.review.pins import _digest, _pin
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _junction_index(manifest, directory, pins, *, read_only=False):
@@ -20,7 +20,7 @@ def _junction_index(manifest, directory, pins, *, read_only=False):
     seen = set()
     paths = set()
     with manifest.open() as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         fields = {"assembly", "genome_sha256", "library", "star_junctions"}
         if not fields <= set(rows.fieldnames or []):
             raise TwigError("Splice manifest requires " + ", ".join(sorted(fields)))

@@ -1,10 +1,10 @@
 # twig revise
 
-Use `twig revise` when a particular family warrants another look. A close relative might be missing from its gene tree, a transcript might map to a competing locus, or a released coding model might disagree with its genome. For a missing taxon, supply an existing alignment project, the family, and the sample name. Twig finds candidate loci and **runs the family alignments**. You decide which comparisons merit a **separate** [gene-tree fit](infer-gtrees.md).
+Use `twig revise` when a particular family warrants another look. A close relative might be missing from its gene tree, a transcript might map to a competing locus, or a released coding model might disagree with its genome. For a missing sample, supply an existing alignment project, the family, and the sample name. Twig finds candidate loci and **runs the family alignments**. You decide which comparisons merit a **separate** [gene-tree fit](infer-gtrees.md).
 
 | Input mode | What Twig does |
 |---|---|
-| `-i aligned/` with family–taxon targets | Searches the target genome, replays the baseline for families with hits, and aligns one alternative CDS at a time. Publishes ordinary alignment projects for tree inference. |
+| `-i aligned/` with family–sample targets | Searches the target genome, replays the baseline for families with hits, and aligns one alternative CDS at a time. Publishes ordinary alignment projects for tree inference. |
 | `-i aligned/ --rna-libraries libraries.tsv` | Checks transcript switches with paired reads and proposes separate family alignments for review. |
 | `--manifest revision.json` | Tests replacements for an exact CDS already present in a frozen family input. Runs the pre-alignment, codon-alignment and post-filtering stages, with verified cache reuse. Writes a revision evidence bundle. |
 | `--reference-baseline aligned/` | Checks previously submitted transcripts against an external genome. Reuses the original alignment and realigns at most one proposed representative or parent change per family. |
@@ -14,10 +14,10 @@ Use `twig revise` when a particular family warrants another look. A close relati
 
 Supply reads **only to this step**. The prepared project and alignment can live on a cluster without the libraries. To check a flagged family on a machine with the reads, use a finalized alignment that includes `locus-inputs/copy-switches.tsv` and its original prepared project. Keep the same alignment code and executables. Use `--reference-prepared PREP` to specify a relocated, checksum-identical prepared project. If the original sample sheet is unavailable there, place its unchanged copy in `PREP/coverage/samples.tsv` (or `samples.tsv.gz` for a gzipped original). Older alignments lacking the screen require a separate new `align` run with copy evidence.
 
-Create a tab-separated file with these four columns. Each `taxon` is the exact sample ID in the study, including any accession suffix. Paths are relative to this sheet or absolute. Supply synchronized paired-end, four-line Phred+33 FASTQ files, plain or gzip compressed. A subset of samples is fine. Use a unique library name per sample and a distinct pair of files per row.
+Create a tab-separated file with these four columns. Each `assembly` is the exact assembly label from the ingested sample sheet, including any accession suffix. Paths are relative to this sheet or absolute. Supply synchronized paired-end, four-line Phred+33 FASTQ files, plain or gzip compressed. A subset of samples is fine. Use a unique library name per sample and a distinct pair of files per row.
 
 ```text
-taxon	library	r1	r2
+assembly	library	r1	r2
 plant_A	leaf	reads/A_leaf_R1.fq.gz	reads/A_leaf_R2.fq.gz
 plant_A	flower	reads/A_flower_R1.fq.gz	reads/A_flower_R2.fq.gz
 plant_B	flower	reads/B_flower_R1.fq.gz	reads/B_flower_R2.fq.gz
@@ -36,7 +36,7 @@ Omit `--groups` to check all flagged groups, or select a specific child such as 
 - `libraries.tsv` lists input digests, pairs, fragment counts and distinct mapped starts per library and target. **L** and **R** identify the copy supported by each arm of the flagged transcript. **LL** and **RR** are the two unmixed paths. **LR** is the assembled switch, **RL** its reciprocal. Transcript IDs in the count columns denote exact continuous spans in a single read. A pair counts once per target. Counts across targets can overlap.
 - `revision.json` records the command, timing, input provenance and output checksums. `trials/` holds separate realignments and `proposals.tsv` lists those that passed. Inspect these before accepting a change.
 
-Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other biological taxa in its copy. For fragments without an exact span, Twig checks up to 40 bases outward from each inner marker on mates covering that marker. Each arm can match a different homolog in the parent alignment. A flank is weak when every comparable template has at least four mismatches and less than 90% identity at the mapped offset. A comparison requires at least 16 Q20 bases outside the diagnostic sites. Sparse context alone never disqualifies a link.
+Twig uses a targeted ungapped mapper. It anchors both strands with 13-base seeds, rejects tied placements and checks inward-facing pairs. A fragment must resolve two diagnostic bases per arm at Q20 or higher. Each allele needs at least 80% agreement and three other samples in its copy. For fragments without an exact span, Twig checks up to 40 bases outward from each inner marker on mates covering that marker. Each arm can match a different homolog in the parent alignment. A flank is weak when every comparable template has at least four mismatches and less than 90% identity at the mapped offset. A comparison requires at least 16 Q20 bases outside the diagnostic sites. Sparse context alone never disqualifies a link.
 
 The `weak_links` columns report these fragments separately by path. Add them to the accepted counts to recover the original four-marker totals. Weak LL and RR links do not count toward the controls. A **likely assembly artifact** requires no accepted mixed links across libraries, plus at least 20 accepted unmixed links in one library with at least three distinct fragment starts for each copy. One weak mixed fragment can be discounted. Two or more across all libraries prompt review, as does any accepted mixed link or exact span of the flagged junction. Even consistent junction support cannot establish genomic gene conversion. Divergent or indel-rich transcripts and short reads may be uninformative.
 
@@ -84,7 +84,7 @@ The original family had 38 submitted sequences. The alignment retained 34, inclu
 | Baseline plus released CDS | Those same 38, plus the lettuce CDS extracted using the released GFF exon coordinates | How much homologous sequence does the published annotation contribute? |
 | Baseline plus projection | Those same 38, plus a CDS extracted from lettuce genomic bases at exon coordinates proposed by protein-to-genome alignment | Does a different exon or splice model change the supported coding span? |
 
-“Plus” does not freeze the existing alignment columns. Each alternative goes through trimming, isoform selection, alignment and post-filtering with the original settings and taxon-coverage rule. Existing sequences can change alignment or fall out. The output records changes in copy membership.
+“Plus” does not freeze the existing alignment columns. Each alternative goes through trimming, isoform selection, alignment and post-filtering with the original settings and sample-coverage rule. Existing sequences can change alignment or fall out. The output records changes in copy membership.
 
 From the public example project on brain, using its development environment with miniprot on PATH:
 
@@ -99,17 +99,17 @@ twig revise \
   -o revision-lettuce/
 ```
 
-The family and taxon are the only biological targets supplied. Twig reads the target genome and optional GFF from the prepared study. It translates the original CDSs of retained family members and uses proteins of at least 30 residues without internal stops as miniprot queries. This lets a genomic hit reveal a missed locus even when the annotated peptide gives a weak match. The mode currently assumes the standard nuclear genetic code. It addresses taxa missing from the submitted family. For a submitted copy that dropped out during alignment, inspect its copy ledger first.
+The family and sample are the only biological targets supplied. Twig reads the target genome and optional GFF from the prepared study. It translates the original CDSs of retained family members and uses proteins of at least 30 residues without internal stops as miniprot queries. This lets a genomic hit reveal a missed locus even when the annotated peptide gives a weak match. The mode currently assumes the standard nuclear genetic code. It addresses samples missing from the submitted family. For a submitted copy that dropped out during alignment, inspect its copy ledger first.
 
-Twig groups identical projected exon chains, ranks them by the number of distinct query taxa supporting them and then by best query coverage, and tests the leading two by default. It also tests annotated transcripts whose coding exons overlap those projections on the same strand. A released-model trial uses the supplied GFF and genome; a reduced pilot CDS FASTA may omit that transcript. Candidates with unsupported annotation conventions or incomplete initial codons remain unresolved. Projection support measures agreement among related sequences. It does not verify that the plant expressed that splice form.
+Twig groups identical projected exon chains, ranks them by the number of distinct query samples supporting them and then by best query coverage, and tests the leading two by default. It also tests annotated transcripts whose coding exons overlap those projections on the same strand. A released-model trial uses the supplied GFF and genome; a reduced pilot CDS FASTA may omit that transcript. Candidates with unsupported annotation conventions or incomplete initial codons remain unresolved. Projection support measures agreement among related sequences. It does not verify that the plant expressed that splice form.
 
-For a batch, replace `--groups` and `--rescue-assemblies` with `--targets requests.tsv`, a tab-separated table with `family` and `taxon` columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, `--max-genomic-candidates` accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (`not_assessable`).
+For a batch, replace `--groups` and `--rescue-assemblies` with `--targets requests.tsv`, a tab-separated table with `family` and `assembly` columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, `--max-genomic-candidates` accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (`not_assessable`).
 
 ### Selecting candidates from different loci
 
-The default tests the highest-ranked exon chains, which can be alternative models of one gene. Add `--one-per-locus` when a missing taxon may have multiple copies. With a two-projection budget, Twig keeps the first chain and selects the highest-ranked chain on a distinct coding footprint. Two chains share a locus if they are on the same contig and strand and overlap at least half the coding bases of the shorter chain. If every hit shares the first locus, Twig tests the second-ranked chain there.
+The default tests the highest-ranked exon chains, which can be alternative models of one gene. Add `--one-per-locus` when a missing sample may have multiple copies. With a two-projection budget, Twig keeps the first chain and selects the highest-ranked chain on a distinct coding footprint. Two chains share a locus if they are on the same contig and strand and overlap at least half the coding bases of the shorter chain. If every hit shares the first locus, Twig tests the second-ranked chain there.
 
-With a one-projection budget the first choice is identical in both modes. The budget applies to projections; overlapping released annotations are still tested separately. Inspect the `selected` field in `chains.json` or the original projected model rank in `comparison.tsv`. This option applies to family–taxon targets missing from the submitted family.
+With a one-projection budget the first choice is identical in both modes. The budget applies to projections; overlapping released annotations are still tested separately. Inspect the `selected` field in `chains.json` or the original projected model rank in `comparison.tsv`. This option applies to family–sample targets missing from the submitted family.
 
 For example, with *Mimulus guttatus* withheld from OG0011037:
 
@@ -146,8 +146,8 @@ Twig rediscovered *Lactuca sativa* Lsat_1_v5_gn_8_121381.1 on linkage group 8 wi
 |---|---:|---:|---:|---:|
 | Original family | 34 | 81 codons | — | — |
 | Released annotation (228 nt) | 35 | 81 codons | 64 | 17 |
-| Projection 1 (237 nt, five query taxa) | 35 | 81 codons | 74 | 74 |
-| Projection 2 (264 nt, four query taxa) | 35 | 81 codons | 79 | 79 |
+| Projection 1 (237 nt, five query samples) | 35 | 81 codons | 74 | 74 |
+| Projection 2 (264 nt, four query samples) | 35 | 81 codons | 79 | 79 |
 
 All three trials retained every original tip. The baseline, released model and projection 2 reproduced the NT **and** AA files of the earlier independently staged comparisons byte for byte. The released model preserved all original columns; projection 2 changed five columns among the original tips. Projection 1 is an additional splice hypothesis surfaced by the multi-query search. The numbers support a lettuce homolog, but independent lettuce RNA spanning the disputed junction would be needed to distinguish the expressed models.
 
@@ -165,9 +165,9 @@ Selected log lines from the warm run:
 
 ### Read the results and choose the next step
 
-Open `comparison.tsv` at the output root. Each row identifies the model, whether the candidate survived filtering, the number of shared codons and the alignment project for that comparison. A shared codon has three callable sense bases in the candidate and a callable sense codon in at least two other taxa at the same column. `shared_in_source_frame` counts the subset aligned in the candidate's submitted reading frame when an exact coordinate trace is available. `unassessed` means the trace could not be established. Check `coverage` before submitting a tree.
+Open `comparison.tsv` at the output root. Each row identifies the model, whether the candidate survived filtering, the number of shared codons and the alignment project for that comparison. A shared codon has three callable sense bases in the candidate and a callable sense codon in at least two other samples at the same column. `shared_in_source_frame` counts the subset aligned in the candidate's submitted reading frame when an exact coordinate trace is available. `unassessed` means the trace could not be established. Check `coverage` before submitting a tree.
 
-Under each family/taxon directory, `queries.fa` and `hits.gff` record which proteins hit the target and where. `chains.json` lists the distinct exon chains, query support and overlapping annotations when hits were found. `candidates.json` preserves both the genomic coordinates (zero-based, half-open) and extracted sequence of the trial models. A search with no reported hit leaves absence unresolved.
+Under each family/sample directory, `queries.fa` and `hits.gff` record which proteins hit the target and where. `chains.json` lists the distinct exon chains, query support and overlapping annotations when hits were found. `candidates.json` preserves both the genomic coordinates (zero-based, half-open) and extracted sequence of the trial models. A search with no reported hit leaves absence unresolved.
 
 For an eligible candidate, pass the **alignment directory from its row** to tree inference. For example, to fit the tree for the first released annotation trial:
 
@@ -319,7 +319,7 @@ search for thresholds that maximize inclusion.
 
 Supply the transcriptome vouchers in the ordinary sample manifest, with CDS, PEP,
 transcript-coordinate GFF and assembler parent maps where available. The optional
-`--external-reference` takes a separate one-row TSV with `taxon`, `genome`,
+`--external-reference` takes a separate one-row TSV with `assembly`, `genome`,
 `gff`, `cds` and `pep` columns. Paths may be absolute or relative to that TSV.
 Use the optional `id_map` column when reference FASTA and GFF records have
 different identifiers. It points to a TSV with `transcript_id`, `cds_id` and
@@ -415,13 +415,13 @@ twig review screen \
   -o review/rescue-warnings.tsv
 ```
 
-The check writes one row per newly included copy. It compares that copy with baseline-retained copies from other taxa in the same tree. Other rescued copies cannot serve as references. Comparisons need at least 30 shared callable codons, three comparator taxa, and three cross-taxon reference pairs. Both identity and third-position GC use matched sites. Multiple copies from a single taxon are summarized by their median before combining taxa. The identity ratio compares the rescue to the typical cross-taxon reference pair. The branch ratio compares its terminal length to the median reference terminal length.
+The check writes one row per newly included copy. It compares that copy with baseline-retained copies from other samples in the same tree. Other rescued copies cannot serve as references. Comparisons need at least 30 shared callable codons, three comparator samples, and three cross-sample reference pairs. Both identity and third-position GC use matched sites. Multiple copies from a single sample are summarized by their median before combining samples. The identity ratio compares the rescue to the typical cross-sample reference pair. The branch ratio compares its terminal length to the median reference terminal length.
 
 | Warning | Interpretation |
 | --- | --- |
-| `isolated_copy` | The amino-acid identity ratio is below 0.60 and the branch ratio is at least 3. Deep divergence and sparse taxon sampling can produce this warning in genuine homologs. |
+| `isolated_copy` | The amino-acid identity ratio is below 0.60 and the branch ratio is at least 3. Deep divergence and sparse sample sampling can produce this warning in genuine homologs. |
 | `priority_review` | An isolated copy also differs by at least 15 percentage points in third-position GC (absolute median paired difference). Inspect attachment support and consider a targeted homolog search. |
 | `no_joint_warning` | The joint identity and branch criteria were not met. Placement may still be unstable. |
-| `insufficient_evidence` | Too little matched sequence or taxon representation, or a zero reference denominator prevented the comparison. |
+| `insufficient_evidence` | Too little matched sequence or sample representation, or a zero reference denominator prevented the comparison. |
 
 These experimental thresholds prioritize follow-up. All screening decisions are advisory. Alignment inclusion, locus identity, codon-selection eligibility and bootstrap attachment support remain separate assessments.

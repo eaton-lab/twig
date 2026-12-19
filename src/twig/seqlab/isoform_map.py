@@ -18,6 +18,7 @@ from loguru import logger
 
 from twig.locus.gene_parts import _OrderedGenes
 from twig.utils.exceptions import TwigError
+from twig.utils.legacy import DictReader
 
 PARENT_TABLE_COLUMNS = ("protein_id", "source_protein_id", "contig", "source_gene_id")
 _REQUIRED_CROSSWALK = {"exported_protein_id", "assembly", "source_protein_id"}
@@ -44,7 +45,7 @@ def _open_text(path):
 
 
 def _reader(stream, path, required):
-    reader = csv.DictReader(stream, delimiter="\t")
+    reader = DictReader(stream, delimiter="\t")
     header = reader.fieldnames or []
     if not required <= set(header) or len(set(header)) != len(header):
         raise TwigError(

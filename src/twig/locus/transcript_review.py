@@ -1,7 +1,6 @@
 """Review family representatives using a separately registered annotated genome."""
 
 from loguru import logger
-import csv
 import json
 import shutil
 import subprocess
@@ -21,11 +20,12 @@ from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json
 from twig.utils.scratch import diamond_tmpdir
+from twig.utils.legacy import DictReader
 
 
 def _rows(path):
     with _open(path) as stream:
-        yield from csv.DictReader(stream, delimiter="\t")
+        yield from DictReader(stream, delimiter="\t")
 
 
 def _fasta(path):

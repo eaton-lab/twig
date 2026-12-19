@@ -26,6 +26,7 @@ from twig.seqlab.protein_identity import (
 )
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now
+from twig.utils.legacy import DictReader
 
 
 def _load_search(root):
@@ -50,7 +51,7 @@ def _load_search(root):
     digests = [[] for _ in samples]
     seen = set()
     with inventory.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         if tuple(rows.fieldnames or ()) != _INVENTORY:
             raise TwigError(f"{inventory}: invalid columns")
         for row in rows:

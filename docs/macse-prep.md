@@ -48,9 +48,9 @@ twig align-pre -i "$family/input.cds.fa" --isoform-parent-map "$family/isoform-p
 Homolog-blocks searches the three forward translations of each
 distinct CDS against the family's distinct annotated-frame proteins using
 DIAMOND. For each query it scores up to eight of the best-supported other
-taxa (more when the requested quorum exceeds eight) and keeps evidence from
-competing hits. Multiple isoforms in one taxon contribute one vote per base.
-By default three other taxa must support an interval. An insertion is eligible
+samples (more when the requested quorum exceeds eight) and keeps evidence from
+competing hits. Multiple isoforms in one sample contribute one vote per base.
+By default three other samples must support an interval. An insertion is eligible
 for trimming when homologs join its flanks in order, the interval meets the
 internal length threshold and the evaluated hits provide no support for its
 bases. Twig removes whole codons and saves the intervals needed to recover
@@ -67,8 +67,8 @@ For genome-backed samples, a candidate insertion is retained for an own-genome
 splice review when the prepared metadata supplies the genome. For transcriptomes
 the family provides the comparative panel. Supplying `--prepared` also uses its
 optional external PEP reference as independent comparative evidence, except
-when the reference taxon is the query itself. The method ranks eligible isoforms
-by bases supported across taxa, bases supported by the external reference,
+when the reference sample is the query itself. The method ranks eligible isoforms
+by bases supported across samples, bases supported by the external reference,
 and fraction covered before applying the existing tie breaks. The reference
 protein search does not verify splice junctions against genomic DNA or RNA.
 
@@ -94,9 +94,9 @@ retains the identities and reading frames behind the counts.
 A `keep` decision requires a local alignment that spans the disputed sequence
 and its available flanks on one protein in the annotated frame. A short match
 to a repeated protein domain, a conflicting frame, or a partial end can leave
-the interval uncertain. An internal trim proposal requires independent taxa
+the interval uncertain. An internal trim proposal requires independent samples
 whose individual protein alignments bridge the interval. For terminal proposals,
-the default quorum is three other taxa with intact, concordant annotated ends
+the default quorum is three other samples with intact, concordant annotated ends
 and coverage across the core. A 3′ proposal needs a stop at the supported end
 followed by extra sequence. A 5′ proposal needs an upstream in-frame stop
 before the supported start. Both proposals preserve the boundary codon.
@@ -126,6 +126,6 @@ twig align-pre -i input.cds.fa -o trial/pre.fa \
 
 The reviewed policy masks whole codons where the original mask overlaps an internal fragment classified as a trim candidate. Other disputed intervals stay in the submitted CDS. An uncertain interval with two anchors on the same peer protein can receive a bounded peptide realignment across the interval and its flanks. That comparison can support retaining an interval. Weak comparisons, alternate frames, stops, private ends and conflicting genomic evidence remain visible. Terminal trim proposals are advisory. A genome-backed sample keeps its own genomic-coordinate veto. The reviewed policy governs interval masks. The usual copy-level filters and parent-based representative selection still run.
 
-Inspect `pre.fa.fragment-review.tsv` for input coordinates and masked base counts. The JSON sidecar `pre.fa.homolog-blocks.json` also records the original mask, the applied mask, tested local windows and their evidence, and a digest of each trimmed CDS. Supply this sidecar to a subsequent experimental alignment. The cache stores DIAMOND tracebacks, including empty searches, by peptide, database identity, executable and search options. Twig recalculates taxon votes and isoform decisions for the current family. A different family database invalidates its cached queries. The reviewed policy pins query-indexed DIAMOND seeding for the external proteome and double-indexed seeding within the family, in both cached and uncached searches. The original policy uses DIAMOND’s automatic algorithm unless an explicit cache is requested. A composed alignment or calibration using the reviewed policy shares a traceback cache in its output directory.
+Inspect `pre.fa.fragment-review.tsv` for input coordinates and masked base counts. The JSON sidecar `pre.fa.homolog-blocks.json` also records the original mask, the applied mask, tested local windows and their evidence, and a digest of each trimmed CDS. Supply this sidecar to a subsequent experimental alignment. The cache stores DIAMOND tracebacks, including empty searches, by peptide, database identity, executable and search options. Twig recalculates sample votes and isoform decisions for the current family. A different family database invalidates its cached queries. The reviewed policy pins query-indexed DIAMOND seeding for the external proteome and double-indexed seeding within the family, in both cached and uncached searches. The original policy uses DIAMOND’s automatic algorithm unless an explicit cache is requested. A composed alignment or calibration using the reviewed policy shares a traceback cache in its output directory.
 
 For an explicit MACSE sensitivity test, `--trim-method macse --reuse-identical-cds --isoform-parent-map isoform-parents.tsv` trims each exact CDS once per mapped sample and parent and restores the original records before selection. The alias crosswalk and trim-score evidence are retained. Removing duplicate observations can change the evidence available to MACSE, the retained intervals, and the selected representatives. Use full-input MACSE for a baseline.

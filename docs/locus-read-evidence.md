@@ -78,6 +78,6 @@ a disrupted homolog. No exact homopolymer length is chosen automatically.
 `copy_count` and summary `copies` count explicit input groupings, not measured
 biological copy number. `copy_count_status` makes that limitation explicit. Added
 assembly contexts do not inflate those counts. Sample counts are distinct requested
-family/taxon units, with overlapping categories; they are not pseudogene prevalence
+family/sample units, with overlapping categories; they are not pseudogene prevalence
 estimates. `validated_disruption`, confirmed loss, and absence assessments remain
 unassessed rather than being inferred from read counts.

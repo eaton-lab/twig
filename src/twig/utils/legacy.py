@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+
 # Keys and columns written by earlier releases, mapped to their new names.
 RENAMED_KEYS = {
     "min_taxa": "min_samples",
@@ -43,3 +45,42 @@ def renamed(value):
     if isinstance(value, str):
         return RENAMED_KEYS.get(value, value)
     return value
+
+
+# Table columns written or expected before the rename.
+RENAMED_COLUMNS = {
+    "taxon": "assembly",
+    "taxa": "samples",
+    "min_taxa": "min_samples",
+    "taxon_id": "sample_id",
+    "biological_taxon": "sample",
+}
+
+
+class DictReader(csv.DictReader):
+    """A csv.DictReader that reads old column names under their new names.
+
+    Tables written, or sheets prepared by hand, before Twig renamed taxa to
+    samples and assemblies keep working: a ``taxon`` column reads as
+    ``assembly``, ``taxa`` as ``samples`` and so on. A new name already in the
+    header wins and the old column keeps its name.
+    """
+
+    @property
+    def fieldnames(self):
+        names = super().fieldnames
+        if names is not None and not getattr(self, "_renamed", False):
+            present = set(names)
+            self._fieldnames = [
+                RENAMED_COLUMNS[n]
+                if n in RENAMED_COLUMNS and RENAMED_COLUMNS[n] not in present
+                else n
+                for n in names
+            ]
+            self._renamed = True
+        return self._fieldnames
+
+    @fieldnames.setter
+    def fieldnames(self, value):
+        self._fieldnames = value
+        self._renamed = True

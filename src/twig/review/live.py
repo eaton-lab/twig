@@ -1,6 +1,5 @@
 """Review atomically published family receipts while alignment and inference continue."""
 
-import csv
 import shlex
 import sqlite3
 from argparse import Namespace
@@ -52,6 +51,7 @@ from twig.utils import TwigError
 from twig.utils.activity import _busy, _legacy_worker_logs
 from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.legacy import renamed
+from twig.utils.legacy import DictReader
 
 
 def _stamp(path):
@@ -544,7 +544,7 @@ class _LiveReview:
                     # must never announce a partially written row as a finished tree.
                     raw = table.read_bytes()
                     complete = raw[: raw.rfind(b"\n") + 1].decode()
-                    for row in csv.DictReader(StringIO(complete), delimiter="\t"):
+                    for row in DictReader(StringIO(complete), delimiter="\t"):
                         if (
                             row.get("status") == "completed"
                             and row.get("orthogroup") in self.roots
@@ -1038,7 +1038,7 @@ class _LiveReview:
                     exclusions=exclusions,
                 )
                 with (handoff / "gene-trees/input-manifest.tsv").open() as stream:
-                    for row in csv.DictReader(stream, delimiter="\t"):
+                    for row in DictReader(stream, delimiter="\t"):
                         g = row["orthogroup"]
                         entries[g] = dict(
                             sha256=row["sha256"],

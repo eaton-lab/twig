@@ -10,6 +10,7 @@ from twig.seqlab.frame_audit import _markers
 from twig.seqlab.private_insertions import _restore_private, _source_positions
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 _FIELDS = (
     "copy_id status peer_samples_checked placement events paired_intervals".split()
@@ -174,7 +175,7 @@ def _write_frames(pre, aligned, post, *, engine=None):
 
 def _frame_rows(path):
     with path.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if reader.fieldnames != _FIELDS:
             raise TwigError(f"Unexpected frame evidence table: {path}")
         for row in reader:

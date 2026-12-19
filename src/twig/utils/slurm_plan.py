@@ -16,6 +16,7 @@ from loguru import logger
 from twig.cli.names import public_name
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
+from twig.utils.legacy import DictReader
 
 _PLAN = "slurm-plan.json"
 _OPTIONS = {
@@ -41,7 +42,7 @@ def _batch_assignments(prepared):
     if not expected or digest_file(path) != expected:
         raise TwigError(f"Slurm batches need a checksummed prepared work list: {path}")
     with path.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         if not {"batch", "orthogroup"} <= set(rows.fieldnames or ()):
             raise TwigError(f"Prepared work list has no batch IDs: {path}")
         assignments = {}

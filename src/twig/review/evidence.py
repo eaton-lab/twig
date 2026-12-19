@@ -1,6 +1,5 @@
 """Bind the review to immutable alignment, tree and reference observations."""
 
-import csv
 import hashlib
 import re
 from argparse import Namespace
@@ -23,6 +22,7 @@ from twig.treelab.root_checks import _edges
 from twig.treelab.tree_infer import _plan
 from twig.utils import TwigError
 from twig.utils.legacy import renamed
+from twig.utils.legacy import DictReader
 
 
 def _check(pins):
@@ -56,7 +56,7 @@ def _placements(path, align_sha, pins):
         with _pin(
             path.with_name("hits.tsv"), pins, expected["hits.tsv"]
         ).open() as stream:
-            for hit in csv.DictReader(stream, fieldnames=fields, delimiter="\t"):
+            for hit in DictReader(stream, fieldnames=fields, delimiter="\t"):
                 hits[hit.pop("query")].append(hit)
     return placed, hits, reference
 
@@ -167,7 +167,7 @@ def _markers(align, g, code, pins):
         if file.name.endswith(".trim_info") and ".provenance" not in rel:
             source = _pin(align / file, pins, sha)
             with source.open() as stream:
-                for row in csv.DictReader(stream, delimiter=";"):
+                for row in DictReader(stream, delimiter=";"):
                     data[row["seqName"]]["Pre-alignment trimming"] = dict(
                         path=str(source), **row
                     )

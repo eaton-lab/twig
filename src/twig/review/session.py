@@ -1,6 +1,5 @@
 """Private, versioned review sessions and independently scoped handoffs."""
 
-import csv
 import fcntl
 import json
 import os
@@ -25,6 +24,7 @@ from twig.seqlab.alignment_exclusions import (
 from twig.treelab.tree_infer import _plan
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 _HISTORY = "revision evidence reviewer utc family scope target value reason".split()
 
@@ -422,7 +422,7 @@ def _import(args):
     db = args.session / "session.sqlite"
     data, version = _load(db)
     with args.input.open(newline="") as stream:
-        events = list(csv.DictReader(stream, delimiter="\t"))
+        events = list(DictReader(stream, delimiter="\t"))
     for event in events:
         if event["evidence"] != version:
             raise TwigError("Imported row refers to a different evidence snapshot")

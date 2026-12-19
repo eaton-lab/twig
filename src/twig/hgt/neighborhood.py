@@ -1,6 +1,5 @@
 """Locate conservatively bracketed intervals and extract their genomic sequence."""
 
-import csv
 import gzip
 import re
 from collections import defaultdict
@@ -10,6 +9,7 @@ from twig.locus.annotation import _open
 from twig.locus.gene_parts import _OrderedGenes
 from twig.seqlab.isoform_map import _attributes
 from twig.utils import TwigError
+from twig.utils.legacy import DictReader
 
 
 class Gene(NamedTuple):
@@ -100,7 +100,7 @@ def _links(path, genes, proteins):
     # Both contig and gene must match. Some releases reuse gene IDs on different contigs.
     links = defaultdict(set)
     with _open(path) as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if not {"protein_id", "source_gene_id", "contig"} <= set(
             reader.fieldnames or []
         ):
@@ -215,7 +215,7 @@ def _walk_pairs(specs, annotation, map_path, genes, sequences, distance):
 
     candidates = defaultdict(set)
     with _open(map_path) as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
+        for row in DictReader(stream, delimiter="\t"):
             key = row["contig"], row["source_gene_id"]
             if key in wanted:
                 candidates[key].update(

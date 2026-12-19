@@ -1,6 +1,5 @@
 """Competitive, local RNA evidence for a change in transcript copy affinity."""
 
-import csv
 import gzip
 import hashlib
 import subprocess
@@ -10,6 +9,7 @@ from itertools import zip_longest
 
 from twig.locus.rna_mask import _candidate, _span
 from twig.utils import TwigError
+from twig.utils.legacy import DictReader
 
 _SEED = 13
 # These thresholds flag gross disagreement at a seed-derived offset. They are
@@ -40,7 +40,7 @@ def _libraries(path, samples):
     result = defaultdict(dict)
     seen = set()
     with path.open(newline="") as stream:
-        rows = csv.DictReader(stream, delimiter="\t")
+        rows = DictReader(stream, delimiter="\t")
         fields = ["assembly", "library", "r1", "r2"]
         if sorted(rows.fieldnames or []) != sorted(fields):
             raise TwigError("RNA libraries require assembly, library, r1, r2 columns")

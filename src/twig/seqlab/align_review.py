@@ -14,11 +14,12 @@ from twig.seqlab.align_cds import _profile_records
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import DictReader
 
 
 def _rows(path, required):
     with path.open(newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         columns = reader.fieldnames or []
         if len(set(columns)) != len(columns) or not set(required.split()) <= set(
             columns

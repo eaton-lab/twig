@@ -29,6 +29,7 @@ from twig.seqlab.protein_identity import (
 from twig.utils import TwigError, set_log_level
 from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _now
+from twig.utils.legacy import DictReader
 
 _INVENTORY = (
     "assembly",
@@ -193,7 +194,7 @@ def _extension(parent, config, ordered):
     orders = {t: hashlib.sha256() for t in old}
     counts = dict.fromkeys(old, 0)
     with inventory.open(newline="") as handle:
-        for row in csv.DictReader(handle, delimiter="\t"):
+        for row in DictReader(handle, delimiter="\t"):
             assembly = row["assembly"]
             if assembly not in counts or int(row["index"]) != counts[assembly]:
                 raise TwigError(f"{inventory}: invalid protein index for {assembly}")

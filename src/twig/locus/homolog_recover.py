@@ -20,6 +20,7 @@ from twig.locus.locus_validate import _identity
 from twig.locus.miniprot import _parse_miniprot
 from twig.utils import TwigError
 from twig.utils.provenance_schema import EvidenceRun, digest_file
+from twig.utils.legacy import DictReader
 
 RECOVERY_RULE = "miniprot-candidates-1"
 
@@ -81,7 +82,7 @@ def _inputs(args):
             row[role] = str((args.references.parent / row[role]).resolve())
         refs.append(row)
     with args.targets.open() as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
+        reader = DictReader(stream, delimiter="\t")
         if not {"family_id", "sample_id", "reason"} <= set(reader.fieldnames or []):
             raise TwigError("Targets need family_id, sample_id, reason columns")
         requests = list(reader)

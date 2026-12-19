@@ -13,7 +13,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from twig.utils.legacy import DictReader
 
-MAP = ["species", "protein_id", "cds_id"]
+MAP = ["assembly", "protein_id", "cds_id"]
+# Header of protein-to-cds.tsv written before assemblies were named.
+OLD_MAP = ["species", "protein_id", "cds_id"]
 AUDIT_PARENT_COLUMNS = ["protein_id", "source_protein_id", "contig", "source_gene_id"]
 PARENT_MAP_COLUMNS = ["protein_id", "assembly", "contig", "gene_id"]
 GROUP_ID = re.compile(r"OG[0-9]+")
@@ -131,7 +133,9 @@ def _join_map(path, roster_samples, pin, memberships, infer_unassigned=False):
                 yield line.decode()
 
         reader = csv.reader(_lines(), delimiter="\t")
-        _require(next(reader, []) == MAP, "Unexpected protein-to-CDS map header")
+        _require(
+            next(reader, []) in (MAP, OLD_MAP), "Unexpected protein-to-CDS map header"
+        )
         for assembly, protein, cds in reader:
             _require(
                 assembly in roster_samples

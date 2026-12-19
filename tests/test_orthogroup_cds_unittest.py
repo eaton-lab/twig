@@ -28,7 +28,7 @@ class TestGroupCDS(TestCase):
         files = {
             "inventory.tsv": "assembly\tcds\tproteins\nPlant_A\tcds/Plant_A.fa\t3\nPlant_B\tcds/Plant_B.fa\t2\n",
             "protein_to_cds_mapping.tsv": (
-                "species\tprotein_id\tcds_id\n"
+                "assembly\tprotein_id\tcds_id\n"
                 "Plant_A\tPlant_A__gene.t1\tcds1\n"
                 "Plant_A\tPlant_A__gene.t2\tcds2\n"
                 "Plant_A\tPlant_A__alone\tcds3\n"

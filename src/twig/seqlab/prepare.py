@@ -21,7 +21,13 @@ from twig.cli.receipt import _Invocation
 from twig.locus.reference_ids import _check_reference_ids
 from twig.seqlab.fragment_coordinates import _validated_coordinates
 from twig.seqlab.isoform_map import _build_maps, _open_text, _reader
-from twig.seqlab.orthogroup_cds import AUDIT_PARENT_COLUMNS, MAP, _export, _sha256
+from twig.seqlab.orthogroup_cds import (
+    AUDIT_PARENT_COLUMNS,
+    MAP,
+    OLD_MAP,
+    _export,
+    _sha256,
+)
 from twig.seqlab.prepare_ids import _build_id_tables, _fasta_ids
 from twig.seqlab.protein_identity import (
     _namespace_check,
@@ -192,7 +198,7 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
     expected = defaultdict(set)
     with mapping.open(newline="") as stream:
         rows = csv.reader(stream, delimiter="\t")
-        if next(rows, None) != MAP:
+        if next(rows, None) not in (MAP, OLD_MAP):
             raise TwigError(f"{mapping}: expected {' '.join(MAP)} columns")
         for assembly, protein, cds in rows:
             if assembly not in samples or protein in expected[assembly]:

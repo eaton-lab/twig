@@ -100,6 +100,7 @@ def _score(
     controls,
     *,
     contrasts=None,
+    alleles=None,
 ):
     minimum = args.min_samples
     names = [p for _, p in ids]
@@ -134,6 +135,18 @@ def _score(
         ):
             for split in ("full", folds[j]):
                 strata[tag, split].append(j)
+    # Allelic pairs: fold by the baseline family of the first allele, and
+    # report every sample as well as the whole panel.
+    if alleles is not None:
+        ax, ay = alleles["pairs"].T
+        allele_strata = defaultdict(list)
+        for j, (x, sample) in enumerate(zip(ax, alleles["samples"])):
+            for tag in ("all", "sample:" + sample):
+                for split in ("full", _fold(families[base[x]])):
+                    allele_strata[tag, split].append(j)
+        allele_strata = {k: np.array(v) for k, v in allele_strata.items()}
+        allele_base = base[ax] == base[ay]
+    allele_rows = []
     global_stats = []
     scores = []
     signals = []
@@ -173,6 +186,33 @@ def _score(
                 np.divide(
                     ok_count, count, out=np.full(len(names), np.nan), where=count > 0
                 )
+            )
+        allele_ratio = np.full(len(names), np.nan)
+        if alleles is not None:
+            together = labels[ax] == labels[ay]
+            for (tag, fold), which in allele_strata.items():
+                kept, was = together[which], allele_base[which]
+                allele_rows.append(
+                    dict(
+                        inflation=value,
+                        panel=tag,
+                        fold=fold,
+                        pairs=len(which),
+                        together=int(kept.sum()),
+                        gain=int((kept & ~was).sum()),
+                        loss=int((~kept & was).sum()),
+                        rate=float(kept.mean()),
+                    )
+                )
+            # Within each parent family, the share of its allelic pairs that a
+            # split would keep in one child (pairs already apart are skipped).
+            inside = allele_base
+            count = np.bincount(base[ax[inside]], minlength=len(names))
+            kept = np.bincount(
+                base[ax[inside]], weights=together[inside], minlength=len(names)
+            )
+            allele_ratio = np.divide(
+                kept, count, out=np.full(len(names), np.nan), where=count > 0
             )
         retained = np.bincount(base[ok], minlength=len(names))
         mixed = np.bincount(base[merged[labels]], minlength=len(names))
@@ -218,6 +258,7 @@ def _score(
                     value,
                     ratios[0],
                     args,
+                    allele_ratio,
                 )
             )
         for i in chosen:
@@ -275,6 +316,32 @@ def _score(
                     test_negative=test.get("negative_n", ""),
                 )
             )
+    if allele_rows:
+        subset = [r for r in allele_rows if r["panel"] == "all"]
+        value = _best(subset, "rate", original)
+        picks["all"]["alleles"] = value
+        test = next(
+            (r for r in subset if r["fold"] == "test" and r["inflation"] == value), {}
+        )
+        train = next(
+            (r for r in subset if r["fold"] == "train" and r["inflation"] == value), {}
+        )
+        recommendations.append(
+            dict(
+                panel="all",
+                objective="allele_retention",
+                inflation=value or "unassessed",
+                training_score=train.get("rate", ""),
+                test_score=test.get("rate", ""),
+                test_cases=test.get("pairs", ""),
+                test_eligible=test.get("together", ""),
+            )
+        )
+        _table(
+            out / "alleles.tsv",
+            allele_rows,
+            "inflation panel fold pairs together gain loss rate".split(),
+        )
     _table(out / "global.tsv", global_stats)
     _table(out / "neighborhoods.tsv", scores)
     _table(
@@ -314,14 +381,26 @@ def _score(
     _table(out / "family-history.tsv", raw)
     _table(out / "recommendations.tsv", recommendations)
     logger.info(
-        "Training picks across all sizes. Cross-clade comparison retention: {}. Neighborhood balance: {}.",
+        "Training picks across all sizes. Cross-clade comparison retention: {}. Neighborhood balance: {}. Allelic pair retention: {}.",
         picks["all"]["signal"] or "unassessed",
         picks["all"]["balanced"] or "unassessed",
+        picks["all"].get("alleles") or "unassessed",
     )
     return picks
 
 
-def _children(base, labels, sample_index, sizes, chosen, families, value, links, args):
+def _children(
+    base,
+    labels,
+    sample_index,
+    sizes,
+    chosen,
+    families,
+    value,
+    links,
+    args,
+    alleles=None,
+):
     """Intersect new clusters with each parent before counting usable child samples."""
     # Do not let members pulled in from other parents prop up a small child.
     subset = np.flatnonzero(sizes[base] >= args.large)
@@ -345,6 +424,12 @@ def _children(base, labels, sample_index, sizes, chosen, families, value, links,
             reason = "low_copy_retention"
         elif np.isfinite(evidence) and evidence < args.min_retained:
             reason = "low_link_retention"
+        elif (
+            alleles is not None
+            and np.isfinite(alleles[i])
+            and alleles[i] < args.min_retained
+        ):
+            reason = "low_allele_retention"
         else:
             reason = "candidate" if np.isfinite(evidence) else "size_only"
         yield dict(
@@ -356,6 +441,9 @@ def _children(base, labels, sample_index, sizes, chosen, families, value, links,
             eligible=int(kept[i]),
             coverage=float(fraction),
             link_retention=float(evidence) if np.isfinite(evidence) else "",
+            allele_retention=float(alleles[i])
+            if alleles is not None and np.isfinite(alleles[i])
+            else "",
             status=reason,
         )
 
@@ -383,7 +471,7 @@ def _split_report(
             selection.append(
                 dict(family=group, proteins=int(sizes[i]), status="keep_parent")
             )
-    fields = "family proteins inflation largest children eligible coverage link_retention status".split()
+    fields = "family proteins inflation largest children eligible coverage link_retention allele_retention status".split()
     _table(out / "split-options.tsv", splits, fields)
     # Overlay the controls only after selecting a split. Otherwise held-out
     # HGT labels would influence the suggested alignment groups.

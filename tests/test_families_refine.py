@@ -377,3 +377,87 @@ def test_no_transcript_neighborhoods():
         source_kind={"B": "transcriptome"},
     )
     assert _available(meta) == {"A"}
+
+
+def test_allele_pairs_need_reciprocal_hits_and_shared_flanks(tmp_path, monkeypatch):
+    import gzip
+
+    from twig.seqlab import allele_pairs as ap
+
+    source = dict(
+        assemblies=[dict(assembly="S_h1"), dict(assembly="S_h2"), dict(assembly="T")],
+        assembly_identities={
+            "S_h1": dict(sample="S", haplotype="1"),
+            "S_h2": dict(sample="S", haplotype="2"),
+            "T": dict(sample="T", haplotype=""),
+        },
+    )
+    assert ap._phased(source) == {"S": ["S_h1", "S_h2"]}
+    ids = [("S_h1", f"S_h1__p{i}") for i in range(3)]
+    ids += [("S_h2", f"S_h2__p{i}") for i in range(3, 6)]
+    lengths = [np.ones(3), np.ones(3)]
+    # p0/p3 are reciprocal and share flanks; p1/p4 are reciprocal without
+    # shared flanks; p2 ties between p4 and p5 and is never paired.
+    hits = {
+        (0, 1): [[100, 0, 0], [0, 90, 0], [0, 50, 50]],
+        (1, 0): [[100, 0, 0], [0, 90, 0], [0, 0, 50]],
+    }
+    monkeypatch.setattr(
+        ap, "_hit_index", lambda source: {k: dict(path="x", sha256=k) for k in hits}
+    )
+    monkeypatch.setattr(
+        ap, "_read_block", lambda path, k, *args: sparse.csr_matrix(hits[k])
+    )
+    flanks = {
+        0: {-2: "F1", -1: "F2", 1: "F3", 2: "F4"},
+        1: {-1: "F5", 1: "F6"},
+        2: {-1: "F9", 1: "F10"},
+    }
+    flanks.update({3: flanks[0], 4: {-1: "F7", 1: "F8"}, 5: flanks[2]})
+    with gzip.open(tmp_path / "loci.tsv.gz", "wt") as f:
+        print("assembly", "family", "proteins", "neighbors", sep="\t", file=f)
+        for i, (assembly, protein) in enumerate(ids):
+            blob = json.dumps(flanks[i]).replace('"', '""')
+            print(assembly, f"OG{i % 3}", protein, f'"{blob}"', sep="\t", file=f)
+    pairs = ap.call_allele_pairs(tmp_path, source, ids, lengths, tmp_path)
+    assert pairs == [("S", "S_h1__p0", "S_h2__p3", 100.0, 4)]
+    base = np.array([0, 1, 2, 3, 1, 2])
+    index = {p: i for i, (_, p) in enumerate(ids)}
+    ap.write_allele_pairs(tmp_path / "pairs.tsv.gz", pairs, base, index)
+    with gzip.open(tmp_path / "pairs.tsv.gz", "rt") as f:
+        (row,) = csv.DictReader(f, delimiter="\t")
+    assert row["baseline_together"] == "0" and row["assembly_b"] == "S_h2"
+
+
+def test_allele_retention_scores_and_limits_splits(tmp_path):
+    args = Namespace(min_samples=2, large=4, min_retained=0.8)
+    # Two phased samples A and B, with alleles (0,1) and (2,3) at baseline.
+    base = np.array([0, 0, 0, 0])
+    samples = ["A", "A", "B", "B"]
+    ids = [(t, f"{t}__p{i}") for i, t in enumerate(samples)]
+    family = next(f"OG{i}" for i in range(100) if score._fold(f"OG{i}") == "train")
+    groups = [family] * 4
+    grid = []
+    # Inflation 1.4 keeps both samples in each child but splits both pairs.
+    for inflation, partition in [(1.2, base), (1.4, np.array([0, 1, 0, 1]))]:
+        path = tmp_path / f"{inflation}.npy"
+        np.save(path, partition)
+        grid.append(dict(inflation=inflation, sha256=digest_file(path)))
+    alleles = dict(pairs=np.array([[0, 1], [2, 3]]), samples=["A", "B"])
+    result = score._score(
+        args, tmp_path, 1.2, grid, base, groups, ids, samples, {}, [], alleles=alleles
+    )
+    assert result["all"]["alleles"] == 1.2
+    rows = _read(tmp_path / "alleles.tsv")
+    full = {(r["inflation"], r["panel"]): r for r in rows if r["fold"] == "full"}
+    assert full["1.4", "all"]["together"] == "0" and full["1.4", "all"]["loss"] == "2"
+    assert full["1.2", "sample:A"]["rate"] == "1.0"
+    (rec,) = [
+        r
+        for r in _read(tmp_path / "recommendations.tsv")
+        if r["objective"] == "allele_retention"
+    ]
+    assert rec["inflation"] == "1.2"
+    (option,) = _read(tmp_path / "split-options.tsv")
+    assert option["status"] == "low_allele_retention"
+    assert option["allele_retention"] == "0.0"

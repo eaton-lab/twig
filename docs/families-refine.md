@@ -108,6 +108,29 @@ Both focal loci need native positions. Twig counts one control per focal locus. 
 
 Alternatively, replace the `--hgt-group` lines with `--hgt-cases controls.tsv`. Provide four tab-separated columns named `query`, `distant`, `native` and `relative`. Use the exact protein IDs from `memberships.tsv`. Each query must be unique. Query and native must be distinct proteins from one sample, with distant and relative from two other samples. This lets you supply curated controls without GFFs or with multiple assemblies per sample.
 
+## Use phased haplotypes as allelic controls
+
+When the sample sheet lists two or more haplotype assemblies of a sample and
+`--prepared` holds a native neighborhood index, Twig also calls **allelic
+pairs** between the haplotypes of each such sample. There is no option to set.
+A pair is two proteins that are unique reciprocal best DIAMOND hits between
+two haplotypes of one sample, whose genes also bracket each other with at least
+two shared neighboring families on both sides (inversions allowed). Each gene
+pair counts once, and a locus with two candidate partners is dropped.
+
+The pairs come from the search and gene order, not from the families being
+tested, so they include alleles that the baseline already placed in different
+families. `allele-pairs.tsv.gz` lists every pair and whether the baseline keeps
+it together. `alleles.tsv` reports, for each inflation, the pairs kept in one
+family for the whole panel (`all`) and for each phased sample, with gains and
+losses against the baseline. A low rate in one sample can point to annotation
+differences between its haplotypes.
+
+`recommendations.tsv` adds an `allele_retention` row chosen on the training
+families. Like cross-clade retention, this measure rewards lumping: a single
+giant family keeps every pair. Read it together with neighborhood balance and
+`global.tsv`. Its main use is to show how many alleles each inflation separates.
+
 ## Interpret the recommendations
 
 Open `recommendations.tsv` first. Twig assigns each baseline family to a training or test set by hashing its ID. It selects each setting on training families and reports held-out results. Ties favor the baseline or the closest tested inflation. The size bins use original protein counts including isoforms. An inflation value applies to the whole graph, so the size-specific recommendations are diagnostics.
@@ -119,7 +142,7 @@ Check the numbers of informative test families and controls. A high score on ver
 
 ## Plan alignment trials
 
-For parents with at least `--large` proteins (default 101), Twig intersects each higher-inflation partition with the original parent. This prevents unrelated families from contributing samples to a child. A suggestion needs at least two children meeting the sample minimum, at least 80% of the parent's proteins in eligible children and, where assessed, at least 80% of conserved pairs still together. Set both fractions with `--min-retained`. These are advisory limits for this command only.
+For parents with at least `--large` proteins (default 101), Twig intersects each higher-inflation partition with the original parent. This prevents unrelated families from contributing samples to a child. A suggestion needs at least two children meeting the sample minimum, at least 80% of the parent's proteins in eligible children and, where assessed, at least 80% of conserved pairs still together. When allelic pairs are available, a split must also keep at least 80% of the parent's allelic pairs inside one child (`low_allele_retention` otherwise; see `allele_retention` in `split-options.tsv`). Set all three fractions with `--min-retained`. These are advisory limits for this command only.
 
 Among qualifying splits, Twig minimizes the size of the largest child, then favors higher coverage and lower inflation. `keep_parent` means that no tested split met those criteria. Check the alternatives in `split-options.tsv` before deciding. Small changes in maximum size may have little practical benefit.
 

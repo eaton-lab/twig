@@ -164,6 +164,46 @@ def _partition(args, graph, out, n, value, cached, base):
     )
 
 
+def _alleles(args, out, source, searched, ids, base):
+    """Call allelic pairs of phased samples when graft indexed native loci."""
+    from twig.seqlab.allele_pairs import _phased, call_allele_pairs, write_allele_pairs
+
+    if not args.prepared or not _phased(source):
+        return None
+    meta = upgrade_receipt(json.loads((args.prepared / "prepare.json").read_text()))
+    # The neighborhood check in _evidence either verified the prepared index
+    # or rebuilt one in this report.
+    folder = (
+        args.prepared / "neighborhoods"
+        if "neighborhoods" in meta
+        else out / "neighborhoods"
+    )
+    if not (folder / "loci.tsv.gz").is_file():
+        logger.warning(
+            "No native neighborhood index. Allelic pair retention is unassessed."
+        )
+        return None
+    pairs = call_allele_pairs(args.search, source, *searched, folder)
+    index = {p: i for i, (_, p) in enumerate(ids)}
+    write_allele_pairs(out / "allele-pairs.tsv.gz", pairs, base, index)
+    if not pairs:
+        logger.warning("No allelic pairs found. Allelic pair retention is unassessed.")
+        return None
+    together = sum(base[index[a]] == base[index[b]] for _, a, b, _, _ in pairs)
+    logger.info(
+        "Found {:,} allelic pairs in {} phased samples; {:.1%} split at baseline",
+        len(pairs),
+        len({p[0] for p in pairs}),
+        1 - together / len(pairs),
+    )
+    return dict(
+        pairs=np.array(
+            [(index[a], index[b]) for _, a, b, _, _ in pairs], dtype=np.int64
+        ),
+        samples=[p[0] for p in pairs],
+    )
+
+
 def _refine(args, out, tmp):
     from twig.seqlab.calibration_evidence import _clades, _evidence
     from twig.seqlab.calibration_score import _score
@@ -198,6 +238,8 @@ def _refine(args, out, tmp):
     _checked(args.families / "unassigned.tsv", rec["unassigned_sha256"])
     search_pin = _checked(args.search / "search.json", rec["search_sha256"])
     source, ids, lengths = _load_search(args.search)
+    # Allelic pairs are called between haplotypes, before they are pooled.
+    searched = (ids, lengths)
     ids, lengths, hits = _pool(source, ids, lengths)
     n = len(ids)
     if (
@@ -256,6 +298,9 @@ def _refine(args, out, tmp):
     pins, pairs, cases, contrasts = _evidence(
         args, out, members, pin, source, ids, lengths, samples, groups, base, clades
     )
+    alleles = _alleles(args, out, source, searched, ids, base)
+    if alleles is not None:
+        pins["allele_pairs"] = digest_file(out / "allele-pairs.tsv.gz")
     if getattr(args, "reference_map", None):
         from twig.seqlab.locus_evidence import _compare_partitions
 
@@ -272,6 +317,7 @@ def _refine(args, out, tmp):
         pairs,
         cases,
         contrasts=contrasts,
+        alleles=alleles,
     )
     _checked(receipt, pin)
     _checked(members, rec["memberships_sha256"])

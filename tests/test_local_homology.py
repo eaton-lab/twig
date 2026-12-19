@@ -51,7 +51,7 @@ def test_weak_and_supported(tmp_path):
     (block,) = report["blocks"]
     assert (block["start"], block["end"]) == (2, 13)
     assert block["status"] == "weak"
-    trials["configured"]["coverage"] = "below_min_taxa"
+    trials["configured"]["coverage"] = "below_min_samples"
     assert _check_blocks(tmp_path, {}, trials, "skip-trimal")[0] == "skip-trimal"
 
 

@@ -16,11 +16,11 @@ def _assess_core(msa, taxa, backbone, policy):
     """Find one guide window covered by the same copies and the required taxa."""
     width = len(next(iter(msa.values()), ""))
     rules = {
-        k: (v["min_taxa"], set(v["taxa"]))
+        k: (v["min_samples"], set(v["taxa"]))
         for k, v in policy.get("coverage_groups", {}).items()
     }
     if not rules:
-        rules = {"all": (max(1, policy.get("min_taxa", 1)), set(taxa.values()))}
+        rules = {"all": (max(1, policy.get("min_samples", 1)), set(taxa.values()))}
     names = list(msa)
     scores = {n: 0 for n in names}
     best = None

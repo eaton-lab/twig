@@ -59,7 +59,9 @@ def rescue_fit(tmp_path):
         markers={},
         exceptions=[
             dict(
-                protein_id="", trigger="below_min_taxa", candidate_alignment_sha256=sha
+                protein_id="",
+                trigger="below_min_samples",
+                candidate_alignment_sha256=sha,
             )
         ],
     )

@@ -147,7 +147,7 @@ def _screen_additions(expanded, taxa, guide, settings, method, decisions):
         key = own if own in biological else None
         if key not in profiles:
             peers = {n: expanded[n] for n in taxa if taxa[n] != key}
-            profiles[key] = _profile(peers, taxa, settings["backbone-min-taxa"])
+            profiles[key] = _profile(peers, taxa, settings["backbone-min-samples"])
         decision = _assess(
             expanded[name], profiles[key], settings["backbone-min-sites"], guide, method
         )
@@ -210,7 +210,7 @@ def _extend_core(
     from twig.seqlab.protein_alignment import _project
 
     taxa = {n: _sample_taxon(n, guide) for n in msa}
-    profile = _profile(msa, taxa, settings["backbone-min-taxa"])
+    profile = _profile(msa, taxa, settings["backbone-min-samples"])
     if sum(x is not None for x in profile) < settings["backbone-min-sites"]:
         return {}, "insufficient_informative_core"
 
@@ -255,7 +255,10 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
     from twig.seqlab.protein_alignment import _protein_msa, _shared_backbone
 
     start = perf_counter()
-    min_taxa, min_sites = settings["backbone-min-taxa"], settings["backbone-min-sites"]
+    min_samples, min_sites = (
+        settings["backbone-min-samples"],
+        settings["backbone-min-sites"],
+    )
     core, additions, decisions = {}, {}, {}
     nominated = set(guide["core"])
     selected = {
@@ -276,7 +279,7 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
             continue
         remaining = set(flags[name])
         if "alternative_frame_hit" in remaining:
-            review = _review_frame(name, rows[name], selected, guide, min_taxa)
+            review = _review_frame(name, rows[name], selected, guide, min_samples)
             reviews[name] = review
             if review["route"] == "original_frame":
                 remaining.remove("alternative_frame_hit")
@@ -291,11 +294,11 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
     with TemporaryDirectory(dir=args.outpath.parent, prefix=".twig-core-") as temp:
         work = Path(temp)
         reason = None
-        if len(set(taxa.values()) - {""}) < min_taxa:
+        if len(set(taxa.values()) - {""}) < min_samples:
             reason = "too_few_independent_core_taxa"
         else:
             msa = _protein_msa(core, work)
-            if not _shared_backbone(msa, taxa, min_taxa, min_sites):
+            if not _shared_backbone(msa, taxa, min_samples, min_sites):
                 reason = "insufficient_shared_core"
             else:
                 projected, reason = _extend_core(

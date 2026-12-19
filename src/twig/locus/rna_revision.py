@@ -26,6 +26,7 @@ from twig.seqlab.family_workflow import _locked_path
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import renamed
 
 
 def _mask_enabled(args):
@@ -37,7 +38,7 @@ def _check_options(args):
     other = (
         "reference_map",
         "placements_only",
-        "rescue_taxa",
+        "rescue_assemblies",
         "targets",
         "one_per_locus",
         "miniprot",
@@ -320,7 +321,7 @@ def _trial(root, args, sig, group, inputs, rec, post, changes):
         family, copies = _family(
             (group, inputs),
             root=trial,
-            policy=sig["coverage"],
+            policy=renamed(sig["coverage"]),
             post_options=post,
             settings=sig["settings"],
             timeout=args.timeout,

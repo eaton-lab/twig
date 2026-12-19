@@ -69,7 +69,8 @@ def test_affinity_uses_unrooted_both_sides_and_preserves_competing_taxa():
     assert state == "other_tips_in_split" and "b" in members.split(",")
     assert _affinity(tree, tips, "a", "missing", {"a"})[0] == "no_qualifying_donor_hit"
     assert (
-        _affinity(tree, tips, "a", "a", {"a"})[0] == "query_belongs_to_affinity_taxon"
+        _affinity(tree, tips, "a", "a", {"a"})[0]
+        == "query_belongs_to_affinity_assembly"
     )
     missing = toytree.tree("((x,y)0.83,(a,b),s,o);")
     assert _affinity(missing, tips, "a", "b", {"a"})[0] == "unassessed_edge_support"

@@ -58,7 +58,7 @@ def prepare(root):
         [
             ("OG1", "eligible", "base.fa", digest_file(base)),
             ("OG2", "eligible", "base.fa", digest_file(base)),
-            ("OG3", "below_min_taxa", "", ""),
+            ("OG3", "below_min_samples", "", ""),
         ],
     )
     table(
@@ -125,7 +125,7 @@ def test_public_review_cli(tmp_path):
     )
     assert [r["sha256"] for r in manifest] == [sha, digest_file(base)]
     held = read(out / "families.tsv")[-1]
-    assert held["decision"] == "hold" and held["reason"] == "below_min_taxa"
+    assert held["decision"] == "hold" and held["reason"] == "below_min_samples"
     assessed = read(out / "copies.tsv")[1]
     assert (
         assessed["baseline_status"],

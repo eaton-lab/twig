@@ -22,7 +22,7 @@ def _args(tmp):
     out.mkdir()
     _atomic_json(
         root / "run.json",
-        {"signature": {"coverage": {"min_taxa": 4}, "groups": [G1, G2]}},
+        {"signature": {"coverage": {"min_samples": 4}, "groups": [G1, G2]}},
     )
     return Namespace(
         align=[root], session=out, groups=None, trees=[], genetic_code=None
@@ -42,7 +42,7 @@ def _completed(root, group, n=5):
         family=[
             group,
             "completed",
-            "eligible" if n >= 4 else "below_min_taxa",
+            "eligible" if n >= 4 else "below_min_samples",
             n,
             n,
             rel if n >= 4 else "",
@@ -486,7 +486,7 @@ def test_direct_tree_inference_combines_disjoint_running_alignments(tmp_path):
         root.mkdir()
         _atomic_json(
             root / "run.json",
-            {"signature": {"coverage": {"min_taxa": 4}, "groups": [group]}},
+            {"signature": {"coverage": {"min_samples": 4}, "groups": [group]}},
         )
     first_source = _completed(first, G1, n=4)
     _completed(second, G2, n=5)
@@ -551,7 +551,7 @@ else:
     # Overlap is checked across planned IDs, including a shard with no receipts.
     _atomic_json(
         pending / "run.json",
-        {"signature": {"coverage": {"min_taxa": 4}, "groups": [G1]}},
+        {"signature": {"coverage": {"min_samples": 4}, "groups": [G1]}},
     )
     args.output = tmp_path / "overlapping"
     with pytest.raises(TwigError, match=f"{G1}: overlapping alignment inputs"):

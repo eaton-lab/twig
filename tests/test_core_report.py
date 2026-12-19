@@ -17,7 +17,7 @@ def _fixture(root):
     scratch.mkdir()
     (scratch / "families.tsv").write_text(
         "orthogroup\tstatus\tcoverage\tsha256\n"
-        "OG1\tcompleted\tbelow_min_taxa\t\n"
+        "OG1\tcompleted\tbelow_min_samples\t\n"
         "OG2\tdeferred\tunassessed\t\n"
         "OG3\ttimeout\tunassessed\t\n"
     )
@@ -68,7 +68,7 @@ def _fixture(root):
     receipt.write_text(
         json.dumps(
             dict(
-                family=["OG1", "completed", "below_min_taxa", 7, 4, "", ""],
+                family=["OG1", "completed", "below_min_samples", 7, 4, "", ""],
                 copies=[
                     [
                         "OG1",

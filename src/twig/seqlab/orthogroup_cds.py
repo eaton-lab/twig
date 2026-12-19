@@ -415,13 +415,20 @@ def _coverage_rules(path, taxa):
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream, delimiter="\t")
         header = rows.fieldnames or []
+        # Maps written before the rename use min_taxa and taxa.
+        old = {"group", "min_taxa", "taxa"}
         _require(
-            set(header) == {"group", "min_taxa", "taxa"} and len(header) == 3,
-            f"{path}: expected group, min_taxa and taxa columns",
+            set(header) in ({"group", "min_samples", "samples"}, old)
+            and len(header) == 3,
+            f"{path}: expected group, min_samples and samples columns",
         )
+        if set(header) == old:
+            rows.fieldnames = [
+                {"min_taxa": "min_samples", "taxa": "samples"}.get(c, c) for c in header
+            ]
         for row in rows:
             name = row["group"]
-            tokens = [sample.strip() for sample in (row["taxa"] or "").split(",")]
+            tokens = [sample.strip() for sample in (row["samples"] or "").split(",")]
             samples = set(tokens)
             _require(
                 None not in row
@@ -429,13 +436,13 @@ def _coverage_rules(path, taxa):
                 and name not in requested
                 and len(samples) == len(tokens)
                 and (samples == {"@others"} or samples <= taxa),
-                f"{path}:{rows.line_num}: expected a unique group and known taxa or @others alone",
+                f"{path}:{rows.line_num}: expected a unique group and known samples or @others alone",
             )
             try:
-                minimum = int(row["min_taxa"])
+                minimum = int(row["min_samples"])
             except (TypeError, ValueError) as error:
                 raise ValueError(
-                    f"{path}:{rows.line_num}: min_taxa must be an integer"
+                    f"{path}:{rows.line_num}: min_samples must be an integer"
                 ) from error
             requested[name] = (minimum, samples, rows.line_num)
             if samples != {"@others"}:
@@ -448,7 +455,7 @@ def _coverage_rules(path, taxa):
         expanded = others if samples == {"@others"} else samples
         _require(
             1 <= minimum <= len(expanded),
-            f"{path}:{line}: min_taxa must fit the expanded sample set",
+            f"{path}:{line}: min_samples must fit the expanded sample set",
         )
         rules[name] = (minimum, expanded)
     _require(
@@ -464,17 +471,17 @@ def _coverage_counts(present, rules):
     return observed, failed
 
 
-def _write_selection(root, min_taxa, taxa, min_taxa_map=None, taxon_map=None):
+def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=None):
     """Partition the verified work manifest by distinct-taxon coverage."""
     target = root / "selection"
     target.mkdir()
-    counts = {"eligible": 0, "below_min_taxa": 0}
+    counts = {"eligible": 0, "below_min_samples": 0}
     source = root / "manifest.tsv"
-    sample_sets, policy = {}, {"min_taxa": min_taxa}
+    sample_sets, policy = {}, {"min_samples": min_samples}
     present = defaultdict(set)
-    if min_taxa_map is not None:
+    if min_samples_map is not None:
         sample_sets, pin = _coverage_rules(
-            min_taxa_map, set(taxon_map.values()) if taxon_map else taxa
+            min_samples_map, set(taxon_map.values()) if taxon_map else taxa
         )
         with (root / "members.tsv").open(newline="") as stream:
             for member in csv.DictReader(stream, delimiter="\t"):
@@ -482,20 +489,20 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None, taxon_map=None):
                     taxon_map[member["taxon"]] if taxon_map else member["taxon"]
                 )
         policy = {
-            "min_taxa_map": str(min_taxa_map),
-            "min_taxa_map_sha256": pin,
+            "min_samples_map": str(min_samples_map),
+            "min_samples_map_sha256": pin,
             "coverage_groups": {
-                name: {"min_taxa": minimum, "taxa": sorted(samples)}
+                name: {"min_samples": minimum, "taxa": sorted(samples)}
                 for name, (minimum, samples) in sample_sets.items()
             },
         }
     with (
         source.open(newline="") as manifest,
         (target / "eligible.tsv").open("x", newline="") as include,
-        (target / "below-min-taxa.tsv").open("x", newline="") as exclude,
+        (target / "below-min-samples.tsv").open("x", newline="") as exclude,
     ):
         reader = csv.DictReader(manifest, delimiter="\t")
-        coverage_field = "failed_coverage_groups" if sample_sets else "min_taxa"
+        coverage_field = "failed_coverage_groups" if sample_sets else "min_samples"
         fields = [*reader.fieldnames, "occupancy_status", coverage_field]
         keep = csv.DictWriter(include, fields, delimiter="\t", lineterminator="\n")
         hold = csv.DictWriter(exclude, fields, delimiter="\t", lineterminator="\n")
@@ -506,8 +513,8 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None, taxon_map=None):
                 _, failed = _coverage_counts(present[row["orthogroup"]], sample_sets)
                 passes, detail = not failed, json.dumps(failed)
             else:
-                passes, detail = int(row["taxa"]) >= min_taxa, min_taxa
-            state = "eligible" if passes else "below_min_taxa"
+                passes, detail = int(row["taxa"]) >= min_samples, min_samples
+            state = "eligible" if passes else "below_min_samples"
             counts[state] += 1
             (keep if passes else hold).writerow(
                 {**row, "occupancy_status": state, coverage_field: detail}
@@ -523,7 +530,7 @@ def _write_selection(root, min_taxa, taxa, min_taxa_map=None, taxon_map=None):
     return receipt
 
 
-def _build(handoff, results, output, num_buckets, parent_dir=None, min_taxa=None):
+def _build(handoff, results, output, num_buckets, parent_dir=None, min_samples=None):
     """Exercise the frozen input layout used by the original exporter."""
     taxa, pins = _roster(handoff)
     taxa = {
@@ -538,7 +545,7 @@ def _build(handoff, results, output, num_buckets, parent_dir=None, min_taxa=None
         output,
         num_buckets,
         {taxon: parent_dir / f"{taxon}.tsv.gz" for taxon in taxa} if parent_dir else {},
-        min_taxa,
+        min_samples,
     )
 
 
@@ -633,11 +640,11 @@ def _export(
     output,
     num_buckets,
     parent_paths,
-    min_taxa,
+    min_samples,
     *,
     unassigned_path=None,
     infer_unassigned=False,
-    min_taxa_map=None,
+    min_samples_map=None,
     execute=map,
     source_links=None,
     parent_types=None,
@@ -648,8 +655,10 @@ def _export(
         not output.exists() and not output.is_symlink(), f"Will not overwrite {output}"
     )
     _require(
-        min_taxa is None
-        or 1 <= min_taxa <= (len(set(taxon_map.values())) if taxon_map else len(taxa)),
+        min_samples is None
+        or 1
+        <= min_samples
+        <= (len(set(taxon_map.values())) if taxon_map else len(taxa)),
         "Choose a minimum between 1 and the number of taxa in the run",
     )
     members = {taxon: {} for taxon in taxa}
@@ -763,9 +772,9 @@ def _export(
         )
         if parent_paths:
             receipt["isoform_parent_source_sha256"] = parent_pins
-        if min_taxa is not None or min_taxa_map is not None:
+        if min_samples is not None or min_samples_map is not None:
             receipt["selection"] = _write_selection(
-                root, min_taxa, taxa, min_taxa_map, taxon_map
+                root, min_samples, taxa, min_samples_map, taxon_map
             )
         (root / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         _require(not output.exists(), f"Will not overwrite {output}")

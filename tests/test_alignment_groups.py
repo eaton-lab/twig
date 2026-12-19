@@ -80,7 +80,7 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
         format="twig-families-calibrate-v1",
         members="membership",
         inputs=dict(baseline="input"),
-        min_taxa=2,
+        min_samples=2,
         hashes={},
     )
     prepare = dict(

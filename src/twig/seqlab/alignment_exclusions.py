@@ -77,14 +77,14 @@ def _coverage(policy, taxa):
     taxa = {policy.get("taxon_map", {}).get(t, t) for t in taxa}
     if "coverage_groups" in policy:
         rules = {
-            name: (v["min_taxa"], set(v["taxa"]))
+            name: (v["min_samples"], set(v["taxa"]))
             for name, v in policy["coverage_groups"].items()
         }
         observed, failed = _coverage_counts(taxa, rules)
         return dict(observed=observed, failed=failed)
     return dict(
         observed={"all": len(taxa)},
-        failed=[] if len(taxa) >= policy["min_taxa"] else ["all"],
+        failed=[] if len(taxa) >= policy["min_samples"] else ["all"],
     )
 
 

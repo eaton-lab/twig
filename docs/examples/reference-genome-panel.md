@@ -47,7 +47,7 @@ twig graft \
 twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
-  --min-taxa 4 \
+  --min-samples 4 \
   --workers 4 \
   -o prepared/
 ```

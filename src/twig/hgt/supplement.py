@@ -28,10 +28,10 @@ _TABLES = (
 )
 _SETTINGS = (
     "neighborhood",
-    "affinity_taxon",
+    "affinity_assembly",
     "min_identity",
     "min_coverage",
-    "copies_per_taxon",
+    "copies_per_assembly",
     "threads",
     "workers",
 )
@@ -111,7 +111,7 @@ def _export_report(source, output, args):
         settings = receipt["settings"]
         if (
             not isinstance(checks, dict)
-            or not settings.get("affinity_taxon")
+            or not settings.get("affinity_assembly")
             or not settings.get("neighborhood")
         ):
             raise ValueError("missing block settings")

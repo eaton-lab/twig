@@ -66,11 +66,13 @@ def _describe(receipt, prefix, samples, policy):
     if status == "completed":
         final = steps["final_export"]
         report = prefix.with_suffix(".coverage.json")
-        if policy.get("min_taxa_map"):
+        if policy.get("min_samples_map"):
             result["coverage"] = json.loads(report.read_bytes())["coverage_status"]
         else:
             result["coverage"] = (
-                "eligible" if final["taxa"] >= policy["min_taxa"] else "below_min_taxa"
+                "eligible"
+                if final["taxa"] >= policy["min_samples"]
+                else "below_min_samples"
             )
         result["nt_sha256"] = digest_file(prefix.with_suffix(".nt.fa"))
         result["aa_sha256"] = digest_file(prefix.with_suffix(".aa.fa"))

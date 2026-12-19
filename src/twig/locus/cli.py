@@ -343,8 +343,8 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
     )
     result.description = _command_outline(
         "twig locus-revise",
-        "For a missing taxon, select an alignment project, families and target "
-        "taxa. Search each target genome and compare its annotated CDS and "
+        "For a missing assembly, select an alignment project, families and target "
+        "assemblies. Search each target genome and compare its annotated CDS and "
         "protein-guided projections in separate family alignments. "
         "With --rna-libraries, examine flagged transcript switches and test "
         "read-supported alternatives or local codon masks for review. "
@@ -361,7 +361,7 @@ def get_parser_locus_revise(parser=None) -> ArgumentParser:
   twig locus-revise \
     -i aligned-profile-05/ \
     --groups OG0012322 \
-    --rescue-taxa Lactuca_sativa \
+    --rescue-assemblies Lactuca_sativa \
     -o rescue/
 
   twig locus-revise \
@@ -421,10 +421,10 @@ Guide
         help="Select families for targeted rescue, RNA or placement-only review",
     )
     targets.add_argument(
-        "--rescue-taxa",
+        "--rescue-assemblies",
         nargs="+",
-        metavar="TAXON",
-        help="Search these prepared samples for each family",
+        metavar="ASSEMBLY",
+        help="Search these prepared assemblies for each family",
     )
     targets.add_argument(
         "--targets",

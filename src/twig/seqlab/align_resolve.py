@@ -44,7 +44,7 @@ def _complexity(pre, limits, options=None):
     intact_taxa = {_taxon(n, evidence_rows) for n in records if not flags[n]} - {""}
     can_enrich = options.get("engine", "hybrid") == "hybrid" and len(
         intact_taxa
-    ) >= options.get("backbone-min-taxa", 3)
+    ) >= options.get("backbone-min-samples", 3)
     metrics = dict(
         copies=len(records),
         nt=sum(sizes),

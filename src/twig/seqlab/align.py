@@ -291,7 +291,7 @@ def _family(
         retained = {h.split()[0] for h, _ in _unique_fasta(final)}
         if not retained <= set(originals):
             raise TwigError(f"{group}: post-alignment IDs absent from input")
-        if policy.get("min_taxa_map"):
+        if policy.get("min_samples_map"):
             coverage = json.loads(post.with_suffix(".coverage.json").read_text())[
                 "coverage_status"
             ]
@@ -299,8 +299,8 @@ def _family(
             coverage = (
                 "eligible"
                 if len({_sample_taxon(k, policy) for k in retained})
-                >= policy["min_taxa"]
-                else "below_min_taxa"
+                >= policy["min_samples"]
+                else "below_min_samples"
             )
     pre_ids = {h.split()[0] for h, _ in _unique_fasta(pre)} if pre.is_file() else None
     copies = []

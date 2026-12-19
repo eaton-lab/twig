@@ -101,14 +101,14 @@ def _score(
     *,
     contrasts=None,
 ):
-    minimum = args.min_taxa
+    minimum = args.min_samples
     names = [p for _, p in ids]
     taxa = np.unique(samples, return_inverse=True)[1]
     sizes = np.bincount(base, minlength=len(names))
     eligible = _sizes(base, taxa) >= minimum
     chosen = np.flatnonzero(eligible)
     if not len(chosen):
-        raise TwigError("No baseline families meet --min-taxa")
+        raise TwigError("No baseline families meet --min-samples")
     by_size = defaultdict(list)
     for i in chosen:
         for tag in ("all", _bin(sizes[i], minimum)):
@@ -313,7 +313,7 @@ def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
     unique, parts, counts = np.unique(keys, return_inverse=True, return_counts=True)
     parts = parts.ravel()
     parents = unique // len(base)
-    good = _sizes(parts, taxa[subset])[: len(counts)] >= args.min_taxa
+    good = _sizes(parts, taxa[subset])[: len(counts)] >= args.min_samples
     largest = np.zeros(len(base), dtype=int)
     np.maximum.at(largest, parents, counts)
     count = np.bincount(parents[good], minlength=len(base))
@@ -400,7 +400,7 @@ def _split_report(
             for i in np.flatnonzero(selected[base]):
                 children[base[i], labels[i]].append(i)
             for (parent, _), members in children.items():
-                ok = len({taxa[i] for i in members}) >= args.min_taxa
+                ok = len({taxa[i] for i in members}) >= args.min_samples
                 for i in members:
                     if ids[i][1] in tracked:
                         tracked[ids[i][1]] = (members[0], ok)

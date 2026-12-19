@@ -82,7 +82,7 @@ def test_cli_and_profile_validation(tmp_path):
     with pytest.raises(TwigError, match="Invalid value"):
         align_settings._grid(["align-pre.trim-method=invalid"])
     (tmp_path / "cds.fa").write_text(">missing_namespace\nATGCCC\n")
-    with pytest.raises(TwigError, match="taxon-delim"):
+    with pytest.raises(TwigError, match="assembly-delim"):
         align_pre.run_align_pre(options(tmp_path))
     with pytest.raises(TwigError, match="conflicts"):
         align_pre.run_align_pre(options(tmp_path, "-A"))

@@ -129,7 +129,7 @@ def test_repeated_boundary_and_mismatched_or_changed_sources(tmp_path):
     trials["skip-trimal"]["aa_sha256"] = "untrusted"
     with pytest.raises(TwigError, match="Changed skip-trimal"):
         _run(tmp_path, trials)
-    trials["skip-trimal"]["coverage"] = "below_min_taxa"
+    trials["skip-trimal"]["coverage"] = "below_min_samples"
     assert _run(tmp_path, trials)[0]["reason"] == "ineligible_comparison"
     audit = {}
     assert _terminals(_rows(_CORE), _rows({"other": _CORE + _RIGHT}), {}, audit) is None

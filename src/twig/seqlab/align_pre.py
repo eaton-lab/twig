@@ -874,9 +874,9 @@ def run_align_pre(args):
     filter_sequences(
         nt_fa,
         args.outpath,
-        args.taxon_delim,
-        args.taxon_delim_idxs,
-        args.taxon_delim_join,
+        args.assembly_delim,
+        args.assembly_delim_idxs,
+        args.assembly_delim_join,
         args.isoform_group_split,
         args.isoform_group_rules,
         args.min_retained_nt_length,

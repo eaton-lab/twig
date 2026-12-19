@@ -121,7 +121,7 @@ def test_trial_preserves_unsorted_inputs_and_parent_genes(tmp_path):
     )
     original = {"Z__9": "GGG", "A__1": "AAA"}
     candidate = dict(source="T.1", sequence="CCC", contig="chr2", parent_gene="g2")
-    prep = dict(orthogroups={"selection": {"min_taxa": 2}}, samples={})
+    prep = dict(orthogroups={"selection": {"min_samples": 2}}, samples={})
     output, pid = _trial_prepared(
         tmp_path / "arm", tmp_path, prep, "OG1", original, parents, candidate, "T"
     )
@@ -253,7 +253,16 @@ def test_one_per_locus_is_opt_in_and_requires_targeted_rescue():
     from twig.locus.locus_revise import run_locus_revise
 
     parser = get_parser_locus_revise()
-    argv = ["-i", "aligned", "--groups", "OG1", "--rescue-taxa", "A", "-o", "trial"]
+    argv = [
+        "-i",
+        "aligned",
+        "--groups",
+        "OG1",
+        "--rescue-assemblies",
+        "A",
+        "-o",
+        "trial",
+    ]
     assert not parser.parse_args(argv).one_per_locus
     assert parser.parse_args([*argv, "--one-per-locus"]).one_per_locus
     args = parser.parse_args(

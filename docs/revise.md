@@ -92,7 +92,7 @@ From the public example project on brain, using its development environment with
 twig revise \
   -i aligned-profile-05/ \
   --groups OG0012322 \
-  --rescue-taxa Lactuca_sativa \
+  --rescue-assemblies Lactuca_sativa \
   --threads 4 \
   --timeout 1800 \
   --cache-dir targeted-rescue-cache/ \
@@ -103,7 +103,7 @@ The family and taxon are the only biological targets supplied. Twig reads the ta
 
 Twig groups identical projected exon chains, ranks them by the number of distinct query taxa supporting them and then by best query coverage, and tests the leading two by default. It also tests annotated transcripts whose coding exons overlap those projections on the same strand. A released-model trial uses the supplied GFF and genome; a reduced pilot CDS FASTA may omit that transcript. Candidates with unsupported annotation conventions or incomplete initial codons remain unresolved. Projection support measures agreement among related sequences. It does not verify that the plant expressed that splice form.
 
-For a batch, replace `--groups` and `--rescue-taxa` with `--targets requests.tsv`, a tab-separated table with `family` and `taxon` columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, `--max-genomic-candidates` accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (`not_assessable`).
+For a batch, replace `--groups` and `--rescue-assemblies` with `--targets requests.tsv`, a tab-separated table with `family` and `taxon` columns. The paired table avoids the cross-product of the two lists. The genome index can be reused for other families on the same assembly. For targeted rescue, `--max-genomic-candidates` accepts 1 or 2. Every reported exon chain remains in the search evidence. Missing genomes are recorded as unassessed (`not_assessable`).
 
 ### Selecting candidates from different loci
 
@@ -117,7 +117,7 @@ For example, with *Mimulus guttatus* withheld from OG0011037:
 twig revise \
   -i held-out-alignment/ \
   --groups OG0011037 \
-  --rescue-taxa Mimulus_guttatus \
+  --rescue-assemblies Mimulus_guttatus \
   --one-per-locus \
   -o rescue-distinct/
 ```
@@ -330,7 +330,7 @@ twig graft \
   --samples vouchers.tsv \
   --groups families.tsv \
   --external-reference reference.tsv \
-  --min-taxa 6 \
+  --min-samples 6 \
   -o prepared/
 twig align \
   -i prepared/ \

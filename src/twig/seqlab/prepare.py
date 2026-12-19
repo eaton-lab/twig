@@ -231,15 +231,15 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         root / "orthogroups",
         args.batches,
         parent_paths,
-        (1 if args.min_taxa is None else args.min_taxa)
-        if not args.min_taxa_map
+        (1 if args.min_samples is None else args.min_samples)
+        if not args.min_samples_map
         else None,
         unassigned_path=args.unassigned.resolve(strict=True)
         if args.unassigned
         else None,
         infer_unassigned=args.infer_unassigned,
-        min_taxa_map=args.min_taxa_map.resolve(strict=True)
-        if args.min_taxa_map
+        min_samples_map=args.min_samples_map.resolve(strict=True)
+        if args.min_samples_map
         else None,
         execute=execute,
         source_links=links,
@@ -446,13 +446,13 @@ def _prepare(args):
     if args.workers < 1:
         raise TwigError("--workers must be at least 1")
     if args.groups is None and (
-        args.min_taxa is not None
-        or args.min_taxa_map is not None
+        args.min_samples is not None
+        or args.min_samples_map is not None
         or args.unassigned is not None
         or args.infer_unassigned
     ):
         raise TwigError(
-            "--min-taxa, --min-taxa-map, --unassigned and --infer-unassigned require --groups"
+            "--min-samples, --min-samples-map, --unassigned and --infer-unassigned require --groups"
         )
     if (
         args.groups
@@ -707,7 +707,7 @@ def _prepare(args):
                 "search": json.loads(family_path.read_text()).get("search_path"),
             }
             _prepare_native(root, group_source, receipt)
-        if args.groups is not None and args.min_taxa_map:
+        if args.groups is not None and args.min_samples_map:
             # Coverage needs only these two small tables after a handoff to a cluster.
             policy_dir = root / "coverage"
             policy_dir.mkdir()
@@ -715,8 +715,8 @@ def _prepare(args):
                 ("samples", sample_path, sample_pin),
                 (
                     "rule",
-                    args.min_taxa_map,
-                    receipt["orthogroups"]["selection"]["min_taxa_map_sha256"],
+                    args.min_samples_map,
+                    receipt["orthogroups"]["selection"]["min_samples_map_sha256"],
                 ),
             ):
                 target = policy_dir / (
@@ -779,8 +779,8 @@ def _existing(args):
             args.groups,
             args.unassigned,
             args.infer_unassigned,
-            args.min_taxa is not None,
-            args.min_taxa_map,
+            args.min_samples is not None,
+            args.min_samples_map,
             args.skip_mapping,
         )
     ):

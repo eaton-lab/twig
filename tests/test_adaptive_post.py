@@ -77,7 +77,7 @@ def test_agreement_with_calibration(a, b):
 def test_below_coverage_cannot_win():
     options = {
         "configured": _candidate(9, 0.1),
-        "skip-trimal": _candidate(100, 1.0, "below_min_taxa"),
+        "skip-trimal": _candidate(100, 1.0, "below_min_samples"),
     }
     assert post._choose(options) == "configured"
     assert options["skip-trimal"]["score"] is None
@@ -97,7 +97,7 @@ def _fake_stage(operation, parser, options, expected, prefix):
     expected.write_text(full if skip else trimmed)
     prefix.with_suffix(".aa.fa").write_text("TK" if skip else "T")
     prefix.with_suffix(".coverage.json").write_text(
-        json.dumps(dict(coverage_status="below_min_taxa" if skip else "eligible"))
+        json.dumps(dict(coverage_status="below_min_samples" if skip else "eligible"))
     )
     artifacts = []
     for role in ["input", "edge_trim", "final_export"]:
@@ -121,7 +121,7 @@ def _trial(tmp_path, policy):
 @pytest.mark.parametrize("mapped", [True, False])
 def test_selected_exports_and_receipts(tmp_path, monkeypatch, mapped):
     monkeypatch.setattr(post, "_run_stage", _fake_stage)
-    receipt = _trial(tmp_path, dict(min_taxa_map=mapped, min_taxa=2))
+    receipt = _trial(tmp_path, dict(min_samples_map=mapped, min_samples=2))
     name = "configured" if mapped else "skip-trimal"
     assert receipt["selected"] == name
     for ext in ["nt.fa", "aa.fa", "coverage.json", "provenance/run/manifest.json"]:
@@ -140,7 +140,7 @@ def test_selected_exports_and_receipts(tmp_path, monkeypatch, mapped):
             {"manifest": cfg["manifest"], "status": "completed"},
             tmp_path / "filtered",
             {"A", "B"},
-            {"min_taxa": 2},
+            {"min_samples": 2},
         )
 
 
@@ -151,7 +151,7 @@ def test_no_publication_after_backend_failure(tmp_path, monkeypatch):
         return _fake_stage(operation, parser, options, expected, prefix)
 
     monkeypatch.setattr(post, "_run_stage", run)
-    assert _trial(tmp_path, {"min_taxa": 2})["status"] == "failed"
+    assert _trial(tmp_path, {"min_samples": 2})["status"] == "failed"
     assert not (tmp_path / "filtered.nt.fa").exists()
 
 
@@ -170,7 +170,7 @@ def test_report_uses_selected_retry_and_checks_digest(tmp_path, monkeypatch):
     monkeypatch.setattr(post, "_run_stage", _fake_stage)
     retry = tmp_path / "attempts/new/twig-post/OG1"
     retry.mkdir(parents=True)
-    _trial(retry, {"min_taxa": 2})
+    _trial(retry, {"min_samples": 2})
     saved = retry / "filtered.adaptive.json"
     public = tmp_path / "twig-post/OG1"
     public.mkdir(parents=True)
@@ -196,7 +196,7 @@ def test_report_uses_selected_retry_and_checks_digest(tmp_path, monkeypatch):
     ("state", "expected"),
     [
         ("eligible", "local"),
-        ("below_min_taxa", "configured"),
+        ("below_min_samples", "configured"),
         ("rejected", "configured"),
         ("failed", None),
     ],
@@ -231,14 +231,14 @@ def test_local_candidate_must_pass_final_coverage(
 
     def describe(receipt, prefix, samples, policy):
         result = original(receipt, prefix, samples, policy)
-        if prefix.parent.name == "local" and state == "below_min_taxa":
+        if prefix.parent.name == "local" and state == "below_min_samples":
             result["coverage"] = state
         return result
 
     monkeypatch.setattr(post, "_run_stage", run)
     monkeypatch.setattr(post, "_describe", describe)
     monkeypatch.setattr(local_homology, "_check_blocks", compare)
-    result = _trial(tmp_path, dict(min_taxa=2, check_recovered_blocks=True))
+    result = _trial(tmp_path, dict(min_samples=2, check_recovered_blocks=True))
     assert result["selected"] == expected
     assert (tmp_path / "filtered.nt.fa").exists() == (expected is not None)
     assert (result["status"] == "failed") == (state == "failed")

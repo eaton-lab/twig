@@ -9,7 +9,7 @@ LOCAL_METHODS = ("guarded", "independent-local")
 ENRICHMENT_METHODS = ("macse", *LOCAL_METHODS)
 _RETIRED = {"adaptive", "adaptive-evidence", "local-frame", "independent"}
 _HYBRID_DEFAULTS = {
-    "backbone-min-taxa": 3,
+    "backbone-min-samples": 3,
     "backbone-min-sites": 25,
     "fallback-max-refine-iter": -1,
 }
@@ -95,7 +95,7 @@ def _validate_cds(cds, *, evidence, manual=False):
             "Backbone thresholds and fallback settings require --engine hybrid"
         )
     if (
-        cds.get("backbone-min-taxa", 3) < 2
+        cds.get("backbone-min-samples", 3) < 2
         or cds.get("backbone-min-sites", 25) < 1
         or cds.get("fallback-max-refine-iter", -1) < -1
         or cds.get("max-refine-iter", -1) < -1

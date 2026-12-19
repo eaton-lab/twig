@@ -97,3 +97,45 @@ def deprecation_notice(old: str) -> str:
         f"twig {old} is now twig {RENAMED[old]}. "
         f"The old name still works but will be removed in a later release."
     )
+
+
+# Options renamed when Twig stopped calling samples "taxa". Like the command
+# aliases, the old spellings are rewritten before parsing and stay hidden.
+RENAMED_OPTIONS = {
+    "--min-taxa": "--min-samples",
+    "--min-taxa-map": "--min-samples-map",
+    "--backbone-min-taxa": "--backbone-min-samples",
+    "--taxon-delim": "--assembly-delim",
+    "--taxon-delim-idxs": "--assembly-delim-idxs",
+    "--taxon-delim-join": "--assembly-delim-join",
+    "--affinity-taxon": "--affinity-assembly",
+    "--copies-per-taxon": "--copies-per-assembly",
+    "--rescue-taxa": "--rescue-assemblies",
+}
+
+
+def rename_options(argv: list[str]) -> tuple[list[str], list[str]]:
+    """Rewrite deprecated option names to their replacements.
+
+    Parameters
+    ----------
+    argv : list of str
+        Command-line tokens after the program name.
+
+    Returns
+    -------
+    tuple of (list of str, list of str)
+        The rewritten tokens and one notice per renamed option used.
+    """
+    out, notices = [], []
+    for token in argv:
+        name, eq, value = token.partition("=")
+        if name in RENAMED_OPTIONS:
+            new = RENAMED_OPTIONS[name]
+            notices.append(
+                f"{name} is now {new}. The old name still works but will be "
+                "removed in a later release."
+            )
+            token = new + eq + value
+        out.append(token)
+    return out, notices

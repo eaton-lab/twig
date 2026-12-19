@@ -96,7 +96,7 @@ def test_split_inside_parent_only(tmp_path):
     base = np.array([0] * 6 + [6, 6])
     taxa = np.array([0, 2, 4, 0, 0, 2, 4, 0])
     labels = np.array([0, 0, 0, 3, 3, 3, 3, 7])
-    args = Namespace(large=6, min_taxa=3, min_retained=0.8)
+    args = Namespace(large=6, min_samples=3, min_retained=0.8)
 
     def split(retained):
         return next(
@@ -235,14 +235,14 @@ def test_families_refine_cli(tmp_path, monkeypatch, capsys):
     )
     assert (
         main(
-            "prepare -i samples.tsv -g families/memberships.tsv --min-taxa 3 -o prepared"
+            "prepare -i samples.tsv -g families/memberships.tsv --min-samples 3 -o prepared"
         )
         == 0
     )
     native = tmp_path / "prepared/neighborhoods"
     coverage = _read(native / "annotation-coverage.tsv")
     assert len(coverage) == 3 and all(r["linked"] == "8" for r in coverage)
-    short = "families-refine -i prepared --study-design study.tsv --min-taxa 3 --inflation 1.4 --reuse calibration "
+    short = "families-refine -i prepared --study-design study.tsv --min-samples 3 --inflation 1.4 --reuse calibration "
     assert main(short + "-o nested") == 0
     rows = _read(tmp_path / "nested/study-retention.tsv")
     assert len(rows) == 2 and all(
@@ -270,7 +270,7 @@ def test_training_excludes_test_fold_and_ties_preserve_baseline():
 
 
 def test_scores_include_hgt_gain_and_keep_parents(tmp_path):
-    args = Namespace(min_taxa=3, large=3, min_retained=0.8)
+    args = Namespace(min_samples=3, large=3, min_retained=0.8)
     base = np.array([0, 0, 0, 3, 3, 3])
     samples = ["A", "B", "C", "A", "B", "C"]
     ids = [(t, f"{t}__p{i}") for i, t in enumerate(samples)]

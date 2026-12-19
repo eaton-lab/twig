@@ -7,6 +7,7 @@ from argparse import Namespace
 
 from twig.seqlab.family_workflow import _locked_path
 from twig.utils import TwigError
+from twig.utils.legacy import renamed
 
 
 def _select_align_groups(args):
@@ -29,7 +30,7 @@ def _select_align_groups(args):
 
     root = args.prepared.resolve()
     receipt = json.loads((root / "prepare.json").read_text())
-    policy = receipt.get("orthogroups", {}).get("selection")
+    policy = renamed(receipt.get("orthogroups", {}).get("selection"))
     if not policy:
         raise TwigError("A prepared orthogroup work list is required")
     table = root / "orthogroups" / "selection" / "eligible.tsv"

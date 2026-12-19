@@ -91,7 +91,7 @@ def _search_taxon(args, root, samples, taxon, baits):
         selected = [
             v
             for i, v in enumerate(ranked)
-            if i < args.copies_per_taxon or v[0] in baits
+            if i < args.copies_per_assembly or v[0] in baits
         ]
         keep.update(v[0] for v in selected)
         query_hits[query] = (selected, len(loci))
@@ -118,7 +118,7 @@ def _affinity(tree, tips, focal, donor, local):
     all_tips = set(tips)
     donors = {k for k, v in tips.items() if v["taxon"] == donor}
     if tips[focal]["taxon"] == donor:
-        return "query_belongs_to_affinity_taxon", "", ""
+        return "query_belongs_to_affinity_assembly", "", ""
     options = []
     for node in tree:
         if node.is_root() or node.is_leaf():
@@ -199,7 +199,7 @@ def _neighbor_trees(args, root, samples, genes):
         _table(wd / "tips.tsv", "tip taxon protein gene bitscore", tips.values())
         (wd / "homologs.fa").write_text("".join(fasta))
         taxa = {v["taxon"] for v in tips.values()}
-        donor_hits = sum(v["taxon"] == args.affinity_taxon for v in tips.values())
+        donor_hits = sum(v["taxon"] == args.affinity_assembly for v in tips.values())
         support, members, tree = "", "", ""
         if not q["protein"]:
             state = "no_linked_protein"
@@ -228,7 +228,7 @@ def _neighbor_trees(args, root, samples, genes):
                 wd / "tree.nwk",
             )
             state, support, members = _assess_tree(
-                wd / "tree.nwk", tips, focal, args.affinity_taxon, local
+                wd / "tree.nwk", tips, focal, args.affinity_assembly, local
             )
             tree = f"trees/{key}/tree.nwk"
         return {

@@ -479,7 +479,7 @@ def _setting_use(stage, key, profile, stages, engine):
                 else "inactive"
             )
         if key in {
-            "backbone-min-taxa",
+            "backbone-min-samples",
             "backbone-min-sites",
             "fallback-max-refine-iter",
         }:
@@ -492,7 +492,7 @@ def _setting_use(stage, key, profile, stages, engine):
             else:
                 flag = (
                     "backbone_taxon_check"
-                    if key == "backbone-min-taxa"
+                    if key == "backbone-min-samples"
                     else "backbone_site_check"
                 )
                 if flag not in engine:
@@ -628,9 +628,11 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
             report = directory / "filtered.coverage.json"
             if report.is_file():
                 coverage = json.loads(report.read_text())["coverage_status"]
-            elif retained and policy.get("min_taxa") is not None:
+            elif retained and policy.get("min_samples") is not None:
                 coverage = (
-                    "eligible" if len(taxa) >= policy["min_taxa"] else "below_min_taxa"
+                    "eligible"
+                    if len(taxa) >= policy["min_samples"]
+                    else "below_min_samples"
                 )
             informative = _informative_sites(retained)
             counts = {

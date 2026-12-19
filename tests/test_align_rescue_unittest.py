@@ -50,13 +50,15 @@ def _fixture(root: Path, *, baseline_full: bool = False):
     roster = archive / "samples.tsv"
     roster.write_text("taxon\nA\nB\nC\nD\nE\n")
     rule = archive / "coverage.tsv"
-    rule.write_text("group\tmin_taxa\ttaxa\nbackground\t4\tA,B,C,D\nfocal\t1\tE\n")
+    rule.write_text(
+        "group\tmin_samples\tsamples\nbackground\t4\tA,B,C,D\nfocal\t1\tE\n"
+    )
     artifacts = [
         {"role": role, "path": path.name, "sha256": _sha256(path)}
         for role, path in (
             ("input", raw),
             ("final_export", stored_final),
-            ("min_taxa_map", rule),
+            ("min_samples_map", rule),
             ("coverage_samples", roster),
         )
     ]
@@ -66,7 +68,7 @@ def _fixture(root: Path, *, baseline_full: bool = False):
                 workflow="align_post",
                 status="completed",
                 parameters={
-                    "min_taxa_map": str(rule),
+                    "min_samples_map": str(rule),
                     "samples": str(roster),
                     "min_pair_overlap": 23,
                 },

@@ -15,7 +15,14 @@ from argparse import SUPPRESS, Action, ArgumentParser
 from textwrap import dedent
 
 from .help import WorkflowHelpFormatter
-from .names import RENAMED, deprecation_notice, internal_name, public_name, public_text
+from .names import (
+    RENAMED,
+    deprecation_notice,
+    internal_name,
+    public_name,
+    public_text,
+    rename_options,
+)
 
 THREAD_ENV_VARS = (
     "OMP_NUM_THREADS",
@@ -214,6 +221,15 @@ def main(cmd: str | None = None) -> int:
         set_log_level("INFO")
         logger.warning(deprecation_notice(argv[0]))
         argv[0] = RENAMED[argv[0]]
+    argv, notices = rename_options(argv)
+    if notices:
+        from loguru import logger
+
+        from twig.utils import set_log_level
+
+        set_log_level("INFO")
+        for notice in notices:
+            logger.warning(notice)
     selected = argv[0] if argv else None
     parser = setup_parsers()
     # Modes are keyed by internal parent names.

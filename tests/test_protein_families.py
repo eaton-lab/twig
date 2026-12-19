@@ -307,7 +307,7 @@ def test_all_unassigned_handoff(tmp_path):
     prepared = tmp_path / "prepared"
     assert (
         main(
-            f"prepare --samples {manifest} --groups {groups} --min-taxa 2 -o {prepared}"
+            f"prepare --samples {manifest} --groups {groups} --min-samples 2 -o {prepared}"
         )
         == 0
     )

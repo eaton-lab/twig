@@ -22,6 +22,7 @@ from twig.seqlab.family_workflow import _load_panel, _locked_path
 from twig.seqlab.protein_identity import _encode, _sample_rows
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import renamed
 
 
 def _log(message):
@@ -30,12 +31,14 @@ def _log(message):
 
 def _targets(args, groups, samples):
     if args.targets:
-        if args.groups or args.rescue_taxa:
-            raise TwigError("Choose --targets or --groups with --rescue-taxa")
+        if args.groups or args.rescue_assemblies:
+            raise TwigError("Choose --targets or --groups with --rescue-assemblies")
         rows = list(_rows(args.targets))
         pairs = [(r.get("family"), r.get("taxon")) for r in rows]
     else:
-        pairs = [(g, t) for g in args.groups or [] for t in args.rescue_taxa or []]
+        pairs = [
+            (g, t) for g in args.groups or [] for t in args.rescue_assemblies or []
+        ]
     if not pairs or len(set(pairs)) != len(pairs):
         raise TwigError("Supply one or more distinct family/taxon rescue requests")
     for g, t in pairs:
@@ -264,7 +267,7 @@ def _trial_prepared(work, prepared, prep, group, records, parents, candidate, ta
         isoform_parent_map_sha256=digest_file(parent) if parents else "",
     )
     _write_table(selection, [row], row)
-    policy = dict(prep["orthogroups"]["selection"])
+    policy = renamed(dict(prep["orthogroups"]["selection"]))
     policy.update(eligible_sha256=digest_file(selection))
     receipt = {
         k: prep[k]

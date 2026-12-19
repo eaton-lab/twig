@@ -693,8 +693,8 @@ def _load_coverage(map_path, samples_path):
         {
             "samples": str(samples_path.resolve()),
             "samples_sha256": pin,
-            "min_taxa_map": str(map_path.resolve()),
-            "min_taxa_map_sha256": map_pin,
+            "min_samples_map": str(map_path.resolve()),
+            "min_samples_map_sha256": map_pin,
         },
     )
 
@@ -709,11 +709,11 @@ def _report_coverage(prefix, alignment, names, roster, rules, inputs):
         "alignment_sha256": _sha256(alignment),
         "retained_sequences": len(names),
         "retained_taxa": sorted(taxa),
-        "coverage_status": "below_min_taxa" if failed else "eligible",
+        "coverage_status": "below_min_samples" if failed else "eligible",
         "failed_coverage_groups": failed,
         "coverage_groups": {
             name: {
-                "min_taxa": minimum,
+                "min_samples": minimum,
                 "taxa": sorted(samples),
                 "retained_taxa": sorted(taxa & samples),
                 "observed": counts[name],
@@ -777,10 +777,10 @@ def run_align_post(args, *, local_mask=None, taxon_map=None):
         args.subsample_tree.exists() and args.subsample_tree.is_file()
     ):
         raise TwigError(f"{args.subsample_tree} not found")
-    coverage_map = getattr(args, "min_taxa_map", None)
+    coverage_map = getattr(args, "min_samples_map", None)
     samples_path = getattr(args, "samples", None)
     if bool(coverage_map) != bool(samples_path):
-        raise TwigError("Supply --min-taxa-map and --samples together")
+        raise TwigError("Supply --min-samples-map and --samples together")
 
     # only one or the other allowed
     nargs = len([i for i in [args.exclude, args.subsample, args.subsample_tree] if i])
@@ -810,7 +810,7 @@ def run_align_post(args, *, local_mask=None, taxon_map=None):
             except OSError as error:
                 raise TwigError(str(error)) from error
             _retained_taxa(seqs0, roster)
-            capture_artifact(coverage_map, "min_taxa_map")
+            capture_artifact(coverage_map, "min_samples_map")
             capture_artifact(samples_path, "coverage_samples")
 
         # FILTER TO OPTIONALLY SUBSAMPLE -> tmp.msa.nt.fa

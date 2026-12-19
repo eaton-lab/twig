@@ -431,7 +431,7 @@ def run_hgt_evidence(args: Namespace) -> None:
 
         if set(vars(args)).intersection(_DEFAULTS) or any(
             getattr(args, k, None) is not None
-            for k in ("samples", "parent_maps", "neighborhood", "affinity_taxon")
+            for k in ("samples", "parent_maps", "neighborhood", "affinity_assembly")
         ):
             raise TwigError(
                 "--export-report uses saved settings. Omit analysis inputs and search options."
@@ -454,8 +454,10 @@ def run_hgt_evidence(args: Namespace) -> None:
         from twig.hgt.block_compare import _compare_block
 
         return _compare_block(args)
-    if getattr(args, "neighborhood", None) or getattr(args, "affinity_taxon", None):
-        raise TwigError("--neighborhood and --affinity-taxon require --compare-block")
+    if getattr(args, "neighborhood", None) or getattr(args, "affinity_assembly", None):
+        raise TwigError(
+            "--neighborhood and --affinity-assembly require --compare-block"
+        )
     for tool in ("diamond", args.miniprot):
         if not shutil.which(tool):
             raise TwigError(f"Executable unavailable: {tool}")

@@ -91,7 +91,7 @@ def test_phased_cli_roundtrip(tmp_path, mode):
         options = f"--scoring {mode}"
     assert main(f"families -s {hits} {options} -o {fam}") == 0
     command = (
-        f"prepare --samples {manifest} --groups {fam}/memberships.tsv --min-taxa 2"
+        f"prepare --samples {manifest} --groups {fam}/memberships.tsv --min-samples 2"
     )
     assert main(f"{command} -o {prep}") == 0
     with (prep / "orthogroups/manifest.tsv").open() as stream:
@@ -101,10 +101,10 @@ def test_phased_cli_roundtrip(tmp_path, mode):
     from twig.seqlab.alignment_exclusions import _coverage
 
     rule = tmp_path / "coverage.tsv"
-    rule.write_text("group\tmin_taxa\ttaxa\nrequired\t1\tA\nother\t1\t@others\n")
+    rule.write_text("group\tmin_samples\tsamples\nrequired\t1\tA\nother\t1\t@others\n")
     assert (
         main(
-            f"prepare -i {manifest} -g {fam}/memberships.tsv --min-taxa-map {rule} -o {prep}-map"
+            f"prepare -i {manifest} -g {fam}/memberships.tsv --min-samples-map {rule} -o {prep}-map"
         )
         == 0
     )

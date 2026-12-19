@@ -53,7 +53,7 @@ _OPTIONS = {
             "max-refine-iter",
             "engine",
             "backbone-strategy",
-            "backbone-min-taxa",
+            "backbone-min-samples",
             "backbone-min-sites",
             "fallback-max-refine-iter",
             "fallback-on-enrichment-error",
@@ -123,7 +123,7 @@ def _value(stage, key, raw, *, cli=False):
                 "min-homology-coverage": 1,
                 "max-refine-iter": -1,
                 "fallback-max-refine-iter": -1,
-                "backbone-min-taxa": 2,
+                "backbone-min-samples": 2,
                 "backbone-min-sites": 1,
             }.get(key, 0)
             if value < minimum:

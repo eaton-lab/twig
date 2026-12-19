@@ -197,21 +197,24 @@ def test_public_worked_commands_cover_the_shipped_panel():
     assert len(copies) == options["align-calibrate"].sample_size == 200
     assert max(copies.values()) <= options["align-calibrate"].max_members
     root = docs / "examples/public-200"
-    with (root / options["prepare"].min_taxa_map).open() as f:
+    with (root / options["prepare"].min_samples_map).open() as f:
         rules = list(csv.DictReader(f, delimiter="\t"))
-    assert options["prepare"].min_taxa is None
-    assert [r["min_taxa"] for r in rules] == ["3", "3", "10"]
-    named = {t for r in rules if r["taxa"] != "@others" for t in r["taxa"].split(",")}
+    assert options["prepare"].min_samples is None
+    assert [r["min_samples"] for r in rules] == ["3", "3", "10"]
+    named = {
+        t for r in rules if r["samples"] != "@others" for t in r["samples"].split(",")
+    }
     all_taxa = set.union(*taxa.values())
     assert named <= all_taxa
     for rule in rules:
         members = (
             all_taxa - named
-            if rule["taxa"] == "@others"
-            else set(rule["taxa"].split(","))
+            if rule["samples"] == "@others"
+            else set(rule["samples"].split(","))
         )
         assert all(
-            len(present & members) >= int(rule["min_taxa"]) for present in taxa.values()
+            len(present & members) >= int(rule["min_samples"])
+            for present in taxa.values()
         )
     assert options["align-calibrate"].vary == [
         "align-cds.engine=hybrid,macse",

@@ -381,7 +381,7 @@ def test_slurm_resume_split_review(tmp_path, monkeypatch):
     assert twig("align -o COPIES --finalize") == 0
     assert Path("COPIES/families.tsv").read_text().count("completed") == 2
     record, _ = _family(
-        Path("COPIES").resolve(), "OG1.1", {"min_taxa": 1}, terminal_detail=True
+        Path("COPIES").resolve(), "OG1.1", {"min_samples": 1}, terminal_detail=True
     )
     assert record["locus_evidence"]["parent"] == "OG1"
     assert len(record["seqs"]) == 5

@@ -17,8 +17,8 @@ from twig.utils.provenance_schema import _atomic_json, digest_file
 def test_window_requires_same_copies_and_outgroup():
     policy = {
         "coverage_groups": {
-            "out": {"min_taxa": 1, "taxa": ["O"]},
-            "ingroup": {"min_taxa": 2, "taxa": ["A", "B"]},
+            "out": {"min_samples": 1, "taxa": ["O"]},
+            "ingroup": {"min_samples": 2, "taxa": ["A", "B"]},
         }
     }
     taxa = {"o": "O", "a": "A", "b": "B", "a2": "A"}
@@ -35,7 +35,7 @@ def test_window_requires_same_copies_and_outgroup():
     seq["b"] = "X" * 60
     assert _assess_core(seq, taxa, set(seq), policy)["failed_groups"] == ["ingroup"]
     assert (
-        _assess_core({"s": "V" * 24}, {"s": "S"}, {"s"}, {"min_taxa": 1})["status"]
+        _assess_core({"s": "V" * 24}, {"s": "S"}, {"s"}, {"min_samples": 1})["status"]
         == "warning"
     )
 
@@ -58,7 +58,7 @@ def test_independent_input_pins(tmp_path, monkeypatch):
     monkeypatch.setattr(
         align,
         "_load_panel",
-        lambda *a, **k: ({"OG1": None}, {"min_taxa": 1}, [], selection[0]),
+        lambda *a, **k: ({"OG1": None}, {"min_samples": 1}, [], selection[0]),
     )
     monkeypatch.setattr(align, "_run_panel", lambda *a, **k: [])
     profile = tmp_path / "profile.json"
@@ -159,7 +159,7 @@ def test_unavailable_guide_keeps_original(tmp_path, monkeypatch):
         raise TwigError("guide executable failed")
 
     monkeypatch.setattr(shared_core, "_protein_msa", failed)
-    result = shared_core._write_core(source, {"min_taxa": 2})
+    result = shared_core._write_core(source, {"min_samples": 2})
     assert result["status"] == "unassessed" and result["reasons"] == [
         "guide_unavailable"
     ]

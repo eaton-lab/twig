@@ -641,14 +641,13 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
     )
     parser.description = _command_outline(
         "search proteins across samples with DIAMOND",
-        "Supply one row per sample with taxon and pep columns. Twig runs "
-        "DIAMOND blastp in both directions between samples and within each "
-        "sample by default (N^2 searches).",
+        "Pass the sample sheet written by twig ingest. Twig runs DIAMOND "
+        "blastp in both directions between assemblies and within each "
+        "assembly by default (N^2 searches).",
         "Twig uses --more-sensitive with an E-value cutoff of 0.001. "
         "DIAMOND applies its target limit per query protein in each target "
-        "sample. The hit tables store query IDs, target IDs and bit scores.",
-        "For phased assemblies add unique sample IDs, individual and "
-        "haplotype. Repeat the biological taxon for each assembly.",
+        "assembly. The hit tables store query IDs, target IDs and bit scores.",
+        "Each haplotype of a phased sample is searched as its own assembly.",
         "Pass the completed search directory to twig families. Use the same "
         "output directory and settings to resume an interrupted search.",
     )
@@ -659,7 +658,7 @@ def get_parser_diamond_pw(parser: ArgumentParser | None = None) -> ArgumentParse
         "-i",
         "--samples",
         type=Path,
-        help="TSV with taxon and pep columns. Relative PEP paths start at the TSV directory.",
+        help="Sample sheet written by twig ingest.",
         metavar="TSV",
     )
     io.add_argument(
@@ -832,8 +831,8 @@ def get_parser_families(parser: ArgumentParser | None = None) -> ArgumentParser:
         "within-sample searches. Twig normalizes DIAMOND bit scores and uses "
         "reciprocal best hits to set thresholds for the graph that MCL clusters.",
         "The default pair-fit scoring estimates a length correction for each "
-        "ordered taxon pair. For phased inputs Twig pools assembly hits by "
-        "taxon before scoring and preserves assembly IDs. MCL inflation defaults to 1.2.",
+        "ordered sample pair. For phased inputs Twig pools assembly hits by "
+        "sample before scoring and preserves assembly IDs. MCL inflation defaults to 1.2.",
         "Use memberships.tsv with twig prepare --groups. It includes "
         "unassigned proteins with a blank family ID.",
     )
@@ -917,7 +916,7 @@ def get_parser_families_refine(
                 -i search/ \
                 -f families/ \
                 -o calibration/ \
-                --min-taxa 6
+                --min-samples 6
 
               twig families-refine \
                 -i prepared/ \
@@ -927,14 +926,14 @@ def get_parser_families_refine(
                 --threads 4
 
             Study design
-              Give one named contrast per row and comma-separated taxon IDs.
-              Terminal mode includes the other focal taxa among relatives.
-              Ancestral mode omits them from both hit pools. Focal taxa may
+              Give one named contrast per row and comma-separated sample IDs.
+              Terminal mode includes the other focal samples among relatives.
+              Ancestral mode omits them from both hit pools. Focal samples may
               recur in different contrasts. All copies stay in the family.
 
             Cross-clade comparison groups
-              A and B are focal taxa. Each uses the other and C,D as
-              relatives. Remaining taxa supply the distant comparisons.
+              A and B are focal samples. Each uses the other and C,D as
+              relatives. Remaining samples supply the distant comparisons.
               Alternatively pass four protein IDs per row in --hgt-cases.
 
             Workflow and output files
@@ -1008,10 +1007,10 @@ def get_parser_families_refine(
         help="MCL grid (default: %(default)s).",
     )
     grid.add_argument(
-        "--min-taxa",
+        "--min-samples",
         type=int,
         default=2,
-        help="Biological taxa per eligible group (default: %(default)s).",
+        help="Samples per eligible group (default: %(default)s).",
     )
     grid.add_argument(
         "--large",
@@ -1615,7 +1614,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         "align-pre: trim CDS and choose isoform representatives",
         "Run on one family after twig prepare and before twig align-cds. "
         "For a full run, twig align calls this step for each eligible family.",
-        "Homolog-blocks uses evidence from other taxa to trim poorly supported "
+        "Homolog-blocks uses evidence from other assemblies to trim poorly supported "
         "sequence. For MACSE pretrimming, use --trim-method macse.",
     )
 
@@ -1658,7 +1657,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         "--trim-method",
         choices=("macse", "homolog-blocks"),
         default=None,
-        help="Fragment trimmer (default: homolog-blocks). Homolog-blocks uses DIAMOND hits from other taxa.",
+        help="Fragment trimmer (default: homolog-blocks). Homolog-blocks uses DIAMOND hits from other assemblies.",
     )
     trim.add_argument(
         "--prepared",
@@ -1718,7 +1717,7 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         type=int,
         metavar="int",
         default=3,
-        help="Homology quorum (distinct peer taxa with homolog-blocks) [%(default)s].",
+        help="Homology quorum (distinct peer assemblies with homolog-blocks) [%(default)s].",
     )
     trim.add_argument(
         "-ti",
@@ -1759,43 +1758,43 @@ def get_parser_align_pre(parser: ArgumentParser | None = None) -> ArgumentParser
         "--isoform-group-rules",
         type=Path,
         metavar="path",
-        help=r"per-taxon TSV (<taxon> <delim> <idx>); group by text left of that idx-th delimiter",
+        help=r"per-assembly TSV (<assembly> <delim> <idx>); group by text left of that idx-th delimiter",
     )
     pruning.add_argument(
         "--isoform-naming-rules",
         type=Path,
         metavar="path",
-        help="TSV with taxon/pattern columns; full-match source protein IDs using a named gene capture",
+        help="TSV with assembly/pattern columns; full-match source protein IDs using a named gene capture",
     )
     pruning.add_argument(
         "--isoform-parent-map",
         type=Path,
         metavar="path",
-        help="TSV with protein_id, taxon, contig, and gene_id columns; keep unmapped IDs separate",
+        help="TSV with protein_id, assembly, contig, and gene_id columns; keep unmapped IDs separate",
     )
     pruning.add_argument(
         "-d",
-        "--taxon-delim",
+        "--assembly-delim",
         type=str,
         metavar="str",
-        help="optional taxon-scope delimiter before isoform grouping; affects per-taxon grouping only",
+        help="optional assembly-scope delimiter before isoform grouping; affects per-assembly grouping only",
     )
     pruning.add_argument(
         "-di",
-        "--taxon-delim-idxs",
+        "--assembly-delim-idxs",
         type=int,
         metavar="int",
         nargs="+",
         default=[0],
-        help="token indices used to build taxon scope keys after --taxon-delim split",
+        help="token indices used to build assembly scope keys after --assembly-delim split",
     )
     pruning.add_argument(
         "-dj",
-        "--taxon-delim-join",
+        "--assembly-delim-join",
         type=str,
         metavar="str",
         default="-",
-        help="join string for taxon scope keys (used only when --taxon-delim is set)",
+        help="join string for assembly scope keys (used only when --assembly-delim is set)",
     )
     pruning.add_argument(
         "-ml",
@@ -1902,7 +1901,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
         "The default hybrid preset uses reviewed homolog-blocks to trim CDS, "
         "MAFFT for intact copies, and MACSE for uncertain copies or "
         "families with an inadequate backbone. Twig uses trimAl and "
-        "rechecks taxon coverage.",
+        "rechecks sample coverage.",
         "With copy evidence, Twig screens transcript switches before isoform "
         "selection and withholds strong candidates. See locus-inputs/copy-switches.tsv.",
         "Inspect families.tsv and copies.tsv for alignment outcomes.",
@@ -2014,7 +2013,7 @@ def get_parser_align(parser: ArgumentParser | None = None) -> ArgumentParser:
     checks.add_argument(
         "--check-alignment-blocks",
         action="store_true",
-        help="With --adaptive-post, scan the winner for weak blocks and protect close-taxon signal.",
+        help="With --adaptive-post, scan the winner for weak blocks and protect signal from closely related samples.",
     )
     checks.add_argument(
         "--homology-preview",
@@ -2407,7 +2406,7 @@ def get_parser_align_rescue(parser: ArgumentParser | None = None) -> ArgumentPar
     parser = command_parser(parser, "align-rescue", description)
     io = parser.add_argument_group("Input and output")
     trial = parser.add_argument_group("Rescue trial")
-    coverage = parser.add_argument_group("Taxon coverage")
+    coverage = parser.add_argument_group("Sample coverage")
     io.add_argument(
         "-i", "--input", type=Path, required=True, help="prepared orthogroup CDS FASTA"
     )
@@ -2437,7 +2436,7 @@ def get_parser_align_rescue(parser: ArgumentParser | None = None) -> ArgumentPar
     trial.add_argument(
         "--review-all-loci",
         action="store_true",
-        help="Review excluded gene parents across all taxa, including represented taxa",
+        help="Review excluded gene parents across all samples, including represented samples",
     )
     trial.add_argument(
         "--candidates",
@@ -2455,9 +2454,9 @@ def get_parser_align_rescue(parser: ArgumentParser | None = None) -> ArgumentPar
         help="coverage sample roster (default: use the baseline's archived roster)",
     )
     coverage.add_argument(
-        "--min-taxa-map",
+        "--min-samples-map",
         type=Path,
-        help="TSV: group, min_taxa, taxa (names or @others).",
+        help="TSV: group, min_samples, samples (names or @others).",
     )
     trial.add_argument(
         "--mafft",
@@ -2573,11 +2572,11 @@ def get_parser_align_cds(parser: ArgumentParser | None = None) -> ArgumentParser
         help="MAFFT protein backbone [auto]. Fast uses one guide tree and no refinement.",
     )
     align.add_argument(
-        "--backbone-min-taxa",
+        "--backbone-min-samples",
         type=int,
-        default=_HYBRID_DEFAULTS["backbone-min-taxa"],
+        default=_HYBRID_DEFAULTS["backbone-min-samples"],
         metavar="N",
-        help="Hybrid: minimum independent backbone taxa [%(default)s].",
+        help="Hybrid: minimum independent backbone samples [%(default)s].",
     )
     align.add_argument(
         "--backbone-min-sites",
@@ -2801,8 +2800,8 @@ def get_parser_align_refine(parser: ArgumentParser | None = None) -> ArgumentPar
         "align-refine  |  Experimental insertion boundary review",
         "Audit one unfiltered CDS alignment between conserved codons. "
         "Compare local gap placements using flanking similarity and "
-        "independent pairs of taxa. Each sample prefix before __ counts "
-        "as one taxon. Unscoped identifiers count as separate taxa.",
+        "independent pairs of samples. Each assembly prefix before __ counts "
+        "as one sample. Unscoped identifiers count as separate samples.",
         "Inspect intervals.tsv and audit.json first. Request --realign "
         "to write a separate candidate FASTA. No residues are removed. "
         "This trial does not change twig align or its defaults.",
@@ -2886,9 +2885,9 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
         help="output prefix; writes {prefix}.nt.fa and {prefix}.aa.fa",
     )
 
-    coverage = parser.add_argument_group("Final Taxon Coverage")
+    coverage = parser.add_argument_group("Final sample coverage")
     coverage.add_argument(
-        "--min-taxa-map",
+        "--min-samples-map",
         type=Path,
         metavar="TSV",
         help="report final coverage using the same named coverage rules as twig prepare",
@@ -2897,7 +2896,7 @@ def get_parser_align_post(parser: ArgumentParser | None = None) -> ArgumentParse
         "--samples",
         type=Path,
         metavar="TSV",
-        help="original twig prepare sample manifest, required with --min-taxa-map",
+        help="original twig prepare sample manifest, required with --min-samples-map",
     )
 
     select = parser.add_argument_group("Selection")
@@ -3082,7 +3081,7 @@ def get_parser_tree_root(parser: ArgumentParser | None = None) -> ArgumentParser
     )
     result.description = _command_outline(
         "root full-family gene trees against a rooted species tree",
-        "Start with a completed twig tree-infer project. Twig maps each retained copy to its taxon and scores every candidate root edge using ToyTree reconciliation.",
+        "Start with a completed twig tree-infer project. Twig maps each retained copy to its sample and scores every candidate root edge using ToyTree reconciliation.",
         "Each family receives one displayed rooted tree and a table of costs for every edge. Inspect tied minima before using the displayed root to interpret duplications or discordance.",
     )
     io = result.add_argument_group("Input and output")
@@ -3102,7 +3101,7 @@ def get_parser_tree_root(parser: ArgumentParser | None = None) -> ArgumentParser
         type=Path,
         metavar="NEWICK",
         required=True,
-        help="Rooted species tree with exact taxon labels.",
+        help="Rooted species tree whose tips are sample IDs.",
     )
     io.add_argument(
         "-o",
@@ -3318,8 +3317,8 @@ def get_parser_species_tree(parser: ArgumentParser | None = None) -> ArgumentPar
     )
     p.description = _command_outline(
         "estimate a species tree across gene families",
-        "Start with a completed twig tree-infer project. Twig verifies each gene tree and reads the taxon for every included tip from copies.tsv.",
-        "ASTRAL uses families with one retained copy per represented taxon. ASTRAL-Pro includes both single-copy and multicopy families. Each fit requires at least four distinct taxa per family.",
+        "Start with a completed twig tree-infer project. Twig verifies each gene tree and reads the sample for every included tip from copies.tsv.",
+        "ASTRAL uses families with one retained copy per represented sample. ASTRAL-Pro includes both single-copy and multicopy families. Each fit requires at least four distinct samples per family.",
         "Inspect families.tsv for inclusion decisions and each method's species.nwk for the inferred tree.",
     )
     io = p.add_argument_group("Input and output")
@@ -3347,16 +3346,16 @@ def get_parser_species_tree(parser: ArgumentParser | None = None) -> ArgumentPar
         help="Species-tree estimator (default: %(default)s runs ASTRAL and ASTRAL-Pro).",
     )
     fit.add_argument(
-        "--min-taxa",
+        "--min-samples",
         type=int,
         default=4,
         metavar="N",
-        help="Minimum distinct taxa per gene tree (default: %(default)s).",
+        help="Minimum distinct samples per gene tree (default: %(default)s).",
     )
     fit.add_argument(
         "--outgroup",
         metavar="TAXON",
-        help="Root each estimate on this exact taxon (default: unrooted).",
+        help="Root each estimate on this exact sample (default: unrooted).",
     )
     exe = p.add_argument_group("Execution")
     exe.add_argument(
@@ -3950,7 +3949,7 @@ def get_parser_filter_concat(parser: ArgumentParser | None = None) -> ArgumentPa
             -------------------------------------------------------------------
             | filter-concat: filter loci and concatenate to .fa/.phy/.nex
             -------------------------------------------------------------------
-            | Reads aligned fasta loci, parses taxon names from sequence labels,
+            | Reads aligned fasta loci, parses sample names from sequence labels,
             | excludes non-single-copy loci, filters loci by sample coverage,
             | and concatenates retained loci into one supermatrix. If IMAP is
             | provided, filters can be applied over IMAP groups/populations.
@@ -4015,13 +4014,13 @@ def get_parser_filter_concat(parser: ArgumentParser | None = None) -> ArgumentPa
         help="optional output file listing per-locus partition ranges",
     )
 
-    parsing = parser.add_argument_group("Taxon Parsing")
+    parsing = parser.add_argument_group("Sample name parsing")
     parsing.add_argument(
         "-d",
         "--delim",
         type=str,
         metavar="str",
-        help="delimiter used to parse taxon names from sequence labels",
+        help="delimiter used to parse sample names from sequence labels",
     )
     parsing.add_argument(
         "-di",
@@ -4038,7 +4037,7 @@ def get_parser_filter_concat(parser: ArgumentParser | None = None) -> ArgumentPa
         type=str,
         metavar="str",
         default="-",
-        help="join string used for parsed taxon names",
+        help="join string used for parsed sample names",
     )
 
     filt = parser.add_argument_group("Locus Filters")
@@ -4049,7 +4048,7 @@ def get_parser_filter_concat(parser: ArgumentParser | None = None) -> ArgumentPa
         type=int,
         metavar="int",
         default=4,
-        help="minimum taxa (or IMAP groups) required for a retained locus [%(default)s]",
+        help="minimum samples (or IMAP groups) required for a retained locus [%(default)s]",
     )
     mx.add_argument(
         "-M",
@@ -4108,7 +4107,7 @@ def get_parser_isoform_map(parser=None) -> ArgumentParser:
         "--samples",
         type=Path,
         metavar="TSV",
-        help="manifest with taxon and gff columns; paths relative to the manifest",
+        help="manifest with id and gff columns; paths relative to the manifest",
     )
     parser.add_argument(
         "--protein-crosswalk",
@@ -4186,15 +4185,15 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
               twig prepare -o prepared/ --finalize
 
             Sample manifest
-              Supply taxon and the available cds, pep, gff or genome paths.
-              For phased inputs use a unique sample per assembly, repeat
-              taxon and individual, and specify haplotype for each phase.
-              Coverage rules count biological taxa once across assemblies.
+              Pass the sample sheet written by twig ingest. Each id is one
+              sample; give each haplotype of a phased sample its own row with
+              the same id and a haplotype label. Coverage rules count each
+              sample once across its assemblies.
               Use source_kind=transcriptome for assemblies of expressed transcripts.
               Optional columns include transcripts and assembler_parent_map.
-              A reference row takes taxon, genome, gff, cds, pep and optional id_map.
+              A reference row takes id, genome, gff, cds, pep and optional id_map.
               Use reference_role=anchor or supplemental for automatic mapping.
-              Mark study genomes directly in samples.tsv to keep them as study taxa.
+              Mark study genomes directly in samples.tsv to keep them as study samples.
               If GFF aliases do not link the reference FASTAs, supply an id_map TSV
               with transcript_id, cds_id and protein_id columns.
 
@@ -4219,7 +4218,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
     )
     io = parser.add_argument_group("Input and output")
     groups = parser.add_argument_group("Family membership")
-    rules = parser.add_argument_group("Taxon coverage")
+    rules = parser.add_argument_group("Sample coverage")
     runtime = parser.add_argument_group("Execution")
     source = io.add_mutually_exclusive_group()
     source.add_argument(
@@ -4233,7 +4232,7 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
         "--samples",
         type=Path,
         metavar="TSV",
-        help="Taxon labels and input file paths.",
+        help="Sample sheet written by twig ingest.",
     )
     io.add_argument(
         "-o",
@@ -4271,16 +4270,16 @@ def get_parser_prepare(parser: ArgumentParser | None = None) -> ArgumentParser:
     )
     coverage = rules.add_mutually_exclusive_group()
     coverage.add_argument(
-        "--min-taxa",
+        "--min-samples",
         type=int,
         metavar="N",
-        help="Minimum taxa per eligible family (default: 1 without --min-taxa-map).",
+        help="Minimum samples per eligible family (default: 1 without --min-samples-map).",
     )
     coverage.add_argument(
-        "--min-taxa-map",
+        "--min-samples-map",
         type=Path,
         metavar="TSV",
-        help="TSV: group, min_taxa, taxa (names or @others).",
+        help="TSV: group, min_samples, samples (names or @others).",
     )
     runtime.add_argument(
         "--batches",
@@ -4548,7 +4547,7 @@ def get_parser_align_resolve(parser: ArgumentParser | None = None) -> ArgumentPa
     p.description = _command_outline(
         "align-resolve",
         "Group intact pretrimmed copies using a protein word distance guide. Keep uncertain copies in the ledger. Blocks are computational proposals only. No family tree, alignment or review decision is replaced.",
-        "Optionally favor cuts that preserve the same species branches in both blocks. Use a Newick tree with biological taxon labels. Tip placement remains sequence-based. Review members.tsv and preview.json before interpreting any subdivision.",
+        "Optionally favor cuts that preserve the same species branches in both blocks. Use a Newick tree whose tips are sample IDs. Tip placement remains sequence-based. Review members.tsv and preview.json before interpreting any subdivision.",
     )
     p.add_argument(
         "-i",

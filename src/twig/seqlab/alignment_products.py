@@ -73,7 +73,7 @@ def _stage_outputs(args, stage):
         return (
             [".nt.fa", ".aa.fa"]
             + ([".local-post.json"] if getattr(args, "local_post", False) else [])
-            + ([".coverage.json"] if getattr(args, "min_taxa_map", None) else [])
+            + ([".coverage.json"] if getattr(args, "min_samples_map", None) else [])
         )
     outputs = [""]
     if stage == "pre":

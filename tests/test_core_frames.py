@@ -186,7 +186,7 @@ def test_independent_insertions_and_terminal_stop():
 @pytest.mark.parametrize("method", ["macse", "addfragments"])
 def test_fixed_core_scoring_excludes_other_additions_and_masked_codons(method):
     taxa = {n + "__1": n for n in "ABC"}
-    settings = {"backbone-min-sites": 2, "backbone-min-taxa": 3}
+    settings = {"backbone-min-sites": 2, "backbone-min-samples": 3}
     guide = {"overlap": 0.5, "identity": 0.4, "taxon_map": {"alias": "A"}}
     expanded = dict.fromkeys(taxa, "MAAAAA--")
     expanded.update(

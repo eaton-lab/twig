@@ -35,11 +35,11 @@ def _block(root):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(v)
     stats = dict(
-        affinity_taxon="B",
+        affinity_assembly="B",
         neighborhood="<locus>",
         min_coverage=65,
         min_identity=40,
-        copies_per_taxon=3,
+        copies_per_assembly=3,
         samples="/private/list",
     )
     (root / "run.json").write_text(

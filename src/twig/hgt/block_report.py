@@ -98,14 +98,14 @@ def _report(
     tested = {r["query"] for r in validation}
     for row in trees:
         if row["tree"]:
-            _draw(root, row, args.affinity_taxon, local)
+            _draw(root, row, args.affinity_assembly, local)
         if row["query"] in tested:
-            _draw(root, row, args.affinity_taxon, local, validation=True)
+            _draw(root, row, args.affinity_assembly, local, validation=True)
     inferred = sum(bool(r["tree"]) for r in trees)
     lines = [
         "<!doctype html><html lang=en><meta charset=utf-8><meta name='viewport' content='width=device-width, initial-scale=1'><title>Twig | Block comparison</title><style>body{font:16px system-ui;line-height:1.5;max-width:1100px;margin:3rem auto;padding:0 1rem;color:#203340}h1,h2{line-height:1.2}table{border-collapse:collapse;font-size:14px;margin:1rem 0;width:100%}td,th{text-align:left;border-bottom:1px solid #ccd9db;padding:.4rem}th{background:#eef3f3}a{color:#065b80}svg{background:#f6f8f8;max-width:100%}button{font:inherit;padding:.3rem .6rem;cursor:pointer}</style>",
         f"<style>{_PRINT_STYLE}</style><main>",
-        f"<h1>{e(args.neighborhood)}</h1><p>Genomic block comparison · affinity taxon <i>{e(args.affinity_taxon.replace('_',' '))}</i></p>",
+        f"<h1>{e(args.neighborhood)}</h1><p>Genomic block comparison · affinity taxon <i>{e(args.affinity_assembly.replace('_',' '))}</i></p>",
         f"<p><strong>Resolved windows {len(windows)} · Gene queries {len(trees)} · Trees inferred {inferred}</strong></p>",
         "<button type='button' class='screen-only' onclick='window.print()'>Print / Save PDF</button><h2>Genomic windows</h2>",
     ]
@@ -177,7 +177,7 @@ def _report(
     lines.append(
         f"<p>Protein search thresholds: {e(args.min_identity)}% identity and "
         f"{e(args.min_coverage)}% coverage of each protein. Trees sample up to "
-        f"{e(args.copies_per_taxon)} loci per taxon plus qualifying block baits. "
+        f"{e(args.copies_per_assembly)} loci per taxon plus qualifying block baits. "
         "MAFFT protein alignments and FastTree LG trees are available below.</p>"
     )
     groups = (

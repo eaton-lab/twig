@@ -12,7 +12,7 @@ from twig.seqlab.terminal_support import _MIN_WINDOW, _assemble, _walk, _window
 _MAX_ROWS = 1024
 _MAX_CELLS = 4_000_000
 _MAX_WIDTH = 30_000
-_MIN_TAXA = 4
+_MIN_SAMPLES = 4
 _ANCHOR = 32
 
 
@@ -51,7 +51,7 @@ def _cohorts(rows, taxa):
     groups = defaultdict(list)
     for name, signature in zip(names, np.packbits(adjacent, axis=1), strict=True):
         groups[signature.tobytes()].append(name)
-    return [g for g in groups.values() if len(g) >= _MIN_TAXA]
+    return [g for g in groups.values() if len(g) >= _MIN_SAMPLES]
 
 
 def _assess_end(core, expanded, taxa, side, positions, record):
@@ -87,7 +87,7 @@ def _assess_end(core, expanded, taxa, side, positions, record):
             side,
             cols,
             evidence,
-            min_taxa=_MIN_TAXA,
+            min_samples=_MIN_SAMPLES,
         )
         # Window bounds can include insertions present only in other
         # lineages. Record exact source columns even when adaptive wins.
@@ -132,7 +132,7 @@ def _paralog_terminals(core, expanded, taxa, audit):
     audit["roster"].update(
         excluded_taxa=sorted(excluded), voting_taxa=len(set(voters.values()))
     )
-    if len(set(voters.values())) < _MIN_TAXA:
+    if len(set(voters.values())) < _MIN_SAMPLES:
         audit["reason"] = "insufficient_complete_taxa"
         return None
     mapping = _projection(_columns(raw, shared), _columns(nt, shared))

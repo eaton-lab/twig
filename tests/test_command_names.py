@@ -72,3 +72,22 @@ def test_modes_accept_public_and_old_parents(words, label, capsys):
         main(f"{words} --help")
     assert stop.value.code == 0
     assert f"usage: {label}" in capsys.readouterr().out
+
+
+def test_old_option_names_are_rewritten_with_a_notice():
+    from twig.cli.names import rename_options
+
+    argv, notices = rename_options(["graft", "--min-taxa", "4", "--min-taxa-map=x"])
+    assert argv == ["graft", "--min-samples", "4", "--min-samples-map=x"]
+    assert notices[0].startswith("--min-taxa is now --min-samples")
+
+
+def test_legacy_receipt_keys_are_translated():
+    from twig.utils.legacy import renamed
+
+    old = {"min_taxa": 4, "groups": [{"status": "below_min_taxa"}]}
+    assert renamed(old) == {
+        "min_samples": 4,
+        "groups": [{"status": "below_min_samples"}],
+    }
+    assert renamed({"min_taxa": 1, "min_samples": 2}) == {"min_samples": 2}

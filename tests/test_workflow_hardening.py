@@ -48,7 +48,7 @@ def test_transcriptome_handoff_non_scoped_and_qc(tmp_path):
     out = tmp_path / "prepared"
     assert (
         main(
-            f"prepare --samples {manifest} --groups {groups} --infer-unassigned --min-taxa 2 -o {out}"
+            f"prepare --samples {manifest} --groups {groups} --infer-unassigned --min-samples 2 -o {out}"
         )
         == 0
     )
@@ -141,7 +141,7 @@ def test_resume_verified_artifacts_and_timeout_retry(tmp_path, monkeypatch):
         return align._family(
             ("OG1", (source, None)),
             root=tmp_path,
-            policy={"min_taxa": 2},
+            policy={"min_samples": 2},
             post_options=[],
             timeout=2,
         )

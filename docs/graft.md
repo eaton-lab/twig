@@ -29,7 +29,7 @@ downstream analysis.
 twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
-  --min-taxa 4 \
+  --min-samples 4 \
   --workers 4 \
   -o prepared/
 ```
@@ -66,7 +66,7 @@ The example follows 8,503 protein–CDS pairs across 200 families from 50 public
 twig graft \
   -i ingested/samples.tsv \
   -g families/memberships.tsv \
-  --min-taxa-map coverage.tsv \
+  --min-samples-map coverage.tsv \
   --workers 12 \
   -o prepared/ \
   > prepare.stdout.json 2> prepare.log
@@ -111,7 +111,7 @@ aligning the families.
 twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
-  --min-taxa 6 \
+  --min-samples 6 \
   --workers 4 \
   -o prepared/
 ```
@@ -158,14 +158,14 @@ canonical protein ID. Reordering sample rows, FASTA records or membership
 rows therefore gives the aligner the same sequence order. If you repeat a
 historical export, row order can differ from the original export.
 
-`--min-taxa 6` requires six distinct `id`s per eligible family. Several
+`--min-samples 6` requires six distinct `id`s per eligible family. Several
 copies from one sample count once. The default minimum is one. Twig exports
 assigned families below the threshold as well and records their disposition.
 Alignment rechecks the same coverage rule on the retained copies.
 
 ## Require coverage in particular taxon sets
 
-Use `--min-taxa-map` in place of `--min-taxa` to require several coverage rules
+Use `--min-samples-map` in place of `--min-samples` to require several coverage rules
 at once. Each row gives a minimum for its comma-separated sample labels.
 `@others` expands to the manifest labels omitted from all explicitly named
 sets. Every row must pass.
@@ -207,7 +207,7 @@ complete submitted PEP inventory for every sample.
 | `isoform-parents/`, `assembler-parents/` | Per-sample parent maps when GFF or an assembler parent map is supplied. |
 | `orthogroups/<orthogroup>/input.cds.fa` | Coding sequences named by scoped protein ID. The accompanying `isoform-parents.tsv`, when present, supplies parent evidence to alignment. |
 | `orthogroups/manifest.tsv`, `members.tsv`, `unassigned.tsv` | The full family export manifest and its grouped and unassigned records, all under `orthogroups/`. |
-| `orthogroups/selection/` | `eligible.tsv`, `below-min-taxa.tsv`, and `receipt.json` for the coverage decisions. |
+| `orthogroups/selection/` | `eligible.tsv`, `below-min-samples.tsv`, and `receipt.json` for the coverage decisions. |
 
 Pass the whole output directory to `twig align-calibrate --prepared` or
 `twig align --prepared`. [Compare the alignment profiles](align-calibrate.md)
@@ -261,7 +261,7 @@ and translation before choosing a corrected release. Twig leaves phases unchange
 twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
-  --min-taxa 6 \
+  --min-samples 6 \
   -e reference.tsv \
   -o prepared-with-reference/
 ```
@@ -312,7 +312,7 @@ tables identify the **assembly**. For example, `A_h1__gene1` and
 object in `prepare.json` links each assembly to its taxon and individual.
 
 Use A and B in coverage rules. Two phases of A alone cannot satisfy
-`--min-taxa 2`. Isoform selection remains scoped to the original
+`--min-samples 2`. Isoform selection remains scoped to the original
 assembly. See [reviewing paired neighborhoods](align-review.md#paired-haplotype-neighborhoods)
 before choosing representatives. Check the biological tip mapping
 explicitly before species-tree inference or reconciliation.

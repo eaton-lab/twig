@@ -187,11 +187,11 @@ def _refine(args, out, tmp):
     if (
         args.threads < 1
         or args.large < 2
-        or args.min_taxa < 2
+        or args.min_samples < 2
         or not 0 < args.min_retained <= 1
     ):
         raise TwigError(
-            "Require positive threads, --large and --min-taxa >= 2 and 0 < --min-retained <= 1"
+            "Require positive threads, --large and --min-samples >= 2 and 0 < --min-retained <= 1"
         )
     logger.info("Checking baseline memberships, inventory and search receipt")
     members = _checked(args.families / "memberships.tsv", rec["memberships_sha256"])
@@ -208,8 +208,8 @@ def _refine(args, out, tmp):
     base, groups = _baseline(members, ids)
     mapping = _taxon_map(source.get("assemblies", {}))
     samples = [mapping.get(s, s) for s, _ in ids]
-    if args.min_taxa > len(set(samples)):
-        raise TwigError("--min-taxa exceeds the number of biological taxa")
+    if args.min_samples > len(set(samples)):
+        raise TwigError("--min-samples exceeds the number of biological taxa")
     clades = _clades(args, set(samples), len(lengths) != len(source["samples"]))
     cache = _cache(args.reuse, rec, n)
     fresh = [v for v in grid if v != original and v not in cache]
@@ -289,7 +289,7 @@ def _refine(args, out, tmp):
             rejected=rejected,
             selected=picks,
             inputs=pins,
-            min_taxa=args.min_taxa,
+            min_samples=args.min_samples,
             large=args.large,
             min_retained=args.min_retained,
             command=getattr(args, "_command", None),

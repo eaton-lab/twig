@@ -39,7 +39,7 @@ twig families --search search -o families --scoring pair-fit --inflation 1.2 --t
 twig graft \
   --samples samples.tsv \
   --groups families/memberships.tsv \
-  --min-taxa 6 \
+  --min-samples 6 \
   --workers 4 \
   -o prepared/
 ```
@@ -158,7 +158,7 @@ replays its settings for unchanged stages.
 | Stage | Profile options |
 | --- | --- |
 | `align-pre` | `trim-method`, `fragment-policy`, `reuse-identical-cds`, `skip-macse-trim`, `mem-length`, `min-homology-full`, `min-homology-internal`, `min-homology-coverage`, `min-trim-length-homology-internal`, `min-trim-length-homology-external`, `min-retained-seqs`, `min-retained-nt-length` |
-| `align-cds` | `engine`, `backbone-min-taxa`, `backbone-min-sites`, `fallback-max-refine-iter`, `max-refine-iter` |
+| `align-cds` | `engine`, `backbone-min-samples`, `backbone-min-sites`, `fallback-max-refine-iter`, `max-refine-iter` |
 | `align-post` | `edge-min-coverage`, `edge-window-size`, `trimal-algorithm`, `trimal-res-overlap`, `trimal-seq-overlap`, `skip-trimal`, `min-pair-overlap`, `min-retained-seqs`, `min-retained-nt-length` |
 
 The same option names work in a calibration grid as `STAGE.OPTION=VALUE`.

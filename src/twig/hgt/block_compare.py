@@ -147,14 +147,18 @@ def _compare_block(args):
     from twig.hgt.block_report import _report
     from twig.hgt.iq_validation import _binary, _validate
 
-    if not args.neighborhood or not args.affinity_taxon or args.copies_per_taxon < 1:
+    if (
+        not args.neighborhood
+        or not args.affinity_assembly
+        or args.copies_per_assembly < 1
+    ):
         raise TwigError(
-            "Block comparison needs --neighborhood, --affinity-taxon and a positive copy limit"
+            "Block comparison needs --neighborhood, --affinity-assembly and a positive copy limit"
         )
     if getattr(args, "validate_iqtree", None):
         _binary(args)  # Fail before starting genomic searches.
     samples = _read_samples(args.samples)
-    if args.affinity_taxon not in samples:
+    if args.affinity_assembly not in samples:
         raise TwigError("Affinity taxon is absent from the samples manifest")
     for t, (files, _) in samples.items():
         if "pep" not in files or not _maps(args.parent_maps, t):

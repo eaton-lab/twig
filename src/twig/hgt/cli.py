@@ -6,7 +6,7 @@ from pathlib import Path
 from twig.cli.help import _command_outline, command_parser
 
 _DEFAULTS = {
-    "copies_per_taxon": 3,
+    "copies_per_assembly": 3,
     "walk_genes": 0,
     "miniprot": "miniprot",
     "near_best": 0.9,
@@ -51,7 +51,7 @@ def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentPar
             "  twig hgt-evidence --anchors anchors.tsv --samples samples.tsv \\\n"
             "      --parent-maps prepared/isoform-parents -o neighborhoods\n"
             "  twig hgt-evidence --compare-block neighborhoods --neighborhood candidate \\\n"
-            "      --affinity-taxon Species_D --samples samples.tsv --parent-maps maps -o block\n"
+            "      --affinity-assembly Species_D --samples samples.tsv --parent-maps maps -o block\n"
             "  twig hgt-evidence --export-report block -o supplement.zip\n"
             "  twig hgt-evidence --export-report block --validate-iqtree q04 q07 -o validated.zip\n\n"
             "Extract the ZIP and open index.html offline. Use Print / Save PDF for a static copy."
@@ -63,7 +63,7 @@ def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentPar
         "Look for conserved gene order, missing annotations and genomic hits.",
         "Compare a resolved neighborhood across genomes to locate DNA "
         "boundaries and test whether neighboring genes group with a proposed "
-        "affinity taxon. Inspect the evidence for each copy before inferring "
+        "affinity assembly. Inspect the evidence for each copy before inferring "
         "horizontal transfer. AleRax is optional.",
         "Export a completed block comparison for publication, including the "
         "HTML report, evidence tables, protein alignments and labeled unrooted trees. "
@@ -76,7 +76,7 @@ def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentPar
         "--anchors",
         type=Path,
         metavar="TSV",
-        help="Trace brackets using neighborhood, taxon, left, focal and right PEP IDs",
+        help="Trace brackets using neighborhood, assembly, left, focal and right PEP IDs",
     )
     mode.add_argument(
         "--compare-block",
@@ -108,19 +108,19 @@ def get_parser_hgt_evidence(parser: ArgumentParser | None = None) -> ArgumentPar
         "--parent-maps",
         type=Path,
         metavar="DIR",
-        help="Reviewed <taxon>.tsv[.gz] protein-to-gene maps for either analysis",
+        help="Reviewed <assembly>.tsv[.gz] protein-to-gene maps for either analysis",
     )
     block = result.add_argument_group("Block comparison")
     block.add_argument(
         "--neighborhood", help="Exact resolved bracket label from intervals.tsv"
     )
     block.add_argument(
-        "--affinity-taxon",
+        "--affinity-assembly",
         help="Sample to test for an exclusive unrooted split with an interval protein",
     )
     _option(
         block,
-        "--copies-per-taxon",
+        "--copies-per-assembly",
         type=int,
         help="Maximum homolog loci per sample per tree, plus qualifying block baits",
     )

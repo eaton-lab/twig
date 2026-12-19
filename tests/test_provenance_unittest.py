@@ -288,7 +288,7 @@ class TestProvenance(unittest.TestCase):
         roster.write_text("taxon\nFocal\nOutgroup\nOther\nMissing\n")
         coverage = self.root / "coverage.tsv"
         coverage.write_text(
-            "group\tmin_taxa\ttaxa\nbackground\t2\t@others\n"
+            "group\tmin_samples\tsamples\nbackground\t2\t@others\n"
             "focal\t1\tFocal\noutgroup\t1\tOutgroup\n"
         )
         retained = ">Focal__a\nATG\n>Other__c\nATG\n>Other__d\nATG\n"
@@ -307,7 +307,7 @@ class TestProvenance(unittest.TestCase):
                 "3",
                 "--samples",
                 str(roster),
-                "--min-taxa-map",
+                "--min-samples-map",
                 str(coverage),
             ]
         )
@@ -328,7 +328,7 @@ class TestProvenance(unittest.TestCase):
         self.assertEqual(manifest["status"], "completed")
         self.assertEqual(Path(f"{self.out}.nt.fa").read_text(), retained)
         report = json.loads(Path(f"{self.out}.coverage.json").read_text())
-        self.assertEqual(report["coverage_status"], "below_min_taxa")
+        self.assertEqual(report["coverage_status"], "below_min_samples")
         self.assertEqual(report["failed_coverage_groups"], ["background", "outgroup"])
         self.assertEqual(
             report["coverage_groups"]["background"]["taxa"], ["Missing", "Other"]

@@ -24,7 +24,7 @@ def test_native_gff_distinct_loci_retained(tmp_path):
     work.mkdir(parents=True)
     session.mkdir()
     (align / "run.json").write_text(
-        json.dumps({"signature": {"groups": [group], "coverage": {"min_taxa": 4}}})
+        json.dumps({"signature": {"groups": [group], "coverage": {"min_samples": 4}}})
     )
     # Trinity-like names deliberately satisfy the former collapse heuristic.
     copies = ["TRINITY_DN1_c0_g1_i1.p1", "TRINITY_DN1_c0_g1_i2.p1"]

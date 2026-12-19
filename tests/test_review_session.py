@@ -54,8 +54,8 @@ def _args(tmp):
                 "signature": {
                     "coverage": {
                         "coverage_groups": {
-                            "focal": {"taxa": ["A"], "min_taxa": 1},
-                            "others": {"taxa": ["B", "C", "D"], "min_taxa": 2},
+                            "focal": {"taxa": ["A"], "min_samples": 1},
+                            "others": {"taxa": ["B", "C", "D"], "min_samples": 2},
                         }
                     }
                 }

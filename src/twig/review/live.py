@@ -51,6 +51,7 @@ from twig.seqlab.review_exceptions import _flagged_rows, _review_advisories
 from twig.utils import TwigError
 from twig.utils.activity import _busy, _legacy_worker_logs
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import renamed
 
 
 def _stamp(path):
@@ -329,9 +330,9 @@ class _LiveReview:
             sig = _json(root / "run.json")["signature"]
             self.run_stamps[name] = _stamp(root / "run.json")
             self.signatures[name] = _digest(sig)
-            if self.policy is not None and self.policy != sig["coverage"]:
+            if self.policy is not None and self.policy != renamed(sig["coverage"]):
                 raise TwigError("Alignment projects have different coverage rules")
-            self.policy = sig["coverage"]
+            self.policy = renamed(sig["coverage"])
             for g in sig["groups"]:
                 if wanted and g not in wanted:
                     continue

@@ -107,7 +107,8 @@ def _load_guides(directory, prepared, panel, policy, expected=None, *, native=Fa
             eligible = {
                 c
                 for c, members in children.items()
-                if len({_sample_taxon(n, policy) for n in members}) >= meta["min_taxa"]
+                if len({_sample_taxon(n, policy) for n in members})
+                >= meta["min_samples"]
             }
             if (
                 len(eligible) < 2

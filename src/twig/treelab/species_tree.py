@@ -76,9 +76,9 @@ def run_species_tree(args: Namespace) -> Path:
         If the project or output files cannot be accessed.
     """
     src, out = args.input.resolve(), args.output.resolve()
-    if args.min_taxa < 4 or args.threads < 1:
+    if args.min_samples < 4 or args.threads < 1:
         raise TwigError(
-            "--min-taxa must be at least four and --threads must be positive"
+            "--min-samples must be at least four and --threads must be positive"
         )
     if out.exists():
         raise TwigError(f"Choose a new output directory: {out}")
@@ -87,7 +87,7 @@ def run_species_tree(args: Namespace) -> Path:
     report = dict(
         input=str(src),
         threads=args.threads,
-        min_taxa=args.min_taxa,
+        min_samples=args.min_samples,
         outgroup=args.outgroup,
         methods={},
     )
@@ -107,8 +107,8 @@ def run_species_tree(args: Namespace) -> Path:
                     reason = "included"
                     if tree is None:
                         reason = "held"
-                    elif n < args.min_taxa:
-                        reason = "below_min_taxa"
+                    elif n < args.min_samples:
+                        reason = "below_min_samples"
                     elif m == "astral" and n < len(mapping):
                         reason = "multicopy"
                     else:

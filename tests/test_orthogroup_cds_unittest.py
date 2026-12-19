@@ -202,16 +202,16 @@ class TestGroupCDS(TestCase):
         self.assertEqual(
             twig(
                 f"prepare --samples {self._sequence_inputs(include_pep=False)} "
-                f"--groups {self.results} --min-taxa 2 -o {self.output}"
+                f"--groups {self.results} --min-samples 2 -o {self.output}"
             ),
             0,
         )
         plan = self.output / "orthogroups/selection"
         receipt = json.loads((plan / "receipt.json").read_text())
         self.assertEqual(receipt["eligible"], 1)
-        self.assertEqual(receipt["below_min_taxa"], 1)
+        self.assertEqual(receipt["below_min_samples"], 1)
         self.assertIn("OG0000010", (plan / "eligible.tsv").read_text())
-        self.assertIn("OG0000020", (plan / "below-min-taxa.tsv").read_text())
+        self.assertIn("OG0000020", (plan / "below-min-samples.tsv").read_text())
         self.assertTrue((self.output / "orthogroups/OG0000020/input.cds.fa").exists())
 
     def test_calibration_uses_eligible_groups_and_reports_excluded_copies(self):
@@ -219,7 +219,7 @@ class TestGroupCDS(TestCase):
         with redirect_stdout(stdout), redirect_stderr(stderr):
             code = twig(
                 f"prepare -i {self._sequence_inputs(include_pep=False)} "
-                f"-g {self.results} --min-taxa 2 -o {self.output}"
+                f"-g {self.results} --min-samples 2 -o {self.output}"
             )
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(stdout.getvalue())["orthogroups"], 2)
@@ -329,27 +329,27 @@ class TestGroupCDS(TestCase):
         samples = self._sequence_inputs()
         coverage = self.root / "coverage.tsv"
         coverage.write_text(
-            "group\tmin_taxa\ttaxa\nbackground\t1\t@others\nfocal\t1\tPlant_A\n"
+            "group\tmin_samples\tsamples\nbackground\t1\t@others\nfocal\t1\tPlant_A\n"
         )
         command = f"prepare --samples {samples} --groups {self.results}"
         self.assertEqual(
-            twig(f"{command} --min-taxa-map {coverage} -o {self.output}"), 0
+            twig(f"{command} --min-samples-map {coverage} -o {self.output}"), 0
         )
         plan = self.output / "orthogroups" / "selection"
         report = json.loads((plan / "receipt.json").read_text())
         self.assertEqual(report["eligible"], 1)
-        self.assertEqual(report["below_min_taxa"], 1)
+        self.assertEqual(report["below_min_samples"], 1)
         self.assertEqual(
             report["coverage_groups"]["background"],
-            {"min_taxa": 1, "taxa": ["Plant_B"]},
+            {"min_samples": 1, "taxa": ["Plant_B"]},
         )
-        with (plan / "below-min-taxa.tsv").open() as stream:
+        with (plan / "below-min-samples.tsv").open() as stream:
             rejected = next(csv.DictReader(stream, delimiter="\t"))
         self.assertEqual(rejected["orthogroup"], "OG0000020")
         self.assertEqual(json.loads(rejected["failed_coverage_groups"]), ["focal"])
         with self.assertRaises(SystemExit) as error:
             twig(
-                f"{command} --min-taxa 2 --min-taxa-map {coverage} -o {self.root / 'conflict'}"
+                f"{command} --min-samples 2 --min-samples-map {coverage} -o {self.root / 'conflict'}"
             )
         self.assertEqual(error.exception.code, 2)
         for name, minimum, members in (
@@ -358,12 +358,12 @@ class TestGroupCDS(TestCase):
         ):
             with self.subTest(name=name):
                 coverage.write_text(
-                    "group\tmin_taxa\ttaxa\nfocal\t1\tPlant_A\n"
+                    "group\tmin_samples\tsamples\nfocal\t1\tPlant_A\n"
                     f"background\t{minimum}\t{members}\n"
                 )
                 target = self.root / name
                 self.assertEqual(
-                    twig(f"{command} --min-taxa-map {coverage} -o {target}"), 1
+                    twig(f"{command} --min-samples-map {coverage} -o {target}"), 1
                 )
                 self.assertFalse(target.exists())
 
@@ -404,7 +404,8 @@ class TestGroupCDS(TestCase):
         self.assertEqual(twig(f"prepare --samples {samples} -o {first}"), 0)
         receipt = json.loads((first / "prepare.json").read_text())
         self.assertEqual(
-            receipt["command"], ["twig", "prepare", "--samples", str(samples), "-o", str(first)]
+            receipt["command"],
+            ["twig", "prepare", "--samples", str(samples), "-o", str(first)],
         )
         self.assertTrue(receipt["started_at"].endswith("+00:00"))
         self.assertGreaterEqual(receipt["elapsed_seconds"], 0)
@@ -524,3 +525,13 @@ class TestGroupCDS(TestCase):
 
 if __name__ == "__main__":
     main()
+
+
+def test_coverage_map_accepts_old_column_names(tmp_path):
+    from twig.seqlab.orthogroup_cds import _coverage_rules
+
+    rule = tmp_path / "rules.tsv"
+    rule.write_text("group\tmin_taxa\ttaxa\nfocal\t1\tA\n")
+    new = tmp_path / "new.tsv"
+    new.write_text("group\tmin_samples\tsamples\nfocal\t1\tA\n")
+    assert _coverage_rules(rule, ["A", "B"])[0] == _coverage_rules(new, ["A", "B"])[0]

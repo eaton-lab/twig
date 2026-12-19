@@ -31,7 +31,7 @@ def _prepared(tmp_path, sequence="GCTAGG"):
         root / "prepare.json",
         {
             "orthogroups": {
-                "selection": {"min_taxa": 4, "eligible_sha256": digest_file(table)}
+                "selection": {"min_samples": 4, "eligible_sha256": digest_file(table)}
             }
         },
     )
@@ -166,7 +166,7 @@ def test_tree_slurm_freezes_sources_and_finalizes_concurrently(tmp_path, monkeyp
         {
             "signature": {
                 "prepared": str(prepared),
-                "coverage": {"min_taxa": 4},
+                "coverage": {"min_samples": 4},
                 "groups": groups,
             }
         },
@@ -510,7 +510,7 @@ def test_defer_after_pretrim(tmp_path, monkeypatch, capsys):
     from twig.review.live import _family
     from twig.treelab.tree_infer import _completed_plan
 
-    item, _ = _family(root, "OG3", {"min_taxa": 4})
+    item, _ = _family(root, "OG3", {"min_samples": 4})
     assert "copies 4 > 1" in item["family"]["reason"]
     signature = json.loads((root / "run.json").read_bytes())["signature"]
     families, _, _ = _completed_plan(root, signature, {})

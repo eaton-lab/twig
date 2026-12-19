@@ -156,14 +156,14 @@ def _screen(records, evidence, selectors, *, reports=None):
     return out
 
 
-def _shared_backbone(msa, taxa, min_taxa, min_sites):
+def _shared_backbone(msa, taxa, min_samples, min_sites):
     """Count occupied positions supported by enough distinct taxa in every row."""
     occupancy = [
         len({taxa[n] for n in msa if taxa[n] and msa[n][i] != "-"})
         for i in range(len(next(iter(msa.values()))))
     ]
     return all(
-        sum(aa != "-" and count >= min_taxa for aa, count in zip(s, occupancy))
+        sum(aa != "-" and count >= min_samples for aa, count in zip(s, occupancy))
         >= min_sites
         for s in msa.values()
     )
@@ -193,10 +193,10 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
     evidence_sha = digest_file(evidence) if evidence else None
     selectors = _load_seq_lr_selectors(args.seq_lr or [])
     settings = _hybrid_settings(args)
-    min_taxa = settings["backbone-min-taxa"]
+    min_samples = settings["backbone-min-samples"]
     min_sites = settings["backbone-min-sites"]
     fallback_limit = settings["fallback-max-refine-iter"]
-    if min_taxa < 2 or min_sites < 1 or fallback_limit < -1:
+    if min_samples < 2 or min_sites < 1 or fallback_limit < -1:
         raise TwigError(
             "Hybrid requires at least two backbone taxa, one shared position, and fallback refinement >= -1"
         )
@@ -236,7 +236,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
         insertion_blocks = []
         fallback = None
         if len(clean) < 2 or (
-            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < min_taxa
+            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < min_samples
         ):
             fallback = "too_few_independent_backbone_copies"
         else:
@@ -262,7 +262,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":
                 step = perf_counter()
-                if not _shared_backbone(msa, taxa, min_taxa, min_sites):
+                if not _shared_backbone(msa, taxa, min_samples, min_sites):
                     fallback = "insufficient_shared_backbone"
                 timings["backbone_check"] = perf_counter() - step
         if fallback and args.engine == "mafft-protein":

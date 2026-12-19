@@ -53,7 +53,7 @@ def test_grid_replay_stage_flags_and_cache(tmp_path, monkeypatch):
         elif name.endswith("align_cds"):
             output = args.input.read_text() + f"/{args.max_refine_iter}"
         else:
-            assert args.min_taxa_map == tmp_path / "coverage.tsv"
+            assert args.min_samples_map == tmp_path / "coverage.tsv"
             output = args.input.read_text() + "/" + args.trimal_algorithm
         calls.append(name)
         expected.write_text(output)
@@ -72,7 +72,7 @@ def test_grid_replay_stage_flags_and_cache(tmp_path, monkeypatch):
             dest / "filtered",
             {},
             [
-                "--min-taxa-map",
+                "--min-samples-map",
                 tmp_path / "coverage.tsv",
                 "--samples",
                 tmp_path / "samples.tsv",
@@ -104,7 +104,7 @@ def test_grid_replay_stage_flags_and_cache(tmp_path, monkeypatch):
         ["align-pre.mem-length=0"],
         ["align-post.edge-min-coverage=NaN"],
         ["align-cds.max-refine-iter=-2"],
-        ["align-cds.backbone-min-taxa=1"],
+        ["align-cds.backbone-min-samples=1"],
         ["align-cds.backbone-min-sites=0"],
         ["align-cds.fallback-max-refine-iter=-2"],
         ["align-post.skip-trimal=maybe"],
@@ -223,7 +223,7 @@ def test_recommendation_tradeoffs_and_failures():
         assert result["tied_best"] == [first]
         assert result["ranking"][-1]["setting"] == "broken"
     for row in rows:
-        row["coverage"] = "below_min_taxa"
+        row["coverage"] = "below_min_samples"
     assert align_calibrate._recommend(rows, profiles, 0.5)["preferred_profile"] is None
 
 
@@ -255,7 +255,7 @@ def test_best_tested_for_each_engine_uses_common_scores_and_preserves_ties():
     assert macse["tied_best"] == ["profile-03", "profile-04"]
     assert macse["estimated_serial_seconds"] == 15
     for r in rows[2:]:
-        r["coverage"] = "below_min_taxa"
+        r["coverage"] = "below_min_samples"
     assert (
         align_calibrate._recommend(rows, profiles, 0.5)["by_engine"]["macse"][
             "preferred_profile"
@@ -279,7 +279,7 @@ def test_resume_requires_same_effective_settings(tmp_path, monkeypatch):
         resume=False,
     )
     monkeypatch.setattr(
-        align, "_load_panel", lambda *_a, **_kw: ({}, {"min_taxa": 6}, [], "pin")
+        align, "_load_panel", lambda *_a, **_kw: ({}, {"min_samples": 6}, [], "pin")
     )
     (tmp_path / "prepare.json").write_text("{}")
     args.output.mkdir()
@@ -349,7 +349,7 @@ def test_align_uses_existing_ids_for_ranges_and_prepared_batches(tmp_path, monke
             {
                 "orthogroups": {
                     "selection": {
-                        "min_taxa": 1,
+                        "min_samples": 1,
                         "eligible_sha256": digest_file(selection),
                     }
                 }
@@ -517,7 +517,7 @@ def test_align_records_calibration_winner(
     mafft.write_text("test binary")
     monkeypatch.setattr(align.shutil, "which", lambda _: str(mafft))
     monkeypatch.setattr(
-        align, "_load_panel", lambda *_a, **_kw: ({}, {"min_taxa": 6}, [], "pin")
+        align, "_load_panel", lambda *_a, **_kw: ({}, {"min_samples": 6}, [], "pin")
     )
     output = tmp_path / "aligned"
     command = f"align -i {tmp_path} -o {output} --settings"
@@ -626,7 +626,7 @@ def test_calibration_console_and_run_receipt(
     monkeypatch.setattr(
         align_calibrate,
         "_load_panel",
-        lambda args: ({"OG1": (source, None)}, {"min_taxa": 1}, [], "eligible-pin"),
+        lambda args: ({"OG1": (source, None)}, {"min_samples": 1}, [], "eligible-pin"),
     )
 
     def trial(*args, **kwargs):
@@ -715,7 +715,7 @@ def test_usage_counts_distinct_routes_and_reused_receipts(tmp_path):
     for name in profiles:
         assert rows[name, "align-cds.backbone-min-sites"] == (1, 1, 1)
         assert rows[name, "align-cds.fallback-max-refine-iter"] == (1, 1, 1)
-        assert rows[name, "align-cds.backbone-min-taxa"] == (2, 0, 1)
+        assert rows[name, "align-cds.backbone-min-samples"] == (2, 0, 1)
         assert rows[name, "align-post.trimal-algorithm"] == (3, 0, 0)
         assert rows[name, "align-cds.max-refine-iter"] == (0, 3, 0)
     assert all(sum(counts) == 3 for counts in rows.values())

@@ -22,7 +22,7 @@ Every row needs an `id` and one of these:
 
 Twig labels each assembly `<id>_h<haplotype>` (or `<id>_<haplotype>` when the
 haplotype already starts with a letter, such as `hap1`). The haplotypes of one
-`id` count as one taxon in `--min-taxa` and in species trees. Different `id`s
+`id` count as one taxon in `--min-samples` and in species trees. Different `id`s
 are never merged.
 
 ```text

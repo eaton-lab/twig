@@ -18,6 +18,7 @@ from twig.seqlab.calibration_reuse import _reuse_scope
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
+from twig.utils.legacy import renamed
 
 
 def _locked_path(path, expected):
@@ -88,19 +89,19 @@ def _load_panel(args, *, all_eligible=False):
                 groups / og / "isoform-parents.tsv", row["isoform_parent_map_sha256"]
             )
         panel[og] = (cds, parent_map)
-    policy = export["selection"]
+    policy = renamed(export["selection"])
     post_options = []
-    if policy.get("min_taxa_map"):
+    if policy.get("min_samples_map"):
         local = receipt.get("coverage_files", {})
         rule = _locked_path(
-            root / local["rule"] if local else Path(policy["min_taxa_map"]),
-            policy["min_taxa_map_sha256"],
+            root / local["rule"] if local else Path(policy["min_samples_map"]),
+            policy["min_samples_map_sha256"],
         )
         samples = _locked_path(
             root / local["samples"] if local else Path(receipt["sample_manifest"]),
             receipt["sample_manifest_sha256"],
         )
-        post_options = ["--samples", str(samples), "--min-taxa-map", str(rule)]
+        post_options = ["--samples", str(samples), "--min-samples-map", str(rule)]
     return panel, policy, post_options, _sha256(selection)
 
 
@@ -307,7 +308,7 @@ def _align_steps(
                 products.append(post.with_suffix(".adaptive.json"))
             if "--local-post" in options:
                 products.append(post.with_suffix(".local-post.json"))
-            if "--min-taxa-map" in options:
+            if "--min-samples-map" in options:
                 products.append(post.with_suffix(".coverage.json"))
             if all(path.is_file() for path in products):
                 cache[prefix_key] = (

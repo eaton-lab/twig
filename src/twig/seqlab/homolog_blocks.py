@@ -480,16 +480,17 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         taxon = parents[token][0] if token in parents else None
         if not taxon and "__" in token:
             taxon = token.partition("__")[0]
-        if not taxon and args.taxon_delim:
+        if not taxon and args.assembly_delim:
             try:
-                taxon = args.taxon_delim_join.join(
-                    token.split(args.taxon_delim)[i] for i in args.taxon_delim_idxs
+                taxon = args.assembly_delim_join.join(
+                    token.split(args.assembly_delim)[i]
+                    for i in args.assembly_delim_idxs
                 )
             except IndexError as exc:
                 raise TwigError(f"Cannot extract a taxon label from {token}") from exc
         if not taxon or (prepared and taxon not in prepared.get("samples", {})):
             raise TwigError(
-                f"{token}: supply sample-scoped IDs, --taxon-delim or a matching parent map"
+                f"{token}: supply sample-scoped IDs, --assembly-delim or a matching parent map"
             )
         if not seq or re.search(r"[^ACGTRYSWKMBDHVNU]", seq, re.I):
             raise TwigError(

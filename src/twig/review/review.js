@@ -98,7 +98,7 @@ const reasonNames = {
   rescue_isolated_copy: "Isolated rescued copy",
   reviewer_nominated: "Reviewer nomination",
   candidate_trial: "Candidate alignment trial",
-  below_min_taxa: "Below study taxon coverage",
+  below_min_samples: "Below study taxon coverage",
   unassessed: "Coverage requires review"
 };
 function reasons(item) {

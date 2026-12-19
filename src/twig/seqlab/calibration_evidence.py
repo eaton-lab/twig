@@ -204,7 +204,9 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
 
     folder = _verified_native(prepared, members, meta, out)
     copyfile(folder / "index.json", out / "index.json")
-    eligible = _sizes(base, np.unique(samples, return_inverse=True)[1]) >= args.min_taxa
+    eligible = (
+        _sizes(base, np.unique(samples, return_inverse=True)[1]) >= args.min_samples
+    )
     lens = np.concatenate(lengths)
     locus = {}
     representatives = {}

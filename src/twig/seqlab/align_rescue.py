@@ -99,7 +99,7 @@ def _baseline_manifest(baseline: Path, override: Path | None) -> tuple[Path, dic
                             role: [r["sha256"] for r in _artifacts(manifest, role)]
                             for role in (
                                 "input",
-                                "min_taxa_map",
+                                "min_samples_map",
                                 "coverage_samples",
                                 "subsample_tree",
                             )
@@ -125,20 +125,20 @@ def _baseline_manifest(baseline: Path, override: Path | None) -> tuple[Path, dic
 
 
 def _policy(args, path, manifest):
-    if bool(args.samples) != bool(args.min_taxa_map):
-        raise TwigError("Supply --min-taxa-map and --samples together")
-    if manifest["parameters"].get("min_taxa_map"):
-        coverage = _snapshot(path, manifest, "min_taxa_map")
+    if bool(args.samples) != bool(args.min_samples_map):
+        raise TwigError("Supply --min-samples-map and --samples together")
+    if manifest["parameters"].get("min_samples_map"):
+        coverage = _snapshot(path, manifest, "min_samples_map")
         samples = _snapshot(path, manifest, "coverage_samples")
         if args.samples and (
             _sha256(args.samples) != _sha256(samples)
-            or _sha256(args.min_taxa_map) != _sha256(coverage)
+            or _sha256(args.min_samples_map) != _sha256(coverage)
         ):
             raise TwigError(
                 "Supplied coverage files differ from the recorded baseline coverage rules"
             )
     else:
-        coverage, samples = args.min_taxa_map, args.samples
+        coverage, samples = args.min_samples_map, args.samples
     return (
         (coverage, samples, _load_coverage(coverage, samples))
         if coverage
@@ -154,7 +154,7 @@ def _coverage(names, policy):
     observed, failed = _coverage_counts(present, rules)
     missing = set().union(*(rules[group][1] - present for group in failed))
     report = {
-        "status": "below_min_taxa" if failed else "eligible",
+        "status": "below_min_samples" if failed else "eligible",
         "failed_groups": failed,
         "taxa": sorted(present),
         "counts": observed,
@@ -411,7 +411,7 @@ def _run_trial(
     output = prefix.with_suffix(".nt.fa")
     post_options = ["-i", projection, "-o", prefix]
     if policy:
-        post_options.extend(["--samples", samples, "--min-taxa-map", coverage])
+        post_options.extend(["--samples", samples, "--min-samples-map", coverage])
 
     def baseline_post_settings(post_args):
         recorded = manifest["parameters"]

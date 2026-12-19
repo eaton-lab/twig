@@ -106,13 +106,13 @@ def _weak_run(rows, taxa, active):
     return None
 
 
-def _walk(core, expanded, taxa, side, positions, record, *, min_taxa=3):
+def _walk(core, expanded, taxa, side, positions, record, *, min_samples=3):
     """Walk outward in windows without bridging a rejected stretch or copy."""
     if len(positions) < _MIN_WINDOW:
         record["reason"] = "too_short" if positions else "no_loss"
         return {}
     names = set(taxa)
-    quorum = max(min_taxa, ceil(0.6 * len(set(taxa.values()))))
+    quorum = max(min_samples, ceil(0.6 * len(set(taxa.values()))))
     width = len(next(iter(core[1].values())))
     if width < _MIN_WINDOW:
         record["reason"] = "short_anchor"
@@ -147,7 +147,7 @@ def _walk(core, expanded, taxa, side, positions, record, *, min_taxa=3):
             dict(
                 start=min(cols) + 1,
                 end=max(cols) + 1,
-                min_taxa=low,
+                min_samples=low,
                 quorum=quorum,
                 copies=evidence,
                 accepted=low >= quorum,

@@ -22,6 +22,7 @@ from twig.seqlab.review_exceptions import _archived_parent_file, _run_exceptions
 from twig.treelab.root_checks import _edges
 from twig.treelab.tree_infer import _plan
 from twig.utils import TwigError
+from twig.utils.legacy import renamed
 
 
 def _check(pins):
@@ -247,8 +248,8 @@ def _build(args):
     exceptions = defaultdict(list)
     for row in _rows(_pin(worksheet, pins), "orthogroup protein_id trigger"):
         exceptions[row["orthogroup"]].append(row)
-    policy = _json(_pin(align / "run.json", pins))["signature"]["coverage"]
-    if "min_taxa" not in policy and not policy.get("coverage_groups"):
+    policy = renamed(_json(_pin(align / "run.json", pins))["signature"]["coverage"])
+    if "min_samples" not in policy and not policy.get("coverage_groups"):
         raise TwigError("The study taxon-coverage policy is missing")
     placed, hits, ref = _placements(
         args.placements, pins[str(align / "run.json")], pins

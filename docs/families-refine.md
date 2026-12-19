@@ -38,7 +38,7 @@ Automatic comparisons require a single assembly per taxon.
 twig families-refine \
   -i prepared/ \
   --study-design study.tsv \
-  --min-taxa 6 \
+  --min-samples 6 \
   --threads 4 \
   -o refined/
 ```
@@ -71,7 +71,7 @@ twig families-refine \
   -i search/ \
   -f families/ \
   -o size-trial/ \
-  --min-taxa 6 \
+  --min-samples 6 \
   --inflation 1.1 1.4 1.6 1.8 2.0 2.5 \
   --threads 4
 ```
@@ -91,7 +91,7 @@ twig families-refine \
   -p prepared/ \
   -o calibrated/ \
   --reuse size-trial/ \
-  --min-taxa 6 \
+  --min-samples 6 \
   --hgt-group Orobanche_alba,Melampyrum_pratense,Pedicularis_kansuensis,Striga_hermonthica=Lindenbergia_luchunensis \
   --hgt-group Cuscuta_campestris=Ipomoea_triloba,Solanum_lycopersicum
 ```
@@ -104,7 +104,7 @@ Twig uses the strongest unique DIAMOND hits to identify four proteins to track t
 - The best relative hit, scoring at least half as much as the distant hit.
 - A different native locus in the focal taxon that matches the relative hit reciprocally. The score from the relative to that second locus must exceed the score from the focal protein to the relative by at least 5%.
 
-Both focal loci need native positions. Twig counts one control per focal locus. A control passes when all four proteins remain together and the group meets `--min-taxa` (default 2). The rule counts biological taxa, pooling haplotypes. It applies a single minimum independently of any group-specific coverage rules used in prepare.
+Both focal loci need native positions. Twig counts one control per focal locus. A control passes when all four proteins remain together and the group meets `--min-samples` (default 2). The rule counts biological taxa, pooling haplotypes. It applies a single minimum independently of any group-specific coverage rules used in prepare.
 
 Alternatively, replace the `--hgt-group` lines with `--hgt-cases controls.tsv`. Provide four tab-separated columns named `query`, `distant`, `native` and `relative`. Use the exact protein IDs from `memberships.tsv`. Each query must be unique. Query and native must be distinct proteins from one taxon, with distant and relative from two other taxa. This lets you supply curated controls without GFFs or with multiple assemblies per taxon.
 

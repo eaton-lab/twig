@@ -513,7 +513,7 @@ def run_locus_revise(args) -> Path:
         return _run(args)
     if any(
         getattr(args, flag, None)
-        for flag in ("rescue_taxa", "targets", "miniprot", "one_per_locus")
+        for flag in ("rescue_assemblies", "targets", "miniprot", "one_per_locus")
     ):
         raise TwigError("Targeted rescue options require -i/--aligned")
     if getattr(args, "groups", None) and not placements_only:

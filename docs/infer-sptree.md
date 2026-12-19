@@ -13,7 +13,7 @@ twig infer-sptree \
   -o species-trees/
 ```
 
-The default runs two fits sequentially. ASTRAL-IV takes families with exactly one retained tip per **represented** taxon. ASTRAL-Pro takes all eligible families, including single-copy families. Both require at least four distinct taxa. Raise this threshold with `--min-taxa`. Use `--method astral` or `--method astral-pro` to request just one fit.
+The default runs two fits sequentially. ASTRAL-IV takes families with exactly one retained tip per **represented** taxon. ASTRAL-Pro takes all eligible families, including single-copy families. Both require at least four distinct taxa. Raise this threshold with `--min-samples`. Use `--method astral` or `--method astral-pro` to request just one fit.
 
 The tutorial ran on brain against the existing 199 gene trees. A local replay from the same ledgers produced an identical species Newick by SHA-256. The progress report included
 

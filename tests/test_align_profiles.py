@@ -195,7 +195,7 @@ def test_calibration_artifacts_point_to_replayable_profile(tmp_path):
 
 
 def test_recommendation_tradeoffs_and_failures():
-    # A second copy from one taxon cannot inflate either measure.
+    # A second copy from one assembly cannot inflate either measure.
     seqs = {"A__1": "AAA---", "A__2": "AAA---", "B__1": "AAA---", "C__1": "NNNTTT"}
     assert align_calibrate._codon_support(seqs, set("ABCD")) == (1, 3 / 8)
     profiles = {
@@ -211,7 +211,7 @@ def test_recommendation_tradeoffs_and_failures():
             stage_status="completed",
             coverage="eligible",
             shared_codons=20 if n == "alternate" else 10,
-            taxon_codon_occupancy=0.4 if n == "alternate" else 0.9,
+            assembly_codon_occupancy=0.4 if n == "alternate" else 0.9,
         )
         for n in profiles
         for g in ("OG1", "OG2")
@@ -241,7 +241,7 @@ def test_best_tested_for_each_engine_uses_common_scores_and_preserves_ties():
             coverage="eligible",
             stage_status="completed",
             shared_codons=codons,
-            taxon_codon_occupancy=0.9,
+            assembly_codon_occupancy=0.9,
             estimated_serial_seconds=seconds,
         )
         for name, codons, seconds in zip(profiles, (90, 100, 80, 80), (4, 4, 15, 16))
@@ -680,7 +680,7 @@ def test_usage_counts_distinct_routes_and_reused_receipts(tmp_path):
             "OG1",
             {
                 "fallback": "too_few_independent_backbone_copies",
-                "backbone_taxon_check": True,
+                "backbone_assembly_check": True,
                 "backbone_site_check": False,
             },
         ),
@@ -688,7 +688,7 @@ def test_usage_counts_distinct_routes_and_reused_receipts(tmp_path):
             "OG2",
             {
                 "fallback": None,
-                "backbone_taxon_check": True,
+                "backbone_assembly_check": True,
                 "backbone_site_check": True,
             },
         ),

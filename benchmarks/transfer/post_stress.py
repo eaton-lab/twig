@@ -9,7 +9,7 @@ from twig.cli.subcommands import get_parser_align_post
 from twig.seqlab.adaptive_post import _adaptive_post
 from twig.seqlab.align_post import run_align_post, write_fasta_from_dict
 
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .placement import _column_map, _fasta
 from .simulate import REGIMES, SENSE, _evolve, _rng, _tsv
 
@@ -17,7 +17,7 @@ from .simulate import REGIMES, SENSE, _evolve, _rng, _tsv
 def _challenge(regime, rep, seed=5092382):
     rng = _rng(f"post-{seed}", regime, rep)
     evolved = _evolve(_species(), rng, 210, regime)
-    names = rng.sample(list(TAXA), 12)
+    names = rng.sample(list(SAMPLES), 12)
     observed = {}
     for i, n in enumerate(names):
         row = evolved[n, "A"]
@@ -90,7 +90,7 @@ def _run(root, seed, repeats):
                     ["-i", path, "-o", prefix],
                     prefix,
                     path,
-                    {"min_taxa": 6, "check_recovered_blocks": True},
+                    {"min_samples": 6, "check_recovered_blocks": True},
                 )
                 if result["status"] != "completed":
                     raise ValueError(result)

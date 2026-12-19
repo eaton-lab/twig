@@ -77,13 +77,13 @@
           "entity": {
             "type": "object",
             "required": [
-              "taxon_id",
+              "sample_id",
               "model_id",
               "assembly_id",
               "annotation_id"
             ],
             "properties": {
-              "taxon_id": {
+              "sample_id": {
                 "type": "string",
                 "minLength": 1
               },

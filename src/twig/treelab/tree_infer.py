@@ -86,7 +86,7 @@ def _plan(review, *, aligned=False):
     for row in _rows(
         tables[2],
         (
-            "orthogroup protein_id taxon baseline_status"
+            "orthogroup protein_id assembly baseline_status"
             if aligned
             else "orthogroup protein_id decision tree_included alignment_sha256 selection_eligibility"
         ),
@@ -127,7 +127,7 @@ def _plan(review, *, aligned=False):
 _ALIGNED_COPY_FIELDS = [
     "orthogroup",
     "protein_id",
-    "taxon",
+    "assembly",
     "pretrim_status",
     "baseline_status",
     "decision",
@@ -168,15 +168,15 @@ def _completed_plan(root, signature, exclusions):
             ):
                 raise ValueError("alignment is not bound to its receipt")
             rows = {}
-            for og, pid, taxon, pre, post in doc["copies"]:
-                if og != g or not pid or not taxon or pid in rows:
+            for og, pid, assembly, pre, post in doc["copies"]:
+                if og != g or not pid or not assembly or pid in rows:
                     raise ValueError("invalid copy ledger")
                 if eligible and post not in {"retained", "excluded"}:
                     raise ValueError("invalid copy status")
                 rows[pid] = dict(
                     zip(
                         _ALIGNED_COPY_FIELDS[:5],
-                        (g, pid, taxon, pre, post),
+                        (g, pid, assembly, pre, post),
                         strict=True,
                     )
                 )
@@ -206,9 +206,9 @@ def _completed_plan(root, signature, exclusions):
             decision, reason = "hold", "fewer than four retained tips"
         elif (
             entries
-            and _coverage(signature["coverage"], {rows[p]["taxon"] for p in members})[
-                "failed"
-            ]
+            and _coverage(
+                signature["coverage"], {rows[p]["assembly"] for p in members}
+            )["failed"]
         ):
             decision, reason = "hold", "below study coverage after review exclusions"
         family = dict(

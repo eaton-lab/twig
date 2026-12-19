@@ -18,7 +18,7 @@ def _alignment_inputs(root):
     source = {}
     for row in _read(root / "data/inputs/samples.tsv"):
         for name, seq in _fasta(root / "data/inputs" / row["cds"]).items():
-            source[row["taxon"] + "__" + name] = seq
+            source[row["assembly"] + "__" + name] = seq
     return histories, copies, source, sites
 
 
@@ -144,7 +144,7 @@ def _handoff(variants, copies, out, design_path):
             dict(
                 orthogroup=name,
                 protein_id=k,
-                taxon=copies[k]["taxon"],
+                assembly=copies[k]["assembly"],
                 decision="alternative",
                 tree_included=True,
                 alignment_sha256=sha,

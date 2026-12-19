@@ -134,7 +134,7 @@ def _propose(pieces, codons, identity, **options):
 
 
 def _votes(block, paired, peers):
-    """Count conflicts using one close homolog per other taxon at each site."""
+    """Count conflicts using one close homolog per other assembly at each site."""
     for j in range(len(next(iter(block.values())))):
         votes = {}
         for a in block:
@@ -143,11 +143,11 @@ def _votes(block, paired, peers):
                 continue
             seen = set()
             matches = 0
-            for b, taxon in peers[a]:
+            for b, assembly in peers[a]:
                 k = block[b][j]
-                if k is None or taxon in seen:
+                if k is None or assembly in seen:
                     continue
-                seen.add(taxon)
+                seen.add(assembly)
                 matches += (i, k) in paired[a, b] if a < b else (k, i) in paired[b, a]
                 if len(seen) == 5:
                     break
@@ -156,7 +156,7 @@ def _votes(block, paired, peers):
         yield j, votes
 
 
-def _placements(nt, aa, taxa, mode, audit):
+def _placements(nt, aa, samples, mode, audit):
     """Assess only bounded, callable intervals. Return primary indices and masks."""
     names = sorted(aa)
     width = len(aa[names[0]])
@@ -183,7 +183,7 @@ def _placements(nt, aa, taxa, mode, audit):
         identity[a, b] = identity[b, a] = sum(calls) / max(1, len(calls))
     peers = {
         a: sorted(
-            ((b, taxa[b]) for b in names if taxa[a] != taxa[b]),
+            ((b, samples[b]) for b in names if samples[a] != samples[b]),
             key=lambda t: (-identity[a, t[0]], t[0]),
         )
         for a in names
@@ -206,7 +206,7 @@ def _placements(nt, aa, taxa, mode, audit):
             for n, seq in pieces.items()
         ):
             continue
-        if len({taxa[n] for n, row in pieces.items() if row}) < 4:
+        if len({samples[n] for n, row in pieces.items() if row}) < 4:
             continue
         block = {
             n: [i if codons[n][i] != "---" else None for i in range(lo, end)]

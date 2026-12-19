@@ -7,7 +7,7 @@ from statistics import mean
 
 import toytree
 
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .placement import _fasta
 from .score import _read
 from .simulate import _digest, _tsv
@@ -76,7 +76,7 @@ def _fixture(root):
                 simulated_post_fixture=True,
                 signature=dict(
                     groups=groups,
-                    coverage=dict(min_taxa=6),
+                    coverage=dict(min_samples=6),
                     review_alignment_blocks=True,
                     adaptive_post=True,
                 ),
@@ -121,8 +121,8 @@ def _verify_panel(root, folder, truth):
 def _score(root):
     project = root / "guarded"
     result = root / "guarded-trees"
-    taxon = {n + "__copy": n for n in TAXA}
-    tree = toytree.tree(_species()._newick({(n, "A"): n for n in TAXA}))
+    assembly = {n + "__copy": n for n in SAMPLES}
+    tree = toytree.tree(_species()._newick({(n, "A"): n for n in SAMPLES}))
     records = []
     rows = _read(result / "block-sensitivity.tsv")
     if len(rows) != 72 or len({r["orthogroup"] for r in rows}) != 72:
@@ -149,16 +149,16 @@ def _score(root):
                 raise ValueError("Stale inference")
             msa = _fasta(p.parent / "reviewed.nt.fa")
             if set(msa) != set(raw):
-                raise ValueError("Unmatched taxa")
+                raise ValueError("Unmatched samples")
             counts = _counts(msa, truth["labels"], raw)
             tp = counts["fast"] + counts["flank"]
-            tips = {taxon[n] for n in msa}
+            tips = {assembly[n] for n in msa}
             expected = _splits(tree, tips)
             inferred = toytree.tree(p, internal_labels="name")
             if set(inferred.get_tip_labels()) != set(msa):
                 raise ValueError("Different tree tips")
             observed = {
-                frozenset(frozenset(taxon[n] for n in side) for side in split)
+                frozenset(frozenset(assembly[n] for n in side) for side in split)
                 for split in _splits(inferred, set(msa))
             }
             records.append(

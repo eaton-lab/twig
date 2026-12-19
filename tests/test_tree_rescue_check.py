@@ -39,11 +39,13 @@ def test_screen_requires_complementary_signals(query, branch, warning):
     assert _screen(query, branch)["warning"] == warning
 
 
-def test_matched_sites_and_taxon_weight():
+def test_matched_sites_and_assembly_weight():
     anchors = {n: "GCG" * 40 + "TTC" * 10 for n in "ABC"}
     anchors["B"] = "TTT" * 40 + "ATG" * 10
     r = _screen("TTT" * 40 + "!!!" * 10, anchors=anchors)
-    assert r["backbone_identity"] == 0  # Across three taxon pairs the median is zero.
+    assert (
+        r["backbone_identity"] == 0
+    )  # Across three assembly pairs the median is zero.
     assert r["warning"] == "insufficient_evidence"
     anchors["B"] = "GCC" * 40 + "ATG" * 10
     r = _screen("TTT" * 40 + "!!!" * 10, anchors=anchors)
@@ -89,7 +91,7 @@ def test_cli_multiple_rescues_and_checksum(tmp_path):
             dict(
                 info,
                 protein_id=n,
-                taxon=n,
+                assembly=n,
                 baseline_status="excluded" if n in "DE" else "retained",
                 in_inferred_tree=True,
             )
@@ -100,7 +102,7 @@ def test_cli_multiple_rescues_and_checksum(tmp_path):
     assert main(f"review screen --inferred {src} -o {out}") == 0
     with out.open() as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
-    assert [(r["protein_id"], r["warning"], r["comparison_taxa"]) for r in rows] == [
+    assert [(r["protein_id"], r["warning"], r["comparison_samples"]) for r in rows] == [
         ("D", "priority_review", "3"),
         ("E", "isolated_copy", "3"),
     ]

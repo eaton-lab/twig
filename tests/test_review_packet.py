@@ -96,7 +96,7 @@ def test_packet_reference_ties_use_native_loci_and_existing_representative_choic
     a, b, c = ids
     item = dict(
         seqs=dict.fromkeys(ids, "ATG"),
-        copies={p: {"taxon": "A"} for p in ids},
+        copies={p: {"assembly": "A"} for p in ids},
         overview=dict(
             flagged_ids=ids, tree_status="unassessed", issues=[], reference_loci={}
         ),
@@ -145,7 +145,7 @@ def test_preview_rechecks_coverage_for_the_whole_batch():
         evidence={"gate": {"value": "baseline"}},
         roster=dict(a="A", a2="A", b="B", c="C", d="D", e="E"),
     )
-    policy = {"coverage_groups": {"outgroup": {"min_samples": 1, "taxa": ["A"]}}}
+    policy = {"coverage_groups": {"outgroup": {"min_samples": 1, "samples": ["A"]}}}
     outcome = _outcome(
         "digest", f, policy, [], {("full", "a"): "exclude", ("full", "a2"): "exclude"}
     )

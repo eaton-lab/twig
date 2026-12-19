@@ -67,9 +67,9 @@ def test_reversed_bucket_records_export_identical_family_files(tmp_path):
     from twig.seqlab.orthogroup_cds import _write_bucket
 
     records = [
-        b"OG1\tTaxonA\tTaxonA__b\tb\tchr1\tb\tb\tATGAAA\n",
-        b"OG1\tTaxonA\tTaxonA__a\ta\tchr1\ta\ta\tATGTTT\n",
-        b"OG1\tTaxonB\tTaxonB__a\ta\tchr2\ta\ta\tATGATT\n",
+        b"OG1\tAssemblyA\tAssemblyA__b\tb\tchr1\tb\tb\tATGAAA\n",
+        b"OG1\tAssemblyA\tAssemblyA__a\ta\tchr1\ta\ta\tATGTTT\n",
+        b"OG1\tAssemblyB\tAssemblyB__a\ta\tchr2\ta\ta\tATGATT\n",
     ]
     for dirname, lines in (("first", records), ("second", reversed(records))):
         root = tmp_path / dirname

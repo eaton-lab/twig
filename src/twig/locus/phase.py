@@ -22,7 +22,7 @@ def _load_phase_review(path, row, sources):
         or not isinstance(review.get("source_sha256"), dict)
     ):
         raise TwigError("Invalid phase review: require supported policy and evidence")
-    for key in ("taxon_id", "assembly_release", "annotation_release"):
+    for key in ("sample_id", "assembly_release", "annotation_release"):
         if review.get(key) != row[key]:
             raise TwigError(f"Phase review release mismatch: {key}")
     expected = {

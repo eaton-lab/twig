@@ -21,9 +21,9 @@ def _validated_coordinates(root, pinned):
     path = root / "validated-coordinates.sqlite"
     parents = {}
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("CREATE TABLE names (taxon, alias, model)")
+        db.execute("CREATE TABLE names (assembly, alias, model)")
         db.execute("CREATE TABLE models (model INTEGER PRIMARY KEY, data TEXT)")
-        for taxon, pins in samples.items():
+        for assembly, pins in samples.items():
             manifest = Path(pins["validation_manifest"]["path"])
             bundle, receipt = _completed_bundle(manifest.parent, "locus-validate")
             if (
@@ -31,22 +31,22 @@ def _validated_coordinates(root, pinned):
                 or digest_file(manifest) != pins["validation_manifest"]["sha256"]
             ):
                 raise TwigError(
-                    f"{taxon}: expected the pinned validation manifest.json"
+                    f"{assembly}: expected the pinned validation manifest.json"
                 )
             lock = json.loads((bundle / "inputs.lock.json").read_text())
-            rows = [r for r in lock["taxa"] if r["taxon_id"] == taxon]
+            rows = [r for r in lock["samples"] if r["sample_id"] == assembly]
             if len(rows) != 1 or any(
                 rows[0]["sources"][k]["sha256"] != pins[k]["sha256"]
                 for k in ("gff", "genome")
             ):
                 raise TwigError(
-                    f"{taxon}: validation genome or GFF differs from the prepared sample"
+                    f"{assembly}: validation genome or GFF differs from the prepared sample"
                 )
-            parents[taxon] = receipt["run_id"]
+            parents[assembly] = receipt["run_id"]
             with (bundle / "loci.jsonl").open() as stream:
                 for line in stream:
                     row = json.loads(line)
-                    if row["entity"]["taxon_id"] != taxon:
+                    if row["entity"]["sample_id"] != assembly:
                         continue
                     model = _compact_model(row)
                     key = db.execute(
@@ -57,9 +57,9 @@ def _validated_coordinates(root, pinned):
                     } - {"", None}
                     db.executemany(
                         "INSERT INTO names VALUES (?, ?, ?)",
-                        ((taxon, name, key) for name in sorted(aliases)),
+                        ((assembly, name, key) for name in sorted(aliases)),
                     )
-            # The bundle can be shared by several taxa or copied to another host.
+            # The bundle can be shared by several samples or copied to another host.
             # Bind projections to the validation output as well as the input release.
             expected = next(
                 a["sha256"]
@@ -68,9 +68,9 @@ def _validated_coordinates(root, pinned):
             )
             if digest_file(bundle / "loci.jsonl") != expected:
                 raise TwigError(
-                    f"{taxon}: validation evidence changed during preparation"
+                    f"{assembly}: validation evidence changed during preparation"
                 )
-        db.execute("CREATE INDEX names_lookup ON names (taxon, alias)")
+        db.execute("CREATE INDEX names_lookup ON names (assembly, alias)")
     return {"path": path.name, "sha256": digest_file(path), "validation_runs": parents}
 
 
@@ -114,15 +114,15 @@ def _open_index(root, receipt):
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
 
-def _project_fragments(db, taxon, name, seq, decisions):
+def _project_fragments(db, assembly, name, seq, decisions):
     """Use a unique source identity and exact strand-oriented CDS before projecting."""
     if not decisions:
         return
     token = name.split()[0]
-    aliases = (_source_id(taxon, token), token)
+    aliases = (_source_id(assembly, token), token)
     matches = db.execute(
-        "SELECT DISTINCT m.model, m.data FROM names n JOIN models m ON n.model=m.model WHERE n.taxon=? AND n.alias IN (?,?) LIMIT 2",
-        (taxon, *aliases),
+        "SELECT DISTINCT m.model, m.data FROM names n JOIN models m ON n.model=m.model WHERE n.assembly=? AND n.alias IN (?,?) LIMIT 2",
+        (assembly, *aliases),
     ).fetchall()
     info = {
         "status": "unassessed",
@@ -146,7 +146,7 @@ def _project_fragments(db, taxon, name, seq, decisions):
         spans = _segments(feats, offset + a, b - a)
         if sum(end - start for start, end in spans) != b - a:
             raise TwigError(
-                f"{taxon}: incomplete genomic projection of {name} [{a},{b})"
+                f"{assembly}: incomplete genomic projection of {name} [{a},{b})"
             )
         result["own_genome"] = dict(
             status="verified_genomic_sequence",

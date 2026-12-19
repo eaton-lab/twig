@@ -9,7 +9,7 @@ from math import comb
 from loguru import logger
 
 from twig.locus.annotation import _TABLE, _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.codon_confidence import _comparisons, _propose
 from twig.seqlab.indel_realign import (
     _MAX_TIPS,
@@ -47,7 +47,7 @@ def _evidence(a, b):
     return (-0.5, -2.5, -4)[sum(x != y for x, y in zip(a, b, strict=True)) - 1]
 
 
-def _window(rows, taxa, lo, hi):
+def _window(rows, samples, lo, hi):
     """Compare a flank-guided proposal against two pairwise gap costs."""
     active = {}
     for name, s in rows.items():
@@ -79,14 +79,14 @@ def _window(rows, taxa, lo, hi):
     size = len(next(iter(proposal.values())))
     if size > hi - lo + 16:
         return dict(audit, reason="large_expansion")
-    votes = _agreement(active, proposal, _comparisons(pieces, rows, **opts), taxa)
+    votes = _agreement(active, proposal, _comparisons(pieces, rows, **opts), samples)
     audit.update(votes)
     if votes["gain"] <= 0 or votes["favor"] < max(3, 2 * votes["oppose"]):
         return dict(audit, reason="low_pair_support")
     # Check against more conservative, pairwise paths. Ties do not count
-    # as independent agreement. Copy-rich taxa have one averaged vote.
+    # as independent agreement. Copy-rich samples have one averaged vote.
     opts.update(opening=5, extension=0.6, switch=2.5)
-    strict = _agreement(active, proposal, _comparisons(pieces, rows, **opts), taxa)
+    strict = _agreement(active, proposal, _comparisons(pieces, rows, **opts), samples)
     audit["strict_gain"] = strict["gain"]
     if strict["gain"] <= 0 or strict["favor"] <= strict["oppose"]:
         return dict(audit, reason="gap_cost_sensitive")
@@ -98,7 +98,7 @@ def _window(rows, taxa, lo, hi):
     }
     for j in range(size):
         carriers = frozenset(n for n, r in proposal.items() if r[j] is not None)
-        if carriers not in original_sets and len({taxa[n] for n in carriers}) < 2:
+        if carriers not in original_sets and len({samples[n] for n in carriers}) < 2:
             return dict(audit, reason="private_split")
     mapping = {
         n: [None if x is None else x + 1 for x in proposal.get(n, [None] * size)]
@@ -113,18 +113,18 @@ def _window(rows, taxa, lo, hi):
     )
 
 
-def _audit(sequences, taxa):
+def _audit(sequences, samples):
     """Measure every interval in the source coordinates, without cascading edits."""
     lengths = {len(s) for s in sequences.values()}
     if (
         len(lengths) != 1
         or 0 in lengths
         or next(iter(lengths)) % 3
-        or sequences.keys() != taxa.keys()
-        or not all(taxa.values())
+        or sequences.keys() != samples.keys()
+        or not all(samples.values())
     ):
         raise TwigError(
-            "Expected a nonempty rectangular codon alignment with a taxon for each copy"
+            "Expected a nonempty rectangular codon alignment with a assembly for each copy"
         )
     width = lengths.pop() // 3
     audit = dict(
@@ -141,7 +141,7 @@ def _audit(sequences, taxa):
         n: [s[i : i + 3].upper() for i in range(0, len(s), 3)]
         for n, s in sorted(sequences.items())
     }
-    anchors = list(_anchors(rows, taxa))
+    anchors = list(_anchors(rows, samples))
     audit["anchors"] = [i + 1 for i in anchors]
     if len(anchors) < 2:
         return dict(audit, status="unassessed", reason="insufficient_anchors")
@@ -164,7 +164,7 @@ def _audit(sequences, taxa):
                 intervals=[],
                 output_columns=width,
             )
-        item.update(_window(rows, taxa, lo, hi))
+        item.update(_window(rows, samples, lo, hi))
         if item.get("realigned"):
             item["output_start"] = lo + 1 + audit["output_columns"] - width
             audit["output_columns"] += item["added"]
@@ -197,7 +197,7 @@ def run_align_refine(args):
     before = digest_file(args.input)
     records = list(_unique_fasta(args.input))
     nt = {h.split()[0]: s for h, s in records}
-    audit = _audit(nt, {n: _sample_taxon(n, {}) for n in nt})
+    audit = _audit(nt, {n: _sample_assembly(n, {}) for n in nt})
     revised = {n: _project(s, n, audit, 3) for n, s in nt.items()}
     if digest_file(args.input) != before:
         raise TwigError("Input alignment changed during audit")

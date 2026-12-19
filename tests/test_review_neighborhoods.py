@@ -65,7 +65,7 @@ def test_native_chromosomes_and_reverse_strand(tmp_path):
 def test_evidence_binding_rejects_wrong_locus_and_new_alignment():
     item = dict(
         seqs=dict(a="AAA", b="AAA"),
-        copies={p: {"taxon": "T"} for p in "ab"},
+        copies={p: {"assembly": "T"} for p in "ab"},
         source_parents={p: dict(kind="gff", contig=p, gene="g" + p) for p in "ab"},
     )
     pair = dict(

@@ -1,10 +1,10 @@
 """The sample sheet columns Twig accepts, and how ingest normalizes a sheet.
 
-Users write ``id`` (one organism, one tree tip) and an optional
-``haplotype``. Twig's commands and receipts identify assemblies by the older
-internal columns ``taxon``, ``sample`` and ``individual``; ``normalize``
-derives those so the ingested sheet carries both. Deprecated user columns are
-translated with a warning until the cleanup release.
+Users write ``id`` (one sample: one organism, one tree tip) and an optional
+``haplotype``. Each row is one assembly. ``normalize`` adds the ``assembly``
+label (the id, or ``<id>_h<haplotype>``) that later commands use for protein
+IDs and per-assembly files. Deprecated user columns are translated with a
+warning until the cleanup release.
 """
 
 from __future__ import annotations
@@ -48,9 +48,7 @@ INGEST_OUTPUTS = {
     "provided_cds": "Original CDS when ingest derived or filtered a new one.",
     "provided_pep": "Original proteins when ingest derived or filtered new ones.",
     "provided_corset_clusters": "Original Corset file behind assembler_parent_map.",
-    "taxon": "Internal: the id.",
-    "sample": "Internal: the assembly label, id or id_h<haplotype>.",
-    "individual": "Internal: the id.",
+    "assembly": "The assembly label: the id, or <id>_h<haplotype> when phased.",
 }
 ALLOWED_VALUES = {
     "source_kind": {"genome", "transcriptome"},
@@ -140,10 +138,8 @@ def normalize(
                 f"{path}: column {column!r} is not used by Twig and is kept "
                 f"unchanged.{_suggest(column)}"
             )
-    # An ingested sheet carries the internal columns next to id.
-    internal = {"taxon", "sample", "individual"} if "id" in fields else set()
     for column in fields:
-        if column in DEPRECATED and column not in internal:
+        if column in DEPRECATED:
             new = DEPRECATED[column]
             warnings.append(
                 f"{path}: column {column!r} is deprecated"
@@ -188,26 +184,16 @@ def normalize(
                 f"{path}: id {row['id']} appears on several rows; give each a "
                 "distinct haplotype or a different id."
             )
-    phased = any(row.get("haplotype") for row in rows)
     for row in rows:
-        # Internal identity: one assembly label per row, grouped by id.
+        # One assembly label per row; "1" gives s1_h1 and "hap1" gives s1_hap1.
         haplotype = row.get("haplotype", "")
-        row["taxon"] = row["id"]
-        if phased:
-            # "1" gives s1_h1; a label such as "hap1" gives s1_hap1.
-            prefix = "h" if haplotype[:1].isdigit() else ""
-            row["sample"] = (
-                f"{row['id']}_{prefix}{haplotype}" if haplotype else row["id"]
-            )
-            row["individual"] = row["id"]
-        else:
-            row.pop("sample", None)
-            row.pop("individual", None)
-        for column in ("specimen_id", "annotation", "proteins", "compartment", "sex"):
+        prefix = "h" if haplotype[:1].isdigit() else ""
+        row["assembly"] = f"{row['id']}_{prefix}{haplotype}" if haplotype else row["id"]
+        for column in DEPRECATED:
             row.pop(column, None)
-    order = [*IDENTITY, "taxon", *(["sample", "individual"] if phased else [])]
+    order = [*IDENTITY, "assembly"]
     order += [c for c in [*FILES, *SETTINGS, *INGEST_OUTPUTS] if c not in order]
     present = {key for row in rows for key, value in row.items() if value}
-    out = [c for c in order if c in present or c in ("id", "taxon")]
+    out = [c for c in order if c in present or c in ("id", "assembly")]
     out += [c for c in fields if c not in out and c not in DEPRECATED]
     return out, rows, warnings

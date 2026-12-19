@@ -22,11 +22,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["reference_id", "family_id", "taxon_id", "assembly_release", "annotation_release", "protein_fasta", "protein_id", "validation_run", "source_model_id"],
+        "required": ["reference_id", "family_id", "sample_id", "assembly_release", "annotation_release", "protein_fasta", "protein_id", "validation_run", "source_model_id"],
         "properties": {
           "reference_id": {"type": "string", "minLength": 1},
           "family_id": {"type": "string", "minLength": 1},
-          "taxon_id": {"type": "string", "minLength": 1},
+          "sample_id": {"type": "string", "minLength": 1},
           "assembly_release": {"type": "string", "minLength": 1},
           "annotation_release": {"type": "string", "minLength": 1},
           "protein_fasta": {"type": "string", "minLength": 1},

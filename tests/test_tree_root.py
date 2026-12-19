@@ -75,7 +75,7 @@ def test_cli_roundtrip(tmp_path):
         + f"OG0001\tcompleted\tinput.nwk\t{sha}\t5\n"
     )
     (src / "copies.tsv").write_text(
-        "orthogroup\tprotein_id\ttaxon\tin_inferred_tree\ttree_sha256\n"
+        "orthogroup\tprotein_id\tassembly\tin_inferred_tree\ttree_sha256\n"
         + "".join(f"OG0001\t{k}\t{v}\tTrue\t{sha}\n" for k, v in m.items())
     )
     st = tmp_path / "species.nwk"

@@ -25,18 +25,18 @@ def panel(tmp_path):
         "M" + "".join(rng.choices("ACDEFGHIKLMNPQRSTVWY", k=n))
         for n in (84, 103, 132, 173, 211, 89, 145)
     ]
-    for taxon, indices in (
+    for assembly, indices in (
         ("A", [0, 1, 2, 3, 4, 5]),
         ("B", [0, 1, 2, 3, 4]),
         ("C", [0, 1, 2, 3, 4, 6]),
     ):
-        (tmp_path / f"{taxon}.fa").write_text(
-            "".join(f">p{i} {taxon} protein\n{proteins[i]}\n" for i in indices)
+        (tmp_path / f"{assembly}.fa").write_text(
+            "".join(f">p{i} {assembly} protein\n{proteins[i]}\n" for i in indices)
         )
 
     def manifest(order):
         path = tmp_path / f"{order}.tsv"
-        path.write_text("taxon\tpep\n" + "".join(f"{t}\t{t}.fa\n" for t in order))
+        path.write_text("assembly\tpep\n" + "".join(f"{t}\t{t}.fa\n" for t in order))
         return path
 
     return manifest
@@ -55,7 +55,9 @@ def _hits(root):
     receipt = json.loads((root / "search.json").read_text())
     result = {}
     for hit in receipt["hits"]:
-        names = tuple(receipt["samples"][hit[k]]["taxon"] for k in ("query", "target"))
+        names = tuple(
+            receipt["samples"][hit[k]]["assembly"] for k in ("query", "target")
+        )
         with gzip.open(root / hit["path"], "rb") as stream:
             result[names] = sorted(stream.read().splitlines())
     return result
@@ -236,7 +238,7 @@ def test_search_logging_keeps_progress_on_stderr(panel, tmp_path, monkeypatch, c
 
     assert _search(manifest, output, "--plan") == 0
     captured = capsys.readouterr()
-    assert captured.out.startswith("Existing taxa:")
+    assert captured.out.startswith("Existing samples:")
     assert "Planning DIAMOND search" in captured.err
     assert main(f"diamond-pw --samples {manifest} --check-only") == 0
     captured = capsys.readouterr()

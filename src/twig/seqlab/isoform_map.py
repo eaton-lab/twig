@@ -20,7 +20,7 @@ from twig.locus.gene_parts import _OrderedGenes
 from twig.utils.exceptions import TwigError
 
 PARENT_TABLE_COLUMNS = ("protein_id", "source_protein_id", "contig", "source_gene_id")
-_REQUIRED_CROSSWALK = {"exported_protein_id", "sample", "source_protein_id"}
+_REQUIRED_CROSSWALK = {"exported_protein_id", "assembly", "source_protein_id"}
 _GTF_ATTRIBUTE = re.compile(r'(\S+)\s+"([^"]*)"')
 _SAMPLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _NCBI_CDS = re.compile(r"lcl\|([^|]+)_cds_(.+)_[0-9]+")
@@ -84,13 +84,13 @@ def _samples(args):
 
     if args.samples is not None:
         with _open_text(args.samples) as stream:
-            reader = _reader(stream, args.samples, {"taxon", "gff"})
+            reader = _reader(stream, args.samples, {"assembly", "gff"})
             for row in reader:
                 if None in row or None in row.values():
                     raise TwigError(
                         f"{args.samples}:{reader.line_num}: incomplete manifest row"
                     )
-                add(row["taxon"], row["gff"], args.samples.parent)
+                add(row["assembly"], row["gff"], args.samples.parent)
     else:
         for item in args.gff:
             sample, _, value = item.partition("=")
@@ -108,7 +108,7 @@ def _crosswalk(path, sources):
         for row in reader:
             if None in row or None in row.values():
                 raise TwigError(f"{path}:{reader.line_num}: incomplete crosswalk row")
-            sample = row["sample"]
+            sample = row["assembly"]
             if sample not in rows:
                 continue
             protein = row["exported_protein_id"]
@@ -416,7 +416,7 @@ def _build_maps(sources, path, output, crosswalk_reference=None, *, execute=map)
             unresolved = csv.writer(stream, delimiter="\t", lineterminator="\n")
             unresolved.writerow(
                 (
-                    "taxon",
+                    "assembly",
                     "protein_id",
                     "source_protein_id",
                     "source_cds_id",

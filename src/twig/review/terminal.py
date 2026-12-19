@@ -86,9 +86,9 @@ def _terminal_evidence(root, receipt, copies, pins, *, detail, junctions=None):
         coord_db = None
         for pid, row in entries.items():
             seq = originals.get(pid)
-            taxon = copies[pid]["taxon"]
+            assembly = copies[pid]["assembly"]
             genome = (
-                blob.get("sample_references", {}).get(taxon, {}).get("genome") or {}
+                blob.get("sample_references", {}).get(assembly, {}).get("genome") or {}
             ).get("sha256")
             details = {
                 (x["kind"], *x["interval"]): x
@@ -118,7 +118,7 @@ def _terminal_evidence(root, receipt, copies, pins, *, detail, junctions=None):
                                 closing(_open_index(prepared, pin))
                             )
                         copy = dict(kind=side, interval=[a, b])
-                        _project_fragments(coord_db, taxon, pid, seq, [copy])
+                        _project_fragments(coord_db, assembly, pid, seq, [copy])
                         own = copy["own_genome"]
                 intervals.append(
                     dict(
@@ -131,9 +131,9 @@ def _terminal_evidence(root, receipt, copies, pins, *, detail, junctions=None):
                         applied=bool(rec.get("applied")),
                         coding=_coding_end(seq, side, a, b),
                         genome=own,
-                        splice=_splice_counts(db, taxon, genome, own),
+                        splice=_splice_counts(db, assembly, genome, own),
                         reference=dict(
-                            taxon=ref["taxon"],
+                            assembly=ref["assembly"],
                             covered_nt=sum(
                                 max(0, min(b, y) - max(a, x))
                                 for x, y in row["reference"]

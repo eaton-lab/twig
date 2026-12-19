@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from itertools import groupby
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.frame_table import _projection
 from twig.utils import TwigError
 
@@ -28,8 +28,8 @@ def _columns(rows, names):
 
 
 def _identity(distributions):
-    """Average pairwise match probability, giving each taxon one vote."""
-    # Accumulate against earlier taxa so a large expansion cannot dominate
+    """Average pairwise match probability, giving each assembly one vote."""
+    # Accumulate against earlier samples so a large expansion cannot dominate
     # and calculating an average does not need a quadratic distance matrix.
     total = Counter()
     matches = 0.0
@@ -43,28 +43,28 @@ def _identity(distributions):
     return matches / (n * (n - 1) / 2)
 
 
-def _block(rows, taxa, start, end):
-    """Contrast aligned identity with the block's taxon-specific composition."""
+def _block(rows, samples, start, end):
+    """Contrast aligned identity with the block's assembly-specific composition."""
     background = defaultdict(Counter)
     observations = []
     for col in range(start - 1, end):
-        by_taxon = defaultdict(Counter)
+        by_assembly = defaultdict(Counter)
         for n, seq in rows.items():
             if seq[col] in _AA:
-                by_taxon[taxa[n]][seq[col]] += 1
-        if len(by_taxon) < 3:
+                by_assembly[samples[n]][seq[col]] += 1
+        if len(by_assembly) < 3:
             continue
-        observations.append((_identity(by_taxon.values()), tuple(by_taxon)))
-        for t, counts in by_taxon.items():
-            # Average copy frequencies within each observed taxon-column
-            # before pooling. The null keeps the actual column's taxa.
+        observations.append((_identity(by_assembly.values()), tuple(by_assembly)))
+        for t, counts in by_assembly.items():
+            # Average copy frequencies within each observed assembly-column
+            # before pooling. The null keeps the actual column's samples.
             size = sum(counts.values())
             background[t].update({a: k / size for a, k in counts.items()})
     record = dict(
         start=start,
         end=end,
         assessable_columns=len(observations),
-        taxa=len(background),
+        samples=len(background),
         status="unassessed",
     )
     if len(observations) < _MIN_COLUMNS:
@@ -176,12 +176,12 @@ def _check_blocks(folder, policy, trials, winner):
     if len(mapping) != len(original):
         result.update(status="unassessed", reason="ambiguous_column_map")
         return winner, result
-    taxa = {name: _sample_taxon(name, policy) for name in aa}
+    samples = {name: _sample_assembly(name, policy) for name in aa}
     length = len(next(iter(aa.values())))
     for added, indices in groupby(range(1, length + 1), key=lambda i: i not in mapping):
         if added:
             columns = list(indices)
-            result["blocks"].append(_block(aa, taxa, columns[0], columns[-1]))
+            result["blocks"].append(_block(aa, samples, columns[0], columns[-1]))
     statuses = {r["status"] for r in result["blocks"]}
     if "weak" in statuses:
         result["status"] = "veto"
@@ -211,16 +211,16 @@ def _paired_excess(pairs):
     return sum(a == b for a, b in pairs) / len(pairs) - chance
 
 
-def _close_support(aa, nt, taxa, start, end):
-    """Test for retained local signal between taxa paired by independent flanks."""
-    # Only use single-copy taxa here. Choosing the closest paralog within the
+def _close_support(aa, nt, samples, start, end):
+    """Test for retained local signal between samples paired by independent flanks."""
+    # Only use single-copy samples here. Choosing the closest paralog within the
     # suspect region would bias the test toward finding a local match.
-    sizes = Counter(taxa.values())
-    names = sorted(n for n, t in taxa.items() if sizes[t] == 1)
+    sizes = Counter(samples.values())
+    names = sorted(n for n, t in samples.items() if sizes[t] == 1)
     if len(names) < 2 * _MIN_PAIRS or len(names) > 128:
         return dict(
             pairs=0,
-            reason="insufficient_single_copy_taxa"
+            reason="insufficient_single_copy_samples"
             if len(names) < 2 * _MIN_PAIRS
             else "pair_limit",
         )
@@ -277,16 +277,16 @@ def _close_support(aa, nt, taxa, start, end):
     )
 
 
-def _refine_edges(aa, taxa, start, end):
-    """Move only inward until two adjacent sites lack strong taxon agreement."""
+def _refine_edges(aa, samples, start, end):
+    """Move only inward until two adjacent sites lack strong assembly agreement."""
 
     def weak(col):
-        by_taxon = defaultdict(Counter)
+        by_assembly = defaultdict(Counter)
         for name, row in aa.items():
             letter = row[col - 1]
             if letter in _AA:
-                by_taxon[taxa[name]][letter] += 1
-        return len(by_taxon) >= 3 and _identity(by_taxon.values()) < 0.20
+                by_assembly[samples[name]][letter] += 1
+        return len(by_assembly) >= 3 and _identity(by_assembly.values()) < 0.20
 
     # A sliding window can straddle a conserved flank. Avoid extending
     # the proposed cut across it or chasing internal isolated matches.
@@ -300,16 +300,16 @@ def _refine_edges(aa, taxa, start, end):
     return inward(start, 1), inward(end, -1)
 
 
-def _protect_block(b, aa, nt, taxa):
+def _protect_block(b, aa, nt, samples):
     start, end = b["start"], b["end"]
-    evidence = b["flank_pairs"] = _close_support(aa, nt, taxa, start, end)
+    evidence = b["flank_pairs"] = _close_support(aa, nt, samples, start, end)
     if evidence["pairs"] < _MIN_PAIRS:
         b.update(status="unassessed", reason=evidence["reason"])
     elif max(evidence["aa_excess"], evidence["nt_excess"]) >= _MIN_EXCESS:
         b.update(status="protected", reason="close_pair_signal")
 
 
-def _scan_alignment(aa, nt, taxa, *, refine=False):
+def _scan_alignment(aa, nt, samples, *, refine=False):
     """Screen every window, then check the union of weak spans for divergence."""
     size = len(next(iter(aa.values())))
     last = size - _MIN_COLUMNS + 1
@@ -320,7 +320,7 @@ def _scan_alignment(aa, nt, taxa, *, refine=False):
         set(range(1, last + 1, _WINDOW_STEP)) | ({last} if last >= 1 else set())
     ):
         end = start + _MIN_COLUMNS - 1
-        window = _block(aa, taxa, start, end)
+        window = _block(aa, samples, start, end)
         counts[window["status"]] += 1
         if window["status"] != "weak":
             continue
@@ -330,11 +330,11 @@ def _scan_alignment(aa, nt, taxa, *, refine=False):
             spans.append([start, end])
     blocks = []
     for start, end in spans:
-        b = _block(aa, taxa, start, end)
+        b = _block(aa, samples, start, end)
         blocks.append(b)
         if b["status"] != "weak":
             continue
-        _protect_block(b, aa, nt, taxa)
+        _protect_block(b, aa, nt, samples)
     if (
         sum(b["end"] - b["start"] + 1 for b in blocks if b["status"] == "weak")
         > size / 4
@@ -349,16 +349,16 @@ def _scan_alignment(aa, nt, taxa, *, refine=False):
             if b["status"] != "weak":
                 continue
             start, end = b["start"], b["end"]
-            first, last = _refine_edges(aa, taxa, start, end)
+            first, last = _refine_edges(aa, samples, start, end)
             if last - first + 1 < _MIN_COLUMNS:
                 b.update(status="unassessed", reason="short_after_refinement")
                 continue
             if (first, last) != (start, end):
                 prior = b.copy()
                 b.clear()
-                b.update(_block(aa, taxa, first, last), original=prior)
+                b.update(_block(aa, samples, first, last), original=prior)
                 if b["status"] == "weak":
-                    _protect_block(b, aa, nt, taxa)
+                    _protect_block(b, aa, nt, samples)
     return blocks, dict(counts)
 
 
@@ -380,9 +380,9 @@ def _check_alignment(folder, policy, trials, winner):
     nt = _read(folder / winner / "filtered.nt.fa")
     if aa.keys() != nt.keys() or any(len(nt[n]) != len(s) * 3 for n, s in aa.items()):
         raise TwigError("Mismatched NT and AA rows in local homology check")
-    taxa = {n: _sample_taxon(n, policy) for n in aa}
+    samples = {n: _sample_assembly(n, policy) for n in aa}
     advisory = policy.get("review_alignment_blocks", False)
-    blocks, counts = _scan_alignment(aa, nt, taxa, refine=advisory)
+    blocks, counts = _scan_alignment(aa, nt, samples, refine=advisory)
     if advisory:
         result.update(advisory=True, edge_identity=0.20)
         for b in blocks:

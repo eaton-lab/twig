@@ -140,7 +140,7 @@ def test_macse_aliases_scope_expand_and_fail_atomically(tmp_path):
     )
     parents = tmp_path / "parents.tsv"
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\tparent_type\n"
+        "protein_id\tassembly\tcontig\tgene_id\tparent_type\n"
         + "".join(
             f"{n}\t{t}\t\t{g}\tassembler\n"
             for n, t, g in [
@@ -366,7 +366,7 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
     receipt = json.loads(Path(str(output) + ".engine.json").read_text())
     assert calls == [source]
     assert receipt["fallback_refinement"] == 7
-    assert receipt["backbone_site_check"] and receipt["backbone_taxon_check"]
+    assert receipt["backbone_site_check"] and receipt["backbone_assembly_check"]
     assert (receipt["used"], receipt["fallback"]) == (
         "macse",
         "enrichment_changed_backbone",
@@ -395,14 +395,14 @@ def test_hybrid_retries_only_changed_backbone_from_original_input(
     assert calls == [source]
 
 
-def test_hybrid_backbone_counts_taxa_per_position_and_positions_per_row():
+def test_hybrid_backbone_counts_samples_per_position_and_positions_per_row():
     from twig.seqlab.protein_alignment import _shared_backbone
 
     msa = {"a": "M-FF", "a2": "M-FF", "b": "M-FF", "c": "-QFF"}
-    taxa = {"a": "A", "a2": "A", "b": "B", "c": "C"}
-    assert _shared_backbone(msa, taxa, 3, 2)
-    assert not _shared_backbone(msa, taxa, 3, 3)
-    assert not _shared_backbone(msa, taxa, 4, 1)
+    samples = {"a": "A", "a2": "A", "b": "B", "c": "C"}
+    assert _shared_backbone(msa, samples, 3, 2)
+    assert not _shared_backbone(msa, samples, 3, 3)
+    assert not _shared_backbone(msa, samples, 4, 1)
 
 
 def test_edge_index_fallback_only_on_explicit_java_index_failure(tmp_path, monkeypatch):

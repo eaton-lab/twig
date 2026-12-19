@@ -79,7 +79,7 @@ class TestDiamondBlAnnotate(unittest.TestCase):
             gaf = Path(td) / "mini.gaf"
             gaf.write_text(
                 "!gaf-version: 2.2\n"
-                "AGI_LocusCode\tAT5G66300\tNAC105\tenables\tGO:0003700\tTAIR:Communication:501789215\tISS\tUniProtKB:Q9LVA1\tF\tArabidopsis NAC domain containing protein 105\tAT5G66300|ANAC105\tprotein\ttaxon:3702\t20240419\tUniProt\t\tTAIR:locus:2155046\n"
+                "AGI_LocusCode\tAT5G66300\tNAC105\tenables\tGO:0003700\tTAIR:Communication:501789215\tISS\tUniProtKB:Q9LVA1\tF\tArabidopsis NAC domain containing protein 105\tAT5G66300|ANAC105\tprotein\tassembly:3702\t20240419\tUniProt\t\tTAIR:locus:2155046\n"
             )
             annots, cols = load_annotations(gaf, "gaf", "sseqid", None)
             self.assertTrue({"db_object_id", "db_object_symbol", "db_object_name"}.issubset(set(cols)))
@@ -95,7 +95,7 @@ class TestDiamondBlAnnotate(unittest.TestCase):
             gaf = Path(td) / "mini.gaf"
             gaf.write_text(
                 "!gaf-version: 2.2\n"
-                "AGI_LocusCode\tAT5G66300\tNAC105\tenables\tGO:0003700\tTAIR:Communication:501789215\tISS\tUniProtKB:Q9LVA1\tF\tArabidopsis NAC domain containing protein 105\tAT5G66300|ANAC105\tprotein\ttaxon:3702\t20240419\tUniProt\t\tTAIR:locus:2155046\n"
+                "AGI_LocusCode\tAT5G66300\tNAC105\tenables\tGO:0003700\tTAIR:Communication:501789215\tISS\tUniProtKB:Q9LVA1\tF\tArabidopsis NAC domain containing protein 105\tAT5G66300|ANAC105\tprotein\tassembly:3702\t20240419\tUniProt\t\tTAIR:locus:2155046\n"
             )
             annots, cols = load_annotations(
                 gaf,

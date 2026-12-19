@@ -19,7 +19,7 @@
     "profile-04"
   ],
   "shared_codon_weight": 0.5,
-  "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. An ineligible family scores zero. For an eligible family, weight the fraction of its best shared-codon count across tested eligible profiles, and give the remaining weight to callable taxon-codon occupancy over all input taxa. A shared codon is callable in at least half of input taxa (rounded up, minimum two). Prefer preset defaults on a score tie, then grid order. This measures alignment coverage, not independent homology support.",
+  "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. An ineligible family scores zero. For an eligible family, weight the fraction of its best shared-codon count across tested eligible profiles, and give the remaining weight to callable assembly-codon occupancy over all input samples. A shared codon is callable in at least half of input samples (rounded up, minimum two). Prefer preset defaults on a score tie, then grid order. This measures alignment coverage, not independent homology support.",
   "ranking": [
     {
       "setting": "profile-04",

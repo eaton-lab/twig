@@ -13,7 +13,7 @@ from twig.utils.provenance_schema import _atomic_json, digest_file
 
 def _screen(nt):
     seqs = {f"T{i}__p": seq for i, seq in enumerate(nt)}
-    copies = {pid: {"taxon": pid.split("__")[0]} for pid in seqs}
+    copies = {pid: {"assembly": pid.split("__")[0]} for pid in seqs}
     return _alignment_advisory(seqs, copies)
 
 

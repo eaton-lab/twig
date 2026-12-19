@@ -11,7 +11,7 @@ from twig.utils.provenance_schema import digest_file
 
 
 class _ConservedIntervals:
-    """Index cross-species brackets by target taxon and source family protein."""
+    """Index cross-species brackets by target assembly and source family protein."""
 
     def __init__(self, directory, pins):
         self.directory = Path(directory)
@@ -22,46 +22,48 @@ class _ConservedIntervals:
         self.brackets = defaultdict(list)
         self.hits = defaultdict(list)
         anchors = {
-            r["neighborhood"]: (r["taxon"], r["focal"])
-            for r in _rows(self._file("tested-anchors.tsv"), "neighborhood taxon focal")
+            r["neighborhood"]: (r["assembly"], r["focal"])
+            for r in _rows(
+                self._file("tested-anchors.tsv"), "neighborhood assembly focal"
+            )
         }
         for r in _rows(
             self._file("intervals.tsv"),
-            "neighborhood taxon anchor_status contig start1 end1 ambiguous_bases",
+            "neighborhood assembly anchor_status contig start1 end1 ambiguous_bases",
         ):
             source, protein = anchors[r["neighborhood"]]
-            if source != r["taxon"]:
+            if source != r["assembly"]:
                 canonical = source + "__" + _encode(_source_id(source, protein))
-                self.brackets[r["taxon"], canonical].append(r)
+                self.brackets[r["assembly"], canonical].append(r)
         settings = report["settings"]
         for r in _rows(
             self._file("genomic-hits.tsv"),
-            "neighborhood taxon contig start1 end1 strand identity query_coverage",
+            "neighborhood assembly contig start1 end1 strand identity query_coverage",
         ):
             if (
                 100 * float(r["identity"]) >= settings["min_identity"]
                 and 100 * float(r["query_coverage"]) >= settings["min_coverage"]
             ):
-                self.hits[r["neighborhood"], r["taxon"]].append(r)
+                self.hits[r["neighborhood"], r["assembly"]].append(r)
 
     def _file(self, name):
         if not self.checksums.get(name):
             raise TwigError(f"Conserved-neighborhood receipt is missing {name}")
         return _pin(_inside(self.directory, name), self.pins, self.checksums[name])
 
-    def _same_assembly(self, taxon, genome):
-        if taxon not in self.assemblies:
-            inputs = _json(self._file(f"{taxon}/inputs.json"))
+    def _same_assembly(self, assembly, genome):
+        if assembly not in self.assemblies:
+            inputs = _json(self._file(f"{assembly}/inputs.json"))
             digest = inputs.get("genome_sha256")
             # Legacy traces record the input path. Verify its current bytes once per target.
             if not digest and inputs.get("genome") and Path(inputs["genome"]).is_file():
                 digest = digest_file(Path(inputs["genome"]))
-            self.assemblies[taxon] = digest
-        return bool(genome and genome == self.assemblies[taxon])
+            self.assemblies[assembly] = digest
+        return bool(genome and genome == self.assemblies[assembly])
 
-    def _placement(self, taxon, model, source_ids, genome):
+    def _placement(self, assembly, model, source_ids, genome):
         brackets = [
-            r for pid in source_ids for r in self.brackets.get((taxon, pid), ())
+            r for pid in source_ids for r in self.brackets.get((assembly, pid), ())
         ]
         if not brackets:
             return dict(status="unassessed", reason="no_cross_species_family_brackets")
@@ -74,7 +76,7 @@ class _ConservedIntervals:
                 resolved=0,
                 gapped=0,
             )
-        if not self._same_assembly(taxon, genome):
+        if not self._same_assembly(assembly, genome):
             return dict(status="unassessed", reason="target_assembly_unverified")
         exons = model["exons"]
         # Rescue coordinates are zero-based, half-open. Trace windows and hits are one-based, inclusive.
@@ -92,7 +94,7 @@ class _ConservedIntervals:
             )
             if within:
                 inside.append(r["neighborhood"])
-            for hit in self.hits[r["neighborhood"], taxon]:
+            for hit in self.hits[r["neighborhood"], assembly]:
                 a, b = int(hit["start1"]) - 1, int(hit["end1"])
                 # Guard against two family copies enclosed by the same wide bracket.
                 overlap = sum(max(0, min(y, b) - max(x, a)) for x, y in exons)
@@ -153,7 +155,7 @@ def _homology(trial):
 
 
 def _rescue_models(directory, report, roots, grouped, pins, trace):
-    """Join by family, taxon, model kind and original rank; preserve separate trial arms."""
+    """Join by family, assembly, model kind and original rank; preserve separate trial arms."""
     comparison = directory / "comparison.tsv"
     if not comparison.is_file() and not report.get("comparison_sha256"):
         if report.get("targets"):
@@ -161,17 +163,17 @@ def _rescue_models(directory, report, roots, grouped, pins, trace):
         return
     trials = _rows(
         _pin(comparison, pins, report.get("comparison_sha256")),
-        "family taxon kind model status retained shared_codons codon_columns",
+        "family assembly kind model status retained shared_codons codon_columns",
     )
     by_target = defaultdict(dict)
     for row in trials:
-        g, t = row["family"], row["taxon"]
+        g, t = row["family"], row["assembly"]
         if g in roots and row["kind"] in {"released", "projected"}:
             key = row["kind"], row["model"]
             if key in by_target[g, t]:
                 raise TwigError(f"Duplicate rescue trial: {g}/{t}/{key}")
             by_target[g, t][key] = row
-    reports = {(e["family"], e["taxon"]): e for e in report.get("chain_reports", [])}
+    reports = {(e["family"], e["assembly"]): e for e in report.get("chain_reports", [])}
     for (g, t), rows in by_target.items():
         root = roots[g]
         if digest_file(root / "run.json") != report["baseline_sha256"]:
@@ -206,7 +208,7 @@ def _rescue_models(directory, report, roots, grouped, pins, trace):
             )
             output.append(
                 dict(
-                    taxon=t,
+                    assembly=t,
                     kind=key[0],
                     model=key[1],
                     parent_gene=model.get("parent_gene"),
@@ -219,13 +221,13 @@ def _rescue_models(directory, report, roots, grouped, pins, trace):
             )
         if rows:
             raise TwigError(f"{g}/{t}: rescue trial missing candidate coordinates")
-    # Promote supported models within each taxon without selecting a winner or
+    # Promote supported models within each assembly without selecting a winner or
     # dropping homology candidates when a contig ends before its flanking genes.
     for family in grouped.values():
         if models := family.get("models"):
             models.sort(
                 key=lambda m: (
-                    m["taxon"],
+                    m["assembly"],
                     m["genomic_placement"]["status"] != "supported",
                 )
             )

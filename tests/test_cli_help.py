@@ -188,12 +188,12 @@ def test_public_worked_commands_cover_the_shipped_panel():
         parser = getattr(subcommands, "get_parser_" + name.replace("-", "_"))()
         options[name] = parser.parse_args(args)
     assert options["prepare"].output == options["align-calibrate"].prepared
-    copies, taxa = Counter(), defaultdict(set)
+    copies, samples = Counter(), defaultdict(set)
     with gzip.open(docs / "examples/public-200/records.tsv.gz", "rt") as f:
         for row in csv.DictReader(f, delimiter="\t"):
             copies[row["orthogroup"]] += 1
-            taxa[row["orthogroup"]].add(row["taxon"])
-    assert len(set.union(*taxa.values())) == 50
+            samples[row["orthogroup"]].add(row["assembly"])
+    assert len(set.union(*samples.values())) == 50
     assert len(copies) == options["align-calibrate"].sample_size == 200
     assert max(copies.values()) <= options["align-calibrate"].max_members
     root = docs / "examples/public-200"
@@ -204,17 +204,17 @@ def test_public_worked_commands_cover_the_shipped_panel():
     named = {
         t for r in rules if r["samples"] != "@others" for t in r["samples"].split(",")
     }
-    all_taxa = set.union(*taxa.values())
-    assert named <= all_taxa
+    all_samples = set.union(*samples.values())
+    assert named <= all_samples
     for rule in rules:
         members = (
-            all_taxa - named
+            all_samples - named
             if rule["samples"] == "@others"
             else set(rule["samples"].split(","))
         )
         assert all(
             len(present & members) >= int(rule["min_samples"])
-            for present in taxa.values()
+            for present in samples.values()
         )
     assert options["align-calibrate"].vary == [
         "align-cds.engine=hybrid,macse",
@@ -278,7 +278,7 @@ def test_public_hybrid_summary_matches_current_grid_and_usage():
     for row in rows:
         profile = profiles[row["profile"]]
         assert profile["align-post"]["trimal-algorithm"] == row["trimal"]
-        assert profile["align-pre"]["min-homology-coverage"] == int(row["peer_taxa"])
+        assert profile["align-pre"]["min-homology-coverage"] == int(row["peer_samples"])
         assert profile["align-cds"]["backbone-min-sites"] == int(row["backbone_sites"])
         count = int(row["families"])
         assert count == 200
@@ -344,7 +344,7 @@ def test_prepare_deferred_slurm_quotes_inputs_and_does_not_submit(
         "twig",
         "graft",
         "-i",
-        "taxa $foo.tsv",
+        "samples $foo.tsv",
         "-g",
         "families.tsv",
         "-o",

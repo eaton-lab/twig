@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from itertools import combinations, groupby, pairwise
 
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab import codon_confidence
 from twig.seqlab.frame_table import _projection
 from twig.seqlab.local_homology import (
@@ -16,7 +16,7 @@ from twig.seqlab.local_homology import (
     _block,
     _close_support,
 )
-from twig.seqlab.paralog_flanks import _by_taxon, _links, _protect
+from twig.seqlab.paralog_flanks import _by_assembly, _links, _protect
 from twig.seqlab.enrichment_options import TERMINAL_MODES
 from twig.seqlab.terminal_support import _terminals
 from twig.utils import TwigError
@@ -92,7 +92,7 @@ def _connected(rows, group, cols):
 
 
 def _insertions(
-    nt, expanded, proteins, taxa, audit, *, paralogs=False, connected=False
+    nt, expanded, proteins, samples, audit, *, paralogs=False, connected=False
 ):
     """Recover only internally anchored, sparse columns with replicated signal."""
     if set(nt) != set(expanded):
@@ -105,8 +105,8 @@ def _insertions(
         audit["insertion_status"] = "ambiguous_projection"
         return {}
     audit["insertion_status"] = "assessed"
-    counts = Counter(taxa.values())
-    groups = _by_taxon(taxa) if paralogs else None
+    counts = Counter(samples.values())
+    groups = _by_assembly(samples) if paralogs else None
     # The two flanking retained columns fix the insertion's position. Never
     # restore an entire flanking gap or unmask a retained primary codon.
     additions = defaultdict(list)
@@ -123,7 +123,7 @@ def _insertions(
             cols = list(positions)
             if not 2 <= len(group) <= len(counts) // 2:
                 continue
-            multicopy = any(counts[taxa[n]] != 1 for n in group)
+            multicopy = any(counts[samples[n]] != 1 for n in group)
             if multicopy and not paralogs:
                 continue
             if any(
@@ -153,7 +153,7 @@ def _insertions(
                 extra = {}
                 if multicopy:
                     pairs = _links(
-                        proteins, expanded, taxa, groups, group, left, right - 1
+                        proteins, expanded, samples, groups, group, left, right - 1
                     )
                     if not pairs:
                         continue
@@ -181,20 +181,20 @@ def _insertions(
     return additions
 
 
-def _cuts(nt, aa, taxa, audit):
+def _cuts(nt, aa, samples, audit):
     """Reconsider pooled protection only when independent local comparisons agree."""
-    blocks, _ = _scan_alignment(aa, nt, taxa, refine=True)
+    blocks, _ = _scan_alignment(aa, nt, samples, refine=True)
     remove = set()
     for block in blocks:
         a, b = block["start"], block["end"]
         if block["status"] == "protected" and not block.get("original"):
             # Identity optimized by a protein aligner can be misleading. Look
             # for replicated evidence across disjoint pairs within subwindows.
-            lo, hi = _refine_edges(aa, taxa, a, b)
-            if hi - lo + 1 >= 12 and _block(aa, taxa, lo, hi)["status"] == "weak":
+            lo, hi = _refine_edges(aa, samples, a, b)
+            if hi - lo + 1 >= 12 and _block(aa, samples, lo, hi)["status"] == "weak":
                 tests = []
                 for pos in sorted(set(range(lo, hi - 10, 12)) | {hi - 11}):
-                    pairs = _close_support(aa, nt, taxa, pos, pos + 11)
+                    pairs = _close_support(aa, nt, samples, pos, pos + 11)
                     support = sum(
                         r["aa_excess"] >= 0.15 or r["nt_excess"] >= 0.12
                         for r in pairs.get("comparisons", [])
@@ -215,7 +215,7 @@ def _cuts(nt, aa, taxa, audit):
                     prior = block.copy()
                     block.clear()
                     block.update(
-                        _block(aa, taxa, lo, hi),
+                        _block(aa, samples, lo, hi),
                         original=prior,
                         tiles=tests,
                         reason="unreplicated_local_support",
@@ -231,14 +231,14 @@ def _cuts(nt, aa, taxa, audit):
     return remove
 
 
-def _masks(nt, aa, taxa, audit):
-    """Mask a local outlier only where multiple other taxa agree with each other."""
-    counts = Counter(taxa.values())
-    names = sorted(n for n in aa if counts[taxa[n]] == 1)
+def _masks(nt, aa, samples, audit):
+    """Mask a local outlier only where multiple other samples agree with each other."""
+    counts = Counter(samples.values())
+    names = sorted(n for n in aa if counts[samples[n]] == 1)
     masks = {}
     for n in names:
         # Rank peers across the full alignment, then verify support on both
-        # sides of each window. Avoid multiple votes from one taxon.
+        # sides of each window. Avoid multiple votes from one assembly.
         ranked = sorted(
             (-_identity(aa[n], aa[m], range(len(aa[n])), 30), m)
             for m in names
@@ -337,9 +337,9 @@ def _preview(root, trials, winner, policy, limits, out):
     if trials[winner]["coverage"] != "eligible":
         return dict(audit, reason="ineligible_primary"), None
     nt, aa = _inputs(root, winner, trials)
-    taxa = {n: _sample_taxon(n, policy) for n in nt}
+    samples = {n: _sample_assembly(n, policy) for n in nt}
     paralog_ends = mode == "paralog-terminals"
-    if len(set(taxa.values())) < 4 or (len(nt) > 128 and not paralog_ends):
+    if len(set(samples.values())) < 4 or (len(nt) > 128 and not paralog_ends):
         return dict(audit, reason="outside_preview_size_range"), None
     if mode in TERMINAL_MODES:
         # Adaptive scoring may already prefer skip-trimal. Always use the
@@ -353,8 +353,10 @@ def _preview(root, trials, winner, policy, limits, out):
             from twig.seqlab.paralog_terminals import _paralog_terminals
 
             compare = _paralog_terminals
-            taxa.update({n: _sample_taxon(n, policy) for n in sources[other][0]})
-        candidate = compare(sources["configured"], sources["skip-trimal"], taxa, audit)
+            samples.update({n: _sample_assembly(n, policy) for n in sources[other][0]})
+        candidate = compare(
+            sources["configured"], sources["skip-trimal"], samples, audit
+        )
         if candidate is None:
             if "reason" in audit:
                 return audit, None
@@ -369,7 +371,7 @@ def _preview(root, trials, winner, policy, limits, out):
     elif mode in codon_confidence.MODES:
         if len(nt) > 72:
             return dict(audit, reason="outside_codon_comparison_limit"), None
-        mapping, masks = codon_confidence._placements(nt, aa, taxa, mode, audit)
+        mapping, masks = codon_confidence._placements(nt, aa, samples, mode, audit)
         # Review consumes the same one-based primary intervals for every
         # copy mask, including previews with copy-specific coordinate maps.
         audit["masks"] = {
@@ -407,26 +409,26 @@ def _preview(root, trials, winner, policy, limits, out):
                 nt,
                 expanded,
                 proteins,
-                taxa,
+                samples,
                 audit,
                 paralogs=mode in ("paralog-insertions", "connected-insertions"),
                 connected=mode == "connected-insertions",
             )
         cuts = (
-            _cuts(nt, aa, taxa, audit)
+            _cuts(nt, aa, samples, audit)
             if mode in ("blocks", "combined", "paralog-blocks")
             else set()
         )
         if cuts and mode == "paralog-blocks":
             # The additional check can only veto a previously proposed block cut.
-            _protect(aa, nt, taxa, audit["blocks"])
+            _protect(aa, nt, samples, audit["blocks"])
             cuts = {
                 j
                 for b in audit["blocks"]
                 if b["status"] == "weak"
                 for j in range(b["start"] - 1, b["end"])
             }
-        masks = _masks(nt, aa, taxa, audit) if mode in ("copies", "combined") else {}
+        masks = _masks(nt, aa, samples, audit) if mode in ("copies", "combined") else {}
         if not (additions or cuts or masks):
             return dict(audit, status="unchanged"), None
         # Build every proposal in primary coordinates before introducing indels.

@@ -9,7 +9,7 @@ from twig.seqlab.codon_confidence import MODES
 from .placement import _fasta
 from .score import _read
 from .simulate import _digest
-from .selection_panel import _write, TAXON_MAP
+from .selection_panel import _write, ASSEMBLY_MAP
 
 
 def _compare(folder, out, primary):
@@ -24,7 +24,7 @@ def _compare(folder, out, primary):
             folder / "filtered.candidates",
             report["candidates"],
             report["selected"],
-            dict(taxon_map=TAXON_MAP, min_taxa=6, homology_preview=mode),
+            dict(assembly_map=ASSEMBLY_MAP, min_samples=6, homology_preview=mode),
             limits,
             target,
         )

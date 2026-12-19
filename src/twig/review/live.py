@@ -92,7 +92,7 @@ def _rescue_checks(path, roots, pins, conserved=None):
             if selected or check["status"] == "possible_fusion":
                 rows.append(
                     dict(
-                        taxon=entry["taxon"],
+                        assembly=entry["assembly"],
                         rank=rank,
                         selected=selected,
                         contig=chain["contig"],
@@ -129,13 +129,13 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
     if group != g or (coverage == "eligible") != bool(rel):
         raise TwigError(f"{g}: inconsistent alignment receipt")
     rows = {}
-    for group, pid, taxon, pre, post in doc["copies"]:
-        if group != g or pid in rows or not taxon:
+    for group, pid, assembly, pre, post in doc["copies"]:
+        if group != g or pid in rows or not assembly:
             raise TwigError(f"{g}: inconsistent copy ledger")
         rows[pid] = dict(
             orthogroup=g,
             protein_id=pid,
-            taxon=taxon,
+            assembly=assembly,
             pretrim_status=pre,
             baseline_status=post,
         )
@@ -173,7 +173,7 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
             reason = "default_passed_coverage"
         if (
             coverage == "eligible"
-            and _coverage(policy, {rows[p]["taxon"] for p in ids})["failed"]
+            and _coverage(policy, {rows[p]["assembly"] for p in ids})["failed"]
         ):
             raise TwigError(f"{g}: retained copies contradict the coverage receipt")
         if len(ids) < 4:
@@ -187,7 +187,8 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
                 raise TwigError(f"{g}: locus evidence differs from alignment inputs")
             locus = _json(_pin(_inside(root, relpath), pins, digest))
             if locus["records"].keys() != rows.keys() or any(
-                r["taxon"] != rows[p]["taxon"] for p, r in locus["records"].items()
+                r["assembly"] != rows[p]["assembly"]
+                for p, r in locus["records"].items()
             ):
                 raise TwigError(f"{g}: locus evidence disagrees with the copy roster")
         if source and Path(relpath).name == "filtered.adaptive.json":
@@ -249,7 +250,7 @@ def _family(root, g, policy, *, terminal_detail=False, junctions=None):
 def _family_summary(root, g, policy):
     item, pins = _family(root, g, policy)
     f, seqs = item["family"], item["seqs"]
-    roster = {p: r["taxon"] for p, r in item["copies"].items()}
+    roster = {p: r["assembly"] for p, r in item["copies"].items()}
     flags = _flagged_rows(
         g,
         {},
@@ -276,7 +277,9 @@ def _family_summary(root, g, policy):
         reason=f["reason"],
         copies=len(seqs),
         retained_ids=frozenset(seqs),
-        taxa=len({policy.get("taxon_map", {}).get(roster[p], roster[p]) for p in seqs}),
+        samples=len(
+            {policy.get("assembly_map", {}).get(roster[p], roster[p]) for p in seqs}
+        ),
         columns=columns,
         called=called,
         informative=informative,
@@ -384,7 +387,7 @@ class _LiveReview:
         )
         if self.species is not None and self.outgroup:
             if self.outgroup not in self.species.get_tip_labels():
-                raise TwigError("Outgroup must match a species-tree taxon")
+                raise TwigError("Outgroup must match a species-tree assembly")
             self.species = self.species.unroot().root(self.outgroup)
         report = Path(config["placements"]) if config["placements"] else None
         base = None
@@ -672,7 +675,7 @@ class _LiveReview:
         members = set(item["seqs"]) - excluded
         if (
             len(members) < 4
-            or _coverage(self.policy, {item["copies"][p]["taxon"] for p in members})[
+            or _coverage(self.policy, {item["copies"][p]["assembly"] for p in members})[
                 "failed"
             ]
         ):
@@ -768,7 +771,7 @@ class _LiveReview:
                     decision=decision,
                     reason=reason,
                     copies=s.get("copies", 0),
-                    taxa=s.get("taxa", 0),
+                    samples=s.get("samples", 0),
                     columns=s.get("columns", 0),
                     informative=s.get("informative", 0),
                     called=s.get("called", 0),
@@ -810,7 +813,7 @@ class _LiveReview:
             coverage=self.policy,
             outgroup=self.outgroup,
             species=_view(self.species) if self.species is not None else None,
-            reference=self.reference.get("taxon"),
+            reference=self.reference.get("assembly"),
             reference_meta=self.reference,
             publications=[self._published(name) for name in self.publications],
         )
@@ -856,7 +859,7 @@ class _LiveReview:
             for pid, place in item["placements"].items():
                 if (
                     pid not in item["copies"]
-                    or place["taxon"] != item["copies"][pid]["taxon"]
+                    or place["assembly"] != item["copies"][pid]["assembly"]
                 ):
                     raise TwigError(
                         f"{g}: reference placement does not match the copy roster"
@@ -881,7 +884,7 @@ class _LiveReview:
             if row:
                 _inside(folder, row["tree"])
                 roster = {
-                    p: item["copies"][p]["taxon"]
+                    p: item["copies"][p]["assembly"]
                     for p in item["seqs"]
                     if p not in excluded
                 }

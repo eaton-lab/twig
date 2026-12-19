@@ -50,15 +50,17 @@ def test_flag_cannot_by_itself_trigger_an_edit():
 
 def test_conflicting_paralogs_and_scoring_paths_cannot_multiply_votes():
     active = {n: [5] for n in "ABCDE"}
-    taxa = dict(A="a", B="b", C="b", D="d", E="e")
+    samples = dict(A="a", B="b", C="b", D="d", E="e")
     from itertools import combinations
 
     paths = {p: set() for p in combinations(active, 2)}
     assert [
-        f for f in _disagreements(active, taxa, (paths, paths)) if f["copy"] == "A"
+        f for f in _disagreements(active, samples, (paths, paths)) if f["copy"] == "A"
     ] == [dict(copy="A", column=6, disagree=3, compared=3)]
     second = {**paths, ("A", "C"): {(5, 5)}}
-    assert "A" not in {f["copy"] for f in _disagreements(active, taxa, (paths, second))}
+    assert "A" not in {
+        f["copy"] for f in _disagreements(active, samples, (paths, second))
+    }
 
 
 def test_protection_requires_replication_and_concordance():
@@ -66,14 +68,14 @@ def test_protection_requires_replication_and_concordance():
     rows = {n: ["GCC", "CCC", "TTT"] for n in active}
     proposed = {"A": [0, 1, 2, None], "B": [None, 0, 1, 2], "C": [None, 0, 1, 2]}
     paths = {("A", "B"): {(0, 0), (2, 2)}, ("A", "C"): set(), ("B", "C"): set()}
-    taxa = {n: n for n in rows}
+    samples = {n: n for n in rows}
     guide = {k: 1 for k in paths}
     original, edges = _protect_edges(
-        active, proposed, rows, taxa, guide, (paths, paths)
+        active, proposed, rows, samples, guide, (paths, paths)
     )
     assert original == active
     assert edges == [dict(column=i, pairs=[["A", "B"]]) for i in (1, 3)]
-    for t, p in [(dict(taxa, C="B"), paths), (taxa, dict.fromkeys(paths, set()))]:
+    for t, p in [(dict(samples, C="B"), paths), (samples, dict.fromkeys(paths, set()))]:
         assert _protect_edges(active, proposed, rows, t, guide, (paths, p)) == (
             proposed,
             [],

@@ -51,7 +51,7 @@ def _rank(root, out):
     for r in _read(root / "families.tsv"):
         g = r["orthogroup"]
         doc = json.loads((root / "twig-post" / g / "family.json").read_bytes())
-        taxa = {x[2] for x in doc["copies"]}
+        samples = {x[2] for x in doc["copies"]}
         paths = [root / r["selected_alignment"], out / "skip" / g / "filtered.nt.fa"]
         if _digest(paths[0]) != r["sha256"]:
             raise ValueError("Stale baseline")
@@ -60,7 +60,7 @@ def _rank(root, out):
             raise ValueError("Missing previously retained copies")
         for name, msa in zip(profiles, [post, alt], strict=True):
             passed = len({n.split("__")[0] for n in msa}) >= 6
-            shared, occ = _codon_support(msa, taxa)
+            shared, occ = _codon_support(msa, samples)
             trials.append(
                 dict(
                     orthogroup=g,
@@ -68,7 +68,7 @@ def _rank(root, out):
                     coverage="eligible" if passed else "held",
                     stage_status="completed",
                     shared_codons=shared,
-                    taxon_codon_occupancy=occ,
+                    assembly_codon_occupancy=occ,
                 )
             )
         ranking = _recommend(trials[-2:], profiles, 0.5, preset="hybrid")

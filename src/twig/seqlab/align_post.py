@@ -660,15 +660,15 @@ def filter_by_min_overlap(fasta: Path, min_ov: int, min_samples: int):
 ###############################################################################
 
 
-def _retained_taxa(names, roster):
-    """Recover taxon labels from the sample-scoped IDs written by twig graft."""
+def _retained_samples(names, roster):
+    """Recover assembly labels from the sample-scoped IDs written by twig graft."""
     present = set()
     for name in names:
         fields = name.split(maxsplit=1)
-        taxon, _, sequence = fields[0].partition("__") if fields else ("", "", "")
-        if not sequence or taxon not in roster:
+        assembly, _, sequence = fields[0].partition("__") if fields else ("", "", "")
+        if not sequence or assembly not in roster:
             raise TwigError(f"Coverage requires a sample-scoped Twig ID: {name!r}")
-        present.add(roster[taxon] if isinstance(roster, dict) else taxon)
+        present.add(roster[assembly] if isinstance(roster, dict) else assembly)
     return present
 
 
@@ -678,7 +678,7 @@ def _load_coverage(map_path, samples_path):
 
     pin = _sha256(samples_path)
     roster = {
-        r["taxon"]: r.get("biological_taxon", r["taxon"])
+        r["assembly"]: r.get("sample", r["assembly"])
         for r in _sample_rows(samples_path, set())
     }
     if not roster or _sha256(samples_path) != pin:
@@ -701,21 +701,21 @@ def _load_coverage(map_path, samples_path):
 
 def _report_coverage(prefix, alignment, names, roster, rules, inputs):
     """Publish coverage separately from the alignment and retain it in provenance."""
-    taxa = _retained_taxa(names, roster)
-    counts, failed = _coverage_counts(taxa, rules)
+    covered_samples = _retained_samples(names, roster)
+    counts, failed = _coverage_counts(covered_samples, rules)
     report = {
         **inputs,
         "alignment": str(alignment.resolve()),
         "alignment_sha256": _sha256(alignment),
         "retained_sequences": len(names),
-        "retained_taxa": sorted(taxa),
+        "retained_samples": sorted(covered_samples),
         "coverage_status": "below_min_samples" if failed else "eligible",
         "failed_coverage_groups": failed,
         "coverage_groups": {
             name: {
                 "min_samples": minimum,
-                "taxa": sorted(samples),
-                "retained_taxa": sorted(taxa & samples),
+                "samples": sorted(samples),
+                "retained_samples": sorted(covered_samples & samples),
                 "observed": counts[name],
             }
             for name, (minimum, samples) in rules.items()
@@ -723,27 +723,27 @@ def _report_coverage(prefix, alignment, names, roster, rules, inputs):
     }
     output = prefix.with_suffix(prefix.suffix + ".coverage.json")
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    capture_artifact(output, "final_taxon_coverage")
-    record_event("final_taxon_coverage", "metrics", **report)
+    capture_artifact(output, "final_assembly_coverage")
+    record_event("final_assembly_coverage", "metrics", **report)
     if failed:
-        logger.warning(f"Final taxon coverage below minimum for {', '.join(failed)}")
-    logger.info(f"Final taxon coverage report written to {output}")
+        logger.warning(f"Final assembly coverage below minimum for {', '.join(failed)}")
+    logger.info(f"Final assembly coverage report written to {output}")
 
 
 @provenance_workflow
-def run_align_post(args, *, local_mask=None, taxon_map=None):
+def run_align_post(args, *, local_mask=None, assembly_map=None):
     """Run align-post while retaining per-run sequence evidence.
 
     Args
     ----
     args : argparse.Namespace
         Parsed CLI arguments defining inputs, outputs, filtering thresholds and
-        optional final taxon coverage rules.
+        optional final assembly coverage rules.
     local_mask : dict, optional
         Verified pre-overlap alignment digest, width and one-based inclusive codon
         intervals to remove in the adaptive local post-filter trial.
-    taxon_map : dict, optional
-        Biological taxa for prepared sample identifiers in the local filter.
+    assembly_map : dict, optional
+        Samples for prepared sample identifiers in the local filter.
 
     Returns
     -------
@@ -809,7 +809,7 @@ def run_align_post(args, *, local_mask=None, taxon_map=None):
                 )
             except OSError as error:
                 raise TwigError(str(error)) from error
-            _retained_taxa(seqs0, roster)
+            _retained_samples(seqs0, roster)
             capture_artifact(coverage_map, "min_samples_map")
             capture_artifact(samples_path, "coverage_samples")
 
@@ -875,7 +875,7 @@ def run_align_post(args, *, local_mask=None, taxon_map=None):
             from twig.seqlab.local_post import _screen
             from twig.utils.provenance_schema import _atomic_json
 
-            audit = _screen(seqs_edge, roster if coverage_map else taxon_map or {})
+            audit = _screen(seqs_edge, roster if coverage_map else assembly_map or {})
             audit.update(sha256=_sha256(msa_nt), input_sha256=_sha256(args.input))
             evidence = Path(str(args.out_prefix) + ".local-post.json")
             _atomic_json(evidence, audit)

@@ -30,7 +30,7 @@ def _case(sequence=None, cigar="30M", frameshifts=0, stops=0):
     f = {**_feature(100, 100 + len(sequence)), "sequence": sequence}
     original = {
         "entity": {
-            "taxon_id": "target",
+            "sample_id": "target",
             "assembly_id": "assembly",
             "model_id": "original",
         },
@@ -40,7 +40,7 @@ def _case(sequence=None, cigar="30M", frameshifts=0, stops=0):
         "candidate_id": "c",
         "reference_id": "r1",
         "assembly_id": "assembly",
-        "taxon_id": "target",
+        "sample_id": "target",
         "location": copy.deepcopy(f),
         "features": [copy.deepcopy(f)],
         "stop_features": [],
@@ -68,8 +68,8 @@ def _case(sequence=None, cigar="30M", frameshifts=0, stops=0):
         "backend_internal_stops": stops,
     }
     refs = {
-        "r1": {"taxon_id": "ref1", "protein_id": "p1"},
-        "r2": {"taxon_id": "ref2", "protein_id": "p2"},
+        "r1": {"sample_id": "ref1", "protein_id": "p1"},
+        "r2": {"sample_id": "ref2", "protein_id": "p2"},
     }
     return original, model, refs
 
@@ -116,8 +116,8 @@ class TestLocusContext(unittest.TestCase):
         self.assertEqual(result["analysis_eligibility"], "not_evaluated")
         self.assertEqual((original, c, refs), saved)
 
-    def test_assembly_and_taxon_mismatch_are_errors(self):
-        for key in ("assembly_id", "taxon_id"):
+    def test_assembly_and_assembly_mismatch_are_errors(self):
+        for key in ("assembly_id", "sample_id"):
             original, c, refs = _case()
             c[key] = "other"
             with self.assertRaises(TwigError):
@@ -171,7 +171,7 @@ class TestLocusContext(unittest.TestCase):
 
     def test_self_reference_is_technical_evidence_only(self):
         original, c, refs = _case()
-        refs["r1"]["taxon_id"] = "target"
+        refs["r1"]["sample_id"] = "target"
         result = evaluate_locus_context(original, [c], refs)
         self.assertTrue(result["candidate_metrics"][0]["strong_frame_support"])
         self.assertFalse(result["strong_frame_support_by_offset"])
@@ -185,7 +185,7 @@ class TestLocusContext(unittest.TestCase):
         )
         self.assertFalse(result["strong_frame_support_by_offset"])
 
-    def test_independent_taxa_concordant_interior_indel_is_only_a_candidate(self):
+    def test_independent_samples_concordant_interior_indel_is_only_a_candidate(self):
         original, c, refs = _case("ATG" * 10 + "A" + "ATG" * 20, "10M1F20M", 1)
         other = {**c, "reference_id": "r2"}
         result = evaluate_locus_context(original, [c, other], refs)
@@ -193,13 +193,13 @@ class TestLocusContext(unittest.TestCase):
         self.assertEqual(result["lesions"][0]["segments"], [[130, 131]])
         self.assertEqual(result["lesions"][0]["DNA_read_validation"], "not_assessed")
 
-    def test_duplicate_scopes_and_isoforms_do_not_inflate_taxon_support(self):
+    def test_duplicate_scopes_and_isoforms_do_not_inflate_assembly_support(self):
         original, c, refs = _case("ATG" * 10 + "A" + "ATG" * 20, "10M1F20M", 1)
-        refs["r2"]["taxon_id"] = "ref1"
+        refs["r2"]["sample_id"] = "ref1"
         other = {**c, "reference_id": "r2", "search_scope": "local"}
         result = evaluate_locus_context(original, [c, c, other], refs)
         self.assertEqual(result["priority_interior_lesions"], 0)
-        self.assertEqual(result["lesions"][0]["supporting_reference_taxa"], ["ref1"])
+        self.assertEqual(result["lesions"][0]["supporting_reference_samples"], ["ref1"])
 
     def test_lesion_query_positions_stay_bound_to_each_reference(self):
         original, c, refs = _case("ATG" * 10 + "A" + "ATG" * 20, "10M1F20M", 1)

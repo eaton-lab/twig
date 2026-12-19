@@ -100,7 +100,7 @@ def _inputs(args):
     }
     flags = [r for r in _rows(audit) if r["orthogroup"] in chosen]
     libraries = _libraries(args.rna_libraries, meta["samples"])
-    active = sorted({r["orthogroup"] for r in flags if r["taxon"] in libraries})
+    active = sorted({r["orthogroup"] for r in flags if r["assembly"] in libraries})
     if not active:
         return signature, flags, libraries, {}, {}, [], {}
     # Use the same input, program and code fingerprints as a distributed replay.
@@ -155,7 +155,7 @@ def _alternatives(rec, pid):
         and rows[p]["rank"] >= 2
         and all(
             rows[p][k] == original[k]
-            for k in ("taxon", "copy", "parent_type", "parent", "protect")
+            for k in ("assembly", "copy", "parent_type", "parent", "protect")
         )
     )
 
@@ -165,9 +165,9 @@ def _cases(flags, libraries, records, signature, labels, timeout, *, mask=False)
     cases = defaultdict(dict)
     targets = defaultdict(list)
     for row in flags:
-        g, p, taxon = row["orthogroup"], row["protein_id"], row["taxon"]
+        g, p, assembly = row["orthogroup"], row["protein_id"], row["assembly"]
         row["assessment"] = "no_library"
-        if taxon not in libraries:
+        if assembly not in libraries:
             continue
         rec = records[g]
         if p not in rec["held"] | rec["retained"]:
@@ -183,10 +183,10 @@ def _cases(flags, libraries, records, signature, labels, timeout, *, mask=False)
             "Locating diagnostic sites in {} for {} candidate(s)", parent, len(rows)
         )
         panel = _align_panel(seqs, timeout)
-        mapping = signature["coverage"].get("taxon_map") or {}
-        taxa = {p: mapping.get(p.split("__")[0], p.split("__")[0]) for p in seqs}
+        mapping = signature["coverage"].get("assembly_map") or {}
+        samples = {p: mapping.get(p.split("__")[0], p.split("__")[0]) for p in seqs}
         for row in rows:
-            g, p, taxon = row["orthogroup"], row["protein_id"], row["taxon"]
+            g, p, assembly = row["orthogroup"], row["protein_id"], row["assembly"]
             rec = records[g]
             r = rec["evidence"]["records"][p]
             # Keep the tested copy's label, but withhold every flagged peer
@@ -194,7 +194,7 @@ def _cases(flags, libraries, records, signature, labels, timeout, *, mask=False)
             case = _case(
                 panel,
                 {**labels[parent], p: r["copy"]},
-                taxa,
+                samples,
                 p,
                 r["copy_switch"],
                 _alternatives(rec, p),
@@ -209,7 +209,7 @@ def _cases(flags, libraries, records, signature, labels, timeout, *, mask=False)
                 left_alleles=case["alleles"][0].decode(),
                 right_alleles=case["alleles"][1].decode(),
             )
-            cases[taxon][p] = case
+            cases[assembly][p] = case
     return cases
 
 
@@ -482,7 +482,7 @@ def _run(args):
         _write_table(
             root / "libraries.tsv",
             observations,
-            "taxon library protein_id pairs r1 r2 r1_sha256 r2_sha256 counts starts weak_links".split()
+            "assembly library protein_id pairs r1 r2 r1_sha256 r2_sha256 counts starts weak_links".split()
             + (["mask_spans", "mask_starts", "mask_haplotypes"] if mask else []),
         )
         by_target = defaultdict(list)
@@ -493,13 +493,13 @@ def _run(args):
             p, g = row["protein_id"], row["orthogroup"]
             if p not in by_target:
                 continue
-            _assess(row, by_target[p], cases[row["taxon"]][p].get("mask"))
+            _assess(row, by_target[p], cases[row["assembly"]][p].get("mask"))
             if row["assessment"] == "likely_assembly_artifact" and (
                 p in records[g]["retained"] or row.get("replacement")
             ):
                 changes[g].append(row)
         # Keep expensive read calls inspectable even if a later alignment times out.
-        fields = "parent orthogroup protein_id taxon assigned_copy action left_copy right_copy sites left_alleles right_alleles left_links right_links assembled_links reciprocal_links exact_spans assessment supported_alternatives replacement trial equivalent_alternatives weak_links".split()
+        fields = "parent orthogroup protein_id assembly assigned_copy action left_copy right_copy sites left_alleles right_alleles left_links right_links assembled_links reciprocal_links exact_spans assessment supported_alternatives replacement trial equivalent_alternatives weak_links".split()
         if mask:
             fields.extend(
                 "mask_status mask_sites mask_anchors mask_support mask_internal_differences mask_codons".split()
@@ -519,7 +519,9 @@ def _run(args):
             "orthogroup decision reason evidence alignment_sha256".split(),
         )
         receipt.update(
-            scanned_libraries=len({(r["taxon"], r["library"]) for r in observations}),
+            scanned_libraries=len(
+                {(r["assembly"], r["library"]) for r in observations}
+            ),
             assessments=dict(Counter(r["assessment"] for r in flags)),
             masked=sum(row.get("mask_status") == "masked" for row in flags),
             trials=len(changes),

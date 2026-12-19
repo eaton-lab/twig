@@ -14,10 +14,10 @@ from tempfile import TemporaryDirectory
 
 MAP = ["species", "protein_id", "cds_id"]
 AUDIT_PARENT_COLUMNS = ["protein_id", "source_protein_id", "contig", "source_gene_id"]
-PARENT_MAP_COLUMNS = ["protein_id", "taxon", "contig", "gene_id"]
+PARENT_MAP_COLUMNS = ["protein_id", "assembly", "contig", "gene_id"]
 GROUP_ID = re.compile(r"OG[0-9]+")
 GROUP_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-TAXON_ID = re.compile(r"[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*")
+SAMPLE_ID = re.compile(r"[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*")
 
 
 def _require(condition, message):
@@ -43,21 +43,23 @@ def _roster(handoff):
     _require(_sha256(inventory) == pins["inventory.tsv"], "Inventory checksum failed")
     with inventory.open(newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
-    taxa = {}
+    roster_samples = {}
     for row in rows:
-        taxon = row["taxon"]
-        path = f"cds/{taxon}.fa"
+        assembly = row["assembly"]
+        path = f"cds/{assembly}.fa"
         _require(
-            TAXON_ID.fullmatch(taxon) and taxon not in taxa and row["cds"] == path,
-            f"Malformed or duplicate taxon {taxon}",
+            SAMPLE_ID.fullmatch(assembly)
+            and assembly not in roster_samples
+            and row["cds"] == path,
+            f"Malformed or duplicate assembly {assembly}",
         )
-        taxa[taxon] = (path, int(row["proteins"]), pins[path])
-    _require(taxa, "The frozen inventory has no taxa")
-    return taxa, pins
+        roster_samples[assembly] = (path, int(row["proteins"]), pins[path])
+    _require(roster_samples, "The frozen inventory has no samples")
+    return roster_samples, pins
 
 
 def _membership(table, assignments, groups, unassigned=False, aliases=None):
-    """Bind the taxon and exact protein token to one OrthoFinder membership row."""
+    """Bind the assembly and exact protein token to one OrthoFinder membership row."""
     hasher = hashlib.sha256()
     with table.open("rb") as raw:
 
@@ -74,7 +76,7 @@ def _membership(table, assignments, groups, unassigned=False, aliases=None):
             and header[0] == "Orthogroup"
             and len(columns) == len(assignments)
             and set(columns) == assignments.keys(),
-            f"Unexpected taxon roster or non-MCL format in {table}",
+            f"Unexpected assembly roster or non-MCL format in {table}",
         )
         seen = set()
         for row in reader:
@@ -85,7 +87,7 @@ def _membership(table, assignments, groups, unassigned=False, aliases=None):
             )
             seen.add(group)
             members, occupancy = 0, 0
-            for taxon, field in zip(columns, row[1:], strict=True):
+            for assembly, field in zip(columns, row[1:], strict=True):
                 if not field.strip():
                     continue
                 ids = [item.strip() for item in field.split(",")]
@@ -93,29 +95,29 @@ def _membership(table, assignments, groups, unassigned=False, aliases=None):
                 members += len(ids)
                 for protein in ids:
                     if aliases is not None:
-                        if protein not in aliases[taxon]:
+                        if protein not in aliases[assembly]:
                             raise ValueError(
                                 f"{table}:{reader.line_num}: {group} protein {protein!r} "
-                                f"is absent from the {taxon} inventory. Check the exact "
+                                f"is absent from the {assembly} inventory. Check the exact "
                                 "PEP release and submitted identifiers. If OrthoFinder "
                                 "rewrote punctuation, reconcile the searched FASTA IDs "
                                 "before exporting this family."
                             )
-                        protein = aliases[taxon][protein]
+                        protein = aliases[assembly][protein]
                     _require(
-                        protein.startswith(taxon + "__")
+                        protein.startswith(assembly + "__")
                         and not any(char.isspace() for char in protein)
-                        and protein not in assignments[taxon],
-                        f"{group}: duplicate or mismatched protein {taxon}/{protein}",
+                        and protein not in assignments[assembly],
+                        f"{group}: duplicate or mismatched protein {assembly}/{protein}",
                     )
-                    assignments[taxon][protein] = None if unassigned else group
+                    assignments[assembly][protein] = None if unassigned else group
             _require(members, f"{table}: empty row {group}")
             if not unassigned:
                 groups[group] = (members, occupancy)
     return hasher.hexdigest()
 
 
-def _join_map(path, taxa, pin, memberships, infer_unassigned=False):
+def _join_map(path, roster_samples, pin, memberships, infer_unassigned=False):
     """Resolve grouped proteins to source CDS IDs using the locked map."""
     mapped = defaultdict(dict)
     rows, unassigned, seen_cds = Counter(), [], defaultdict(set)
@@ -129,39 +131,44 @@ def _join_map(path, taxa, pin, memberships, infer_unassigned=False):
 
         reader = csv.reader(_lines(), delimiter="\t")
         _require(next(reader, []) == MAP, "Unexpected protein-to-CDS map header")
-        for taxon, protein, cds in reader:
+        for assembly, protein, cds in reader:
             _require(
-                taxon in taxa and protein.startswith(taxon + "__") and cds,
-                f"Unexpected mapping key {taxon}/{protein}",
+                assembly in roster_samples
+                and protein.startswith(assembly + "__")
+                and cds,
+                f"Unexpected mapping key {assembly}/{protein}",
             )
-            rows[taxon] += 1
-            matched = memberships[taxon]
+            rows[assembly] += 1
+            matched = memberships[assembly]
             reported = protein in matched
             _require(
                 reported or infer_unassigned,
                 f"Mapped protein absent from group tables: {protein}",
             )
             group = matched.pop(protein, None)
-            _require(cds not in seen_cds[taxon], f"Repeated CDS for {taxon}/{cds}")
-            seen_cds[taxon].add(cds)
+            _require(
+                cds not in seen_cds[assembly], f"Repeated CDS for {assembly}/{cds}"
+            )
+            seen_cds[assembly].add(cds)
             if group is None:
                 status = (
                     "reported_unassigned" if reported else "absent_from_group_table"
                 )
-                unassigned.append((taxon, protein, cds, status))
+                unassigned.append((assembly, protein, cds, status))
                 continue
-            mapped[taxon][cds] = group, protein
+            mapped[assembly][cds] = group, protein
     _require(actual.hexdigest() == pin, "Protein-to-CDS checksum failed")
-    for taxon, (_, expected, _) in taxa.items():
+    for assembly, (_, expected, _) in roster_samples.items():
         _require(
-            expected is None or rows[taxon] == expected, f"Incomplete map for {taxon}"
+            expected is None or rows[assembly] == expected,
+            f"Incomplete map for {assembly}",
         )
-        _require(not memberships[taxon], f"Unmapped group IDs for {taxon}")
+        _require(not memberships[assembly], f"Unmapped group IDs for {assembly}")
     return mapped, sum(rows.values()), unassigned
 
 
-def _read_parents(path, wanted, taxon, parent_type="gff"):
-    """Join a taxon's audited parent assignments to its grouped protein IDs."""
+def _read_parents(path, wanted, assembly, parent_type="gff"):
+    """Join a assembly's audited parent assignments to its grouped protein IDs."""
     selected = {}
     with gzip.open(path, "rt", newline="") as stream:
         records = csv.reader(stream, delimiter="\t")
@@ -170,7 +177,7 @@ def _read_parents(path, wanted, taxon, parent_type="gff"):
             if protein in wanted:
                 _require(
                     protein not in selected
-                    and protein.startswith(f"{taxon}__")
+                    and protein.startswith(f"{assembly}__")
                     and (
                         not contig
                         if parent_type == "assembler"
@@ -184,7 +191,7 @@ def _read_parents(path, wanted, taxon, parent_type="gff"):
     return selected
 
 
-def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
+def _scan_cds(path, wanted, pin, assembly, assignments, buckets, parents=None):
     """Read each original FASTA once and distribute grouped records to disk buckets."""
     hasher = hashlib.sha256()
     previous = None
@@ -196,9 +203,14 @@ def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
             return
         group, protein = wanted.pop(previous)
         sequence = b"".join(fragments)
-        _require(sequence, f"Empty CDS {taxon}/{previous}")
+        _require(sequence, f"Empty CDS {assembly}/{previous}")
         index = assignments[group]
-        fields = [group.encode(), taxon.encode(), protein.encode(), previous.encode()]
+        fields = [
+            group.encode(),
+            assembly.encode(),
+            protein.encode(),
+            previous.encode(),
+        ]
         if parents is not None:
             fields.extend(parents[protein])
         buckets[index].write(b"\t".join([*fields, sequence]) + b"\n")
@@ -212,7 +224,7 @@ def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
                 _emit()
                 identifier = line[1:].split()[0].decode()
                 _require(
-                    identifier not in emitted, f"Duplicate CDS {taxon}/{identifier}"
+                    identifier not in emitted, f"Duplicate CDS {assembly}/{identifier}"
                 )
                 emitted.add(identifier)
                 previous = identifier if identifier in wanted else None
@@ -222,13 +234,13 @@ def _scan_cds(path, wanted, pin, taxon, assignments, buckets, parents=None):
     _emit()
     _require(
         (_sha256(path) if compressed else hasher.hexdigest()) == pin,
-        f"CDS checksum failed for {taxon}",
+        f"CDS checksum failed for {assembly}",
     )
-    _require(not wanted, f"Missing source CDS for {taxon}: {list(wanted)[:5]}")
+    _require(not wanted, f"Missing source CDS for {assembly}: {list(wanted)[:5]}")
 
 
 def _write_bucket(
-    index, bucket, groups, *, root, with_parents, parent_types=None, taxon_map=None
+    index, bucket, groups, *, root, with_parents, parent_types=None, assembly_map=None
 ):
     """Write the disjoint set of groups owned by one export batch."""
     manifest = []
@@ -257,7 +269,7 @@ def _write_bucket(
             fasta = directory / "input.cds.fa"
             digest = hashlib.sha256()
             with fasta.open("xb") as write:
-                for taxon, protein, cds, *parent, sequence in rows:
+                for assembly, protein, cds, *parent, sequence in rows:
                     entry = b">" + protein + b"\n" + sequence + b"\n"
                     write.write(entry)
                     digest.update(entry)
@@ -267,7 +279,7 @@ def _write_bucket(
                             *(
                                 value.decode()
                                 for value in (
-                                    taxon,
+                                    assembly,
                                     protein,
                                     cds,
                                     *(parent or [b"", b"", b""]),
@@ -284,22 +296,22 @@ def _write_bucket(
                     writer.writerow(
                         [*PARENT_MAP_COLUMNS, *(["parent_type"] if typed else [])]
                     )
-                    for taxon, protein, _, contig, gene, _, _ in rows:
+                    for assembly, protein, _, contig, gene, _, _ in rows:
                         writer.writerow(
                             [
                                 protein.decode(),
-                                taxon.decode(),
+                                assembly.decode(),
                                 contig.decode(),
                                 gene.decode(),
-                                *([parent_types[taxon.decode()]] if typed else []),
+                                *([parent_types[assembly.decode()]] if typed else []),
                             ]
                         )
                 parent_columns = [
                     str(parent_path.relative_to(root)),
                     _sha256(parent_path),
                 ]
-            if taxon_map:
-                occupancy = len({taxon_map[row[0].decode()] for row in rows})
+            if assembly_map:
+                occupancy = len({assembly_map[row[0].decode()] for row in rows})
             sizes = [len(row[-1]) for row in rows]
             manifest.append(
                 [
@@ -327,7 +339,7 @@ def _write_groups(
     *,
     execute=map,
     parent_types=None,
-    taxon_map=None,
+    assembly_map=None,
 ):
     """Write the verified FASTAs and reversible member and work manifests."""
     grouped_batches = [{} for _ in buckets]
@@ -336,7 +348,7 @@ def _write_groups(
 
     write_bucket = partial(
         _write_bucket,
-        taxon_map=taxon_map,
+        assembly_map=assembly_map,
         root=root,
         with_parents=with_parents,
         parent_types=parent_types,
@@ -348,7 +360,7 @@ def _write_groups(
         member_writer.writerow(
             [
                 "orthogroup",
-                "taxon",
+                "assembly",
                 "protein_id",
                 "source_cds_id",
                 "contig",
@@ -370,7 +382,7 @@ def _write_groups(
             [
                 "orthogroup",
                 "batch",
-                "taxa",
+                "samples",
                 "members",
                 "cds_bases",
                 "max_cds_bases",
@@ -407,10 +419,10 @@ def _membership_tables(results):
     return tables
 
 
-def _coverage_rules(path, taxa):
+def _coverage_rules(path, roster_samples):
     """Validate named sample sets and lock the exact coverage rules."""
     before = _sha256(path)
-    taxa = set(taxa)
+    roster_samples = set(roster_samples)
     requested, named = {}, set()
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream, delimiter="\t")
@@ -435,7 +447,7 @@ def _coverage_rules(path, taxa):
                 and name
                 and name not in requested
                 and len(samples) == len(tokens)
-                and (samples == {"@others"} or samples <= taxa),
+                and (samples == {"@others"} or samples <= roster_samples),
                 f"{path}:{rows.line_num}: expected a unique group and known samples or @others alone",
             )
             try:
@@ -449,7 +461,7 @@ def _coverage_rules(path, taxa):
                 named.update(samples)
     # Expand against the whole roster after reading the entire map, so the
     # complement is identical wherever the @others row is placed.
-    others = taxa - named
+    others = roster_samples - named
     rules = {}
     for name, (minimum, samples, line) in requested.items():
         expanded = others if samples == {"@others"} else samples
@@ -465,14 +477,16 @@ def _coverage_rules(path, taxa):
 
 
 def _coverage_counts(present, rules):
-    """Count distinct represented taxa and identify unmet coverage groups."""
+    """Count distinct represented samples and identify unmet coverage groups."""
     observed = {name: len(present & samples) for name, (_, samples) in rules.items()}
     failed = [name for name, (minimum, _) in rules.items() if observed[name] < minimum]
     return observed, failed
 
 
-def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=None):
-    """Partition the verified work manifest by distinct-taxon coverage."""
+def _write_selection(
+    root, min_samples, roster_samples, min_samples_map=None, assembly_map=None
+):
+    """Partition the verified work manifest by distinct-assembly coverage."""
     target = root / "selection"
     target.mkdir()
     counts = {"eligible": 0, "below_min_samples": 0}
@@ -481,18 +495,21 @@ def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=No
     present = defaultdict(set)
     if min_samples_map is not None:
         sample_sets, pin = _coverage_rules(
-            min_samples_map, set(taxon_map.values()) if taxon_map else taxa
+            min_samples_map,
+            set(assembly_map.values()) if assembly_map else roster_samples,
         )
         with (root / "members.tsv").open(newline="") as stream:
             for member in csv.DictReader(stream, delimiter="\t"):
                 present[member["orthogroup"]].add(
-                    taxon_map[member["taxon"]] if taxon_map else member["taxon"]
+                    assembly_map[member["assembly"]]
+                    if assembly_map
+                    else member["assembly"]
                 )
         policy = {
             "min_samples_map": str(min_samples_map),
             "min_samples_map_sha256": pin,
             "coverage_groups": {
-                name: {"min_samples": minimum, "taxa": sorted(samples)}
+                name: {"min_samples": minimum, "samples": sorted(samples)}
                 for name, (minimum, samples) in sample_sets.items()
             },
         }
@@ -513,7 +530,7 @@ def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=No
                 _, failed = _coverage_counts(present[row["orthogroup"]], sample_sets)
                 passes, detail = not failed, json.dumps(failed)
             else:
-                passes, detail = int(row["taxa"]) >= min_samples, min_samples
+                passes, detail = int(row["samples"]) >= min_samples, min_samples
             state = "eligible" if passes else "below_min_samples"
             counts[state] += 1
             (keep if passes else hold).writerow(
@@ -521,7 +538,7 @@ def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=No
             )
     receipt = {
         **policy,
-        **({"taxon_map": taxon_map} if taxon_map else {}),
+        **({"assembly_map": assembly_map} if assembly_map else {}),
         "manifest_sha256": _sha256(source),
         "eligible_sha256": _sha256(target / "eligible.tsv"),
         **counts,
@@ -532,19 +549,21 @@ def _write_selection(root, min_samples, taxa, min_samples_map=None, taxon_map=No
 
 def _build(handoff, results, output, num_buckets, parent_dir=None, min_samples=None):
     """Exercise the frozen input layout used by the original exporter."""
-    taxa, pins = _roster(handoff)
-    taxa = {
-        taxon: (handoff / path, count, pin)
-        for taxon, (path, count, pin) in taxa.items()
+    roster_samples, pins = _roster(handoff)
+    roster_samples = {
+        assembly: (handoff / path, count, pin)
+        for assembly, (path, count, pin) in roster_samples.items()
     }
     return _export(
-        taxa,
+        roster_samples,
         results,
         handoff / "protein_to_cds_mapping.tsv",
         pins["protein_to_cds_mapping.tsv"],
         output,
         num_buckets,
-        {taxon: parent_dir / f"{taxon}.tsv.gz" for taxon in taxa} if parent_dir else {},
+        {assembly: parent_dir / f"{assembly}.tsv.gz" for assembly in roster_samples}
+        if parent_dir
+        else {},
         min_samples,
     )
 
@@ -554,14 +573,17 @@ def _native_membership(path, assignments, aliases=None):
     by_group = defaultdict(Counter)
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream, delimiter="\t")
+        # families wrote a taxon column before samples and assemblies were named.
+        if rows.fieldnames == ["orthogroup", "taxon", "protein_id"]:
+            rows.fieldnames = ["orthogroup", "assembly", "protein_id"]
         _require(
-            rows.fieldnames == ["orthogroup", "taxon", "protein_id"],
-            f"{path}: expected orthogroup, taxon, protein_id columns",
+            rows.fieldnames == ["orthogroup", "assembly", "protein_id"],
+            f"{path}: expected orthogroup, assembly, protein_id columns",
         )
         for row in rows:
-            group, taxon, protein = (row.get(field) for field in rows.fieldnames)
+            group, assembly, protein = (row.get(field) for field in rows.fieldnames)
             if aliases is not None:
-                protein = aliases.get(taxon, {}).get(protein, "")
+                protein = aliases.get(assembly, {}).get(protein, "")
             _require(
                 None not in row
                 and group is not None
@@ -575,16 +597,16 @@ def _native_membership(path, assignments, aliases=None):
                     "receipt.json",
                     "unassigned.tsv",
                 }
-                and taxon in assignments
+                and assembly in assignments
                 and protein
-                and protein.startswith(taxon + "__")
+                and protein.startswith(assembly + "__")
                 and not any(char.isspace() for char in protein)
-                and protein not in assignments[taxon],
+                and protein not in assignments[assembly],
                 f"{path}:{rows.line_num}: invalid or duplicate membership",
             )
-            assignments[taxon][protein] = group or None
+            assignments[assembly][protein] = group or None
             if group:
-                by_group[group][taxon] += 1
+                by_group[group][assembly] += 1
     return {
         group: (sum(counts.values()), len(counts)) for group, counts in by_group.items()
     }
@@ -633,7 +655,7 @@ def _read_groups(results, members, unassigned_path, infer_unassigned, aliases=No
 
 
 def _export(
-    taxa,
+    roster_samples,
     results,
     mapping,
     mapping_pin,
@@ -648,7 +670,7 @@ def _export(
     execute=map,
     source_links=None,
     parent_types=None,
-    taxon_map=None,
+    assembly_map=None,
 ):
     """Build stable alignment inputs from explicit source paths."""
     _require(
@@ -658,18 +680,20 @@ def _export(
         min_samples is None
         or 1
         <= min_samples
-        <= (len(set(taxon_map.values())) if taxon_map else len(taxa)),
-        "Choose a minimum between 1 and the number of taxa in the run",
+        <= (len(set(assembly_map.values())) if assembly_map else len(roster_samples)),
+        "Choose a minimum between 1 and the number of samples in the run",
     )
-    members = {taxon: {} for taxon in taxa}
+    members = {assembly: {} for assembly in roster_samples}
     aliases = None
     if source_links is not None:
-        aliases = {taxon: {} for taxon in taxa}
-        for taxon, links in source_links.items():
+        aliases = {assembly: {} for assembly in roster_samples}
+        for assembly, links in source_links.items():
             for scoped, (source, _) in links.items():
                 for token in (scoped, source):
-                    if aliases[taxon].setdefault(token, scoped) != scoped:
-                        raise ValueError(f"Ambiguous submitted protein {taxon}/{token}")
+                    if aliases[assembly].setdefault(token, scoped) != scoped:
+                        raise ValueError(
+                            f"Ambiguous submitted protein {assembly}/{token}"
+                        )
     groups, receipt = _read_groups(
         results, members, unassigned_path, infer_unassigned, aliases
     )
@@ -679,7 +703,7 @@ def _export(
         f"No protein dispositions in {results}",
     )
     wanted, mapped, unassigned = _join_map(
-        mapping, taxa, mapping_pin, members, infer_unassigned
+        mapping, roster_samples, mapping_pin, members, infer_unassigned
     )
     grouped = sum(size for size, _ in groups.values())
     _require(
@@ -706,31 +730,31 @@ def _export(
         paths = [tmp / f"bucket-{i}.tsv" for i in range(num_buckets)]
         with ExitStack() as stack:
             buckets = [stack.enter_context(path.open("xb")) for path in paths]
-            for taxon, (cds, _, pin) in taxa.items():
+            for assembly, (cds, _, pin) in roster_samples.items():
                 parents = None
-                if taxon in parent_paths:
-                    parent_path = parent_paths[taxon]
-                    parent_pins[taxon] = _sha256(parent_path)
+                if assembly in parent_paths:
+                    parent_path = parent_paths[assembly]
+                    parent_pins[assembly] = _sha256(parent_path)
                     parents = _read_parents(
                         parent_path,
-                        {protein for _, protein in wanted[taxon].values()},
-                        taxon,
-                        (parent_types or {}).get(taxon, "gff"),
+                        {protein for _, protein in wanted[assembly].values()},
+                        assembly,
+                        (parent_types or {}).get(assembly, "gff"),
                     )
                     _require(
-                        parent_pins[taxon] == _sha256(parent_path),
+                        parent_pins[assembly] == _sha256(parent_path),
                         f"Parent map changed: {parent_path}",
                     )
                 elif parent_paths or source_links is not None:
                     parents = {
                         protein: (b"", b"", b"")
-                        for _, protein in wanted[taxon].values()
+                        for _, protein in wanted[assembly].values()
                     }
                 _scan_cds(
                     cds,
-                    wanted[taxon],
+                    wanted[assembly],
                     pin,
-                    taxon,
+                    assembly,
                     assignments,
                     buckets,
                     parents,
@@ -743,14 +767,14 @@ def _export(
             bool(parent_paths) or source_links is not None,
             execute=execute,
             parent_types=parent_types,
-            taxon_map=taxon_map,
+            assembly_map=assembly_map,
         )
         if results.is_dir():
             (root / "orthofinder_results").symlink_to(results, target_is_directory=True)
         with (root / "unassigned.tsv").open("x", newline="") as stream:
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
             writer.writerow(
-                ("taxon", "protein_id", "source_cds_id", "assignment_status")
+                ("assembly", "protein_id", "source_cds_id", "assignment_status")
             )
             writer.writerows(unassigned)
         receipt.update(
@@ -761,7 +785,9 @@ def _export(
                 "members_sha256": _sha256(root / "members.tsv"),
                 "unassigned_records_sha256": _sha256(root / "unassigned.tsv"),
                 "groups": len(groups),
-                "taxa": len(set(taxon_map.values())) if taxon_map else len(taxa),
+                "samples": len(set(assembly_map.values()))
+                if assembly_map
+                else len(roster_samples),
                 "grouped_proteins": grouped,
                 "unassigned_proteins": len(unassigned),
                 "inferred_unassigned_proteins": sum(
@@ -774,7 +800,7 @@ def _export(
             receipt["isoform_parent_source_sha256"] = parent_pins
         if min_samples is not None or min_samples_map is not None:
             receipt["selection"] = _write_selection(
-                root, min_samples, taxa, min_samples_map, taxon_map
+                root, min_samples, roster_samples, min_samples_map, assembly_map
             )
         (root / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         _require(not output.exists(), f"Will not overwrite {output}")

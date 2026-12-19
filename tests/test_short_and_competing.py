@@ -70,7 +70,7 @@ def test_conflicting_equally_good_paralogs_abstain():
         lambda *_: [(0, "ATG"), (1, "GCC")],
         report,
     )
-    assert path is None and report["ambiguous_taxa"] == ["A"]
+    assert path is None and report["ambiguous_samples"] == ["A"]
     assert report["decision"] == "insufficient_anchors"
 
 
@@ -123,7 +123,7 @@ def test_short_masks_preserve_original_evidence(case):
         and record["original_reason"] == "stop_inside_disputed_interval"
     )
     assert record["short_review"]["stop_offsets"] == [30]
-    assert record["short_review"]["taxa"] == ["B", "C", "D"]
+    assert record["short_review"]["samples"] == ["B", "C", "D"]
 
 
 def test_terminal_extension_requires_stop_and_complete_peers():

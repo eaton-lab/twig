@@ -21,12 +21,10 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 from twig.utils.scratch import diamond_tmpdir
 
-_INTERVAL = "neighborhood taxon anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene bp ambiguous_bases longest_N_run gene_count annotated_focal_genes elsewhere_focal_genes window_sha256"
+_INTERVAL = "neighborhood assembly anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene bp ambiguous_bases longest_N_run gene_count annotated_focal_genes elsewhere_focal_genes window_sha256"
 _HITS = "query protein identity query_cov subject_cov bitscore gene contig start1 end1 strand"
-_GENES = (
-    "neighborhood taxon contig start1 end1 strand gene feature name overlaps_boundary"
-)
-_MODELS = "neighborhood taxon contig start1 end1 strand query_coverage identity frameshifts stops"
+_GENES = "neighborhood assembly contig start1 end1 strand gene feature name overlaps_boundary"
+_MODELS = "neighborhood assembly contig start1 end1 strand query_coverage identity frameshifts stops"
 
 
 def _table(path, fields, rows):
@@ -57,17 +55,17 @@ def _run(command, wd, stdout=None):
 def _specs(args, samples):
     with args.anchors.open() as f:
         reader = csv.DictReader(f, delimiter="\t")
-        if not {"neighborhood", "taxon", "left", "focal", "right"} <= set(
+        if not {"neighborhood", "assembly", "left", "focal", "right"} <= set(
             reader.fieldnames or []
         ):
             raise TwigError(
-                "Anchor TSV requires neighborhood, taxon, left, focal, right"
+                "Anchor TSV requires neighborhood, assembly, left, focal, right"
             )
         specs = list(reader)
         if any(
             None in row
             or not all(
-                row[k] for k in ("neighborhood", "taxon", "left", "focal", "right")
+                row[k] for k in ("neighborhood", "assembly", "left", "focal", "right")
             )
             for row in specs
         ):
@@ -80,20 +78,20 @@ def _specs(args, samples):
     ):
         raise TwigError("Supply unique nonempty filesystem-safe neighborhood labels")
     peptides, orientations, generated, trace = {}, {}, [], []
-    for taxon in sorted({r["taxon"] for r in specs}):
-        if taxon not in samples:
-            raise TwigError(f"Anchor taxon {taxon!r} has no sample row")
-        files, meta = samples[taxon]
-        mapping = _maps(args.parent_maps, taxon)
+    for assembly in sorted({r["assembly"] for r in specs}):
+        if assembly not in samples:
+            raise TwigError(f"Anchor assembly {assembly!r} has no sample row")
+        files, meta = samples[assembly]
+        mapping = _maps(args.parent_maps, assembly)
         if (
             not mapping
             or not {"gff", "pep", "genome"} <= files.keys()
             or meta.get("source_kind") == "transcriptome"
         ):
             raise TwigError(
-                f"{taxon}: anchor source needs a genomic annotation, genome, PEP and parent map"
+                f"{assembly}: anchor source needs a genomic annotation, genome, PEP and parent map"
             )
-        subset = [r for r in specs if r["taxon"] == taxon]
+        subset = [r for r in specs if r["assembly"] == assembly]
         ids = {r[role] for r in subset for role in ("left", "focal", "right")}
         annotation = _genes(files["gff"])
         genes = _links(mapping, annotation, ids)
@@ -106,7 +104,7 @@ def _specs(args, samples):
             missing = [r["focal"] for r in subset if r["focal"] not in genes]
             if missing:
                 raise TwigError(
-                    f"{taxon}: missing focal gene for flank walk: {missing}"
+                    f"{assembly}: missing focal gene for flank walk: {missing}"
                 )
             extra, records = _walk_pairs(
                 subset, annotation, mapping, genes, sequences, args.walk_genes
@@ -116,10 +114,10 @@ def _specs(args, samples):
             subset.extend(extra)
             ids.update(r[role] for r in extra for role in ("left", "right"))
             genes = _links(mapping, annotation, ids)
-        peptides.update({(taxon, p): sequences[p] for p in ids if p in sequences})
+        peptides.update({(assembly, p): sequences[p] for p in ids if p in sequences})
         for r in subset:
             triplet = [r[role] for role in ("left", "focal", "right")]
-            if any(p not in genes or (taxon, p) not in peptides for p in triplet):
+            if any(p not in genes or (assembly, p) not in peptides for p in triplet):
                 raise TwigError(
                     f"{r['neighborhood']}: source protein or gene coordinate missing for {triplet}"
                 )
@@ -223,7 +221,7 @@ def _assess_dna(args, wd, row, seq, query_id, protein, annotated):
             models.append(
                 dict(
                     neighborhood=name,
-                    taxon=row["taxon"],
+                    assembly=row["assembly"],
                     contig=row["contig"],
                     start1=row["start1"] + loc["start"],
                     end1=row["start1"] + loc["end"] - 1,
@@ -262,16 +260,18 @@ def _assess_dna(args, wd, row, seq, query_id, protein, annotated):
     return models
 
 
-def _target(args, wd, taxon, sample, specs, peptides, aliases, sources):
+def _target(args, wd, assembly, sample, specs, peptides, aliases, sources):
     files, meta = sample
     wd.mkdir()
     rows = {
         r["neighborhood"]: dict(
-            neighborhood=r["neighborhood"], taxon=taxon, focal_evidence="unassessed"
+            neighborhood=r["neighborhood"],
+            assembly=assembly,
+            focal_evidence="unassessed",
         )
         for r in specs
     }
-    mapping = _maps(args.parent_maps, taxon)
+    mapping = _maps(args.parent_maps, assembly)
     inputs = {k: str(v) for k, v in files.items() if k in {"genome", "gff", "pep"}}
     if "genome" in files:
         inputs["genome_sha256"] = digest_file(files["genome"])
@@ -316,7 +316,7 @@ def _target(args, wd, taxon, sample, specs, peptides, aliases, sources):
         name = spec["neighborhood"]
         row = rows[name]
         left, focal, right = [
-            hits[aliases[spec["taxon"], spec[k]]] for k in ("left", "focal", "right")
+            hits[aliases[spec["assembly"], spec[k]]] for k in ("left", "focal", "right")
         ]
         status, pair = _bracket(
             _near(left, links, args.near_best),
@@ -347,7 +347,7 @@ def _target(args, wd, taxon, sample, specs, peptides, aliases, sources):
             between.append(
                 dict(
                     neighborhood=name,
-                    taxon=taxon,
+                    assembly=assembly,
                     contig=g.contig,
                     start1=g.start,
                     end1=g.end,
@@ -370,7 +370,7 @@ def _target(args, wd, taxon, sample, specs, peptides, aliases, sources):
     for spec in specs:
         name = spec["neighborhood"]
         if name in windows:
-            key = spec["taxon"], spec["focal"]
+            key = spec["assembly"], spec["focal"]
             models.extend(
                 _assess_dna(
                     args,
@@ -393,7 +393,7 @@ def run_hgt_evidence(args: Namespace) -> None:
     args : Namespace
         Sample manifest, parent maps, thresholds and output path. Supply an anchor
         manifest for a neighborhood search or a completed receipt directory, named
-        neighborhood and affinity taxon for a DNA and neighbor-tree comparison.
+        neighborhood and affinity assembly for a DNA and neighbor-tree comparison.
         Use export_report with a finished block directory to write an offline ZIP.
 
     Returns
@@ -469,16 +469,16 @@ def run_hgt_evidence(args: Namespace) -> None:
     root.mkdir(parents=True)
     _table(
         root / "tested-anchors.tsv",
-        "neighborhood taxon left focal right",
+        "neighborhood assembly left focal right",
         [
-            {k: r[k] for k in ("neighborhood", "taxon", "left", "focal", "right")}
+            {k: r[k] for k in ("neighborhood", "assembly", "left", "focal", "right")}
             for r in specs
         ],
     )
     if args.walk_genes:
         _table(
             root / "flank-walk.tsv",
-            "neighborhood taxon offset gene protein status",
+            "neighborhood assembly offset gene protein status",
             trace,
         )
     aliases = {key: f"q{i}" for i, key in enumerate(sorted(peptides), 1)}
@@ -487,8 +487,8 @@ def run_hgt_evidence(args: Namespace) -> None:
     )
     _table(
         root / "queries.tsv",
-        "query taxon protein",
-        [dict(query=v, taxon=k[0], protein=k[1]) for k, v in aliases.items()],
+        "query assembly protein",
+        [dict(query=v, assembly=k[0], protein=k[1]) for k, v in aliases.items()],
     )
     for dest, path in (
         ("sample-manifest.tsv", args.samples),
@@ -496,9 +496,16 @@ def run_hgt_evidence(args: Namespace) -> None:
     ):
         shutil.copyfile(path, root / dest)
 
-    def run(taxon):
+    def run(assembly):
         return _target(
-            args, root / taxon, taxon, samples[taxon], specs, peptides, aliases, sources
+            args,
+            root / assembly,
+            assembly,
+            samples[assembly],
+            specs,
+            peptides,
+            aliases,
+            sources,
         )
 
     results = _run_items(

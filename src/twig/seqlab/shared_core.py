@@ -7,20 +7,20 @@ from tempfile import TemporaryDirectory
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.orthogroup_cds import _coverage_counts
 from twig.seqlab.protein_alignment import _protein_msa, _screen
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
 
 
-def _assess_core(msa, taxa, backbone, policy):
-    """Find one guide window covered by the same copies and the required taxa."""
+def _assess_core(msa, samples, backbone, policy):
+    """Find one guide window covered by the same copies and the required samples."""
     width = len(next(iter(msa.values()), ""))
     rules = {
-        k: (v["min_samples"], set(v["taxa"]))
+        k: (v["min_samples"], set(v["samples"]))
         for k, v in policy.get("coverage_groups", {}).items()
     }
     if not rules:
-        rules = {"all": (max(1, policy.get("min_samples", 1)), set(taxa.values()))}
+        rules = {"all": (max(1, policy.get("min_samples", 1)), set(samples.values()))}
     names = list(msa)
     scores = {n: 0 for n in names}
     best = None
@@ -28,7 +28,7 @@ def _assess_core(msa, taxa, backbone, policy):
     good = frozenset("ACDEFGHIKLMNPQRSTVWY")
     for i in range(width):
         present = {n for n in names if msa[n][i] in good}
-        in_column = {taxa[n] for n in present}
+        in_column = {samples[n] for n in present}
         total += len(present)
         if not _coverage_counts(in_column, rules)[1]:
             supported += len(present)
@@ -40,7 +40,7 @@ def _assess_core(msa, taxa, backbone, policy):
             continue
         covered = {n for n in names if scores[n] >= 20}
         anchor = covered & backbone
-        counts, failed = _coverage_counts({taxa[n] for n in anchor}, rules)
+        counts, failed = _coverage_counts({samples[n] for n in anchor}, rules)
         # A valid study quorum comes first. Break ties deterministically toward
         # wider copy representation, then the earliest interval.
         rank = (not failed, len(anchor), len(covered), -i)
@@ -49,11 +49,11 @@ def _assess_core(msa, taxa, backbone, policy):
     _, start, covered, counts, failed = best or ((), None, [], {}, list(rules))
     reasons = []
     if failed:
-        reasons.append("no_window_with_required_backbone_taxa")
+        reasons.append("no_window_with_required_backbone_samples")
     if len(covered) < ceil(0.8 * len(names)):
         reasons.append("copies_cover_different_regions")
     if total and supported < 0.5 * total:
-        reasons.append("little_sequence_shared_across_required_taxa")
+        reasons.append("little_sequence_shared_across_required_samples")
     return dict(
         status="warning" if reasons else "pass",
         reasons=reasons,
@@ -62,7 +62,7 @@ def _assess_core(msa, taxa, backbone, policy):
         covered=covered,
         outside=sorted(set(names) - set(covered)),
         backbone=sorted(backbone),
-        taxa_in_window=counts,
+        samples_in_window=counts,
         failed_groups=failed,
         copies=len(names),
         shared_residue_fraction=supported / total if total else None,
@@ -96,7 +96,7 @@ def _write_core(pre, policy):
                 msa[n] = "-" * width
             result = _assess_core(
                 msa,
-                {n: _sample_taxon(n, policy) for n in records},
+                {n: _sample_assembly(n, policy) for n in records},
                 {n for n in records if not flags[n]},
                 policy,
             )

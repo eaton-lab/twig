@@ -46,7 +46,7 @@ def _placements(path, align_sha, pins):
             raise TwigError("Reference placement report is incomplete")
         expected = info["files"]
         reference = info.get("reference", {})
-    for row in _rows(_pin(path, pins, expected.get(path.name)), "family pid taxon"):
+    for row in _rows(_pin(path, pins, expected.get(path.name)), "family pid assembly"):
         group, pid = row["family"], row["pid"]
         if pid in placed[group]:
             raise TwigError(f"Duplicate placement: {group}/{pid}")
@@ -76,7 +76,7 @@ def _source_parents(align, group, copies, pins):
     for pid, (sample, contig, gene, kind) in _read_parent_map(path).items():
         if pid not in copies:
             continue
-        if sample != copies[pid]["taxon"]:
+        if sample != copies[pid]["assembly"]:
             raise TwigError(
                 f"{pid}: native parent map disagrees with the family roster"
             )
@@ -250,7 +250,7 @@ def _build(args):
         exceptions[row["orthogroup"]].append(row)
     policy = renamed(_json(_pin(align / "run.json", pins))["signature"]["coverage"])
     if "min_samples" not in policy and not policy.get("coverage_groups"):
-        raise TwigError("The study taxon-coverage policy is missing")
+        raise TwigError("The study assembly-coverage policy is missing")
     placed, hits, ref = _placements(
         args.placements, pins[str(align / "run.json")], pins
     )
@@ -307,7 +307,7 @@ def _build(args):
                 path = _pin(source, pins, family["sha256"])
                 seqs = _profile_records(path, aligned=True)
             roster = {
-                p: r["taxon"]
+                p: r["assembly"]
                 for p, r in copies[group].items()
                 if r["tree_included"] == "True"
             }
@@ -315,7 +315,7 @@ def _build(args):
                 raise TwigError(f"{group}: membership mismatch")
             placements = placed[group]
             if any(
-                p not in copies[group] or v["taxon"] != copies[group][p]["taxon"]
+                p not in copies[group] or v["assembly"] != copies[group][p]["assembly"]
                 for p, v in placements.items()
             ):
                 raise TwigError(f"{group}: unknown reference placement")

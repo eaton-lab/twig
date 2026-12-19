@@ -88,16 +88,16 @@ def get_parser_review(parsers):
         "--splice-junctions",
         type=Path,
         metavar="TSV",
-        help="RNA libraries for terminal exon review (taxon, genome_sha256, library, star_junctions)",
+        help="RNA libraries for terminal exon review (assembly, genome_sha256, library, star_junctions)",
     )
     evidence.add_argument(
         "--placements", type=Path, help="Reference placement report or placements.tsv"
     )
     evidence.add_argument(
-        "--species-tree", type=Path, help="Species Newick with matching taxon labels"
+        "--species-tree", type=Path, help="Species Newick with matching assembly labels"
     )
     evidence.add_argument(
-        "--outgroup", help="Taxon for rooting the species or lineage view"
+        "--outgroup", help="Assembly for rooting the species or lineage view"
     )
     parser.add_argument(
         "--reviewer",
@@ -303,7 +303,7 @@ def get_parser_review(parsers):
         ("worksheet", "Issued or edited exceptions.tsv"),
         ("trees", "twig infer-gtrees output directory"),
         ("placements", "Reference-review directory or placements.tsv"),
-        ("species-tree", "Species Newick with exact taxon labels"),
+        ("species-tree", "Species Newick with exact assembly labels"),
         ("roots", "Minimal-DLC tree-root output directory"),
         ("splice-junctions", "Sample and assembly manifest for STAR junction tables"),
     ):

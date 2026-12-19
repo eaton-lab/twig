@@ -9,7 +9,7 @@ from twig.utils import TwigError
 def _family():
     a, b = ("TRINITY_DN1_c0_g1_i1.p1", "TRINITY_DN1_c0_g1_i2.p1")
     return dict(
-        copies={p: {"taxon": "voucher"} for p in (a, b)},
+        copies={p: {"assembly": "voucher"} for p in (a, b)},
         source_parents={
             p: {"kind": "assembler", "contig": "", "gene": str(i)}
             for i, p in enumerate((a, b))
@@ -42,7 +42,7 @@ def test_proposal_uses_spans_and_only_targets_verified_members():
 
 
 @pytest.mark.parametrize(
-    "conflict", ["cds", "row", "unverified", "taxon", "locus", "split", "ends"]
+    "conflict", ["cds", "row", "unverified", "assembly", "locus", "split", "ends"]
 )
 def test_proposal_requires_matching_sequences_and_compatible_evidence(conflict):
     f = _family()
@@ -53,8 +53,8 @@ def test_proposal_requires_matching_sequences_and_compatible_evidence(conflict):
         f["seqs"][b] = "ATN"
     elif conflict == "unverified":
         f["markers"][b].clear()
-    elif conflict == "taxon":
-        f["copies"][b]["taxon"] = "another"
+    elif conflict == "assembly":
+        f["copies"][b]["assembly"] = "another"
     elif conflict == "locus":
         f["placements"][b].update(gstart="200", gend="250")
     elif conflict == "split":

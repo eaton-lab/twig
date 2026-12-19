@@ -119,7 +119,7 @@ def _align_steps(
     cache=None,
     core_policy=None,
     adaptive_policy=None,
-    taxon_map=None,
+    assembly_map=None,
     limits=None,
     checkpoints=None,
     hit_cache=_PROJECT_HIT_CACHE,
@@ -274,8 +274,8 @@ def _align_steps(
         operation = getattr(
             import_module(f".{module_name}", __package__), f"run_{module_name}"
         )
-        if name == "align-post" and taxon_map and "--local-post" in options:
-            operation = partial(operation, taxon_map=taxon_map)
+        if name == "align-post" and assembly_map and "--local-post" in options:
+            operation = partial(operation, assembly_map=assembly_map)
         if name == "align-cds" and guide:
             operation = partial(operation, guide=guide)
         status = stages[name] = {}

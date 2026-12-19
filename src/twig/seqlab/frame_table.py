@@ -11,7 +11,9 @@ from twig.seqlab.private_insertions import _restore_private, _source_positions
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
-_FIELDS = "copy_id status peer_taxa_checked placement events paired_intervals".split()
+_FIELDS = (
+    "copy_id status peer_samples_checked placement events paired_intervals".split()
+)
 
 
 def _codons(row):
@@ -96,7 +98,7 @@ def _events(raw, filtered, intervals, audit, private=(), *, expected_sha256=None
                 else "internal_partial",
                 observed=seen,
                 missing=missing,
-                peer_taxa=sorted(event.get("peers", {})),
+                peer_samples=sorted(event.get("peers", {})),
                 marked_nearby=event.get("marked", seen),
                 original_nt=original,
                 pretrim_nt=pos + 1,
@@ -160,7 +162,7 @@ def _write_frames(pre, aligned, post, *, engine=None):
                 [
                     name.split()[0],
                     details.get("status", "not_screened"),
-                    details.get("peer_taxa_checked", 0),
+                    details.get("peer_samples_checked", 0),
                     engine["placements"][name]["placed_by"],
                     json.dumps(events),
                     json.dumps(details.get("paired_intervals", [])),

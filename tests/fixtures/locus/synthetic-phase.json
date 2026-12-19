@@ -1,6 +1,6 @@
 [
   {
-    "taxon": "SyntheticReview",
+    "assembly": "SyntheticReview",
     "expected_status": "standard_only",
     "record": {
       "features": [
@@ -45,7 +45,7 @@
     }
   },
   {
-    "taxon": "SyntheticReview",
+    "assembly": "SyntheticReview",
     "expected_status": "inverse_only",
     "record": {
       "features": [
@@ -90,7 +90,7 @@
     }
   },
   {
-    "taxon": "SyntheticReview",
+    "assembly": "SyntheticReview",
     "expected_status": "equivalent",
     "record": {
       "features": [
@@ -125,7 +125,7 @@
     }
   },
   {
-    "taxon": "SyntheticConflict",
+    "assembly": "SyntheticConflict",
     "expected_status": "neither",
     "record": {
       "features": [
@@ -170,7 +170,7 @@
     }
   },
   {
-    "taxon": "SyntheticReview",
+    "assembly": "SyntheticReview",
     "expected_status": "ambiguous",
     "record": {
       "features": [

@@ -47,8 +47,10 @@ def _fixture(folder):
     mappings = {name: name for name in source | extra}
     mappings.update(alternate="a", other2="other1")
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\n"
-        + "".join(f"{name}\tTaxon\tc1\t{parent}\n" for name, parent in mappings.items())
+        "protein_id\tassembly\tcontig\tgene_id\n"
+        + "".join(
+            f"{name}\tAssembly\tc1\t{parent}\n" for name, parent in mappings.items()
+        )
     )
     evidence = folder / "evidence.tsv"
     observed = [

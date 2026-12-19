@@ -5,7 +5,7 @@ from itertools import combinations, product
 from statistics import mean
 
 from twig.locus.annotation import _TABLE, _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.gap_placement import _MAX_GAP, _placement, _shift
 from twig.seqlab.indel_realign import _realign, _project
 from twig.seqlab.insertion_boundaries import _core, _overlaps, _resolve
@@ -61,7 +61,7 @@ def _partition(flanks):
     return groups
 
 
-def _assess(rows, taxa, lo, hi, *, flank_bounds=None):
+def _assess(rows, samples, lo, hi, *, flank_bounds=None):
     """Evaluate one zero-based half-open interval without tree or truth labels."""
     copies = []
     for n, seq in rows.items():
@@ -73,8 +73,8 @@ def _assess(rows, taxa, lo, hi, *, flank_bounds=None):
         copies.append(n)
     if not 4 <= len(copies) <= _MAX_CARRIERS:
         return dict(reason="carrier_count")
-    if len({taxa[n] for n in copies}) != len(copies):
-        return dict(reason="repeated_carrier_taxon")
+    if len({samples[n] for n in copies}) != len(copies):
+        return dict(reason="repeated_carrier_assembly")
     left, right = flank_bounds or (lo, hi)
     flanks = {}
     for a, b in combinations(copies, 2):
@@ -119,7 +119,7 @@ def _assess(rows, taxa, lo, hi, *, flank_bounds=None):
     return dict(info, reason="lineage_contrast", split=True)
 
 
-def _bounded(rows, taxa, lo, hi, span):
+def _bounded(rows, samples, lo, hi, span):
     """Test the common interval first so trimming cannot manufacture a contrast."""
     first, last = span
     audit = dict(
@@ -133,7 +133,7 @@ def _bounded(rows, taxa, lo, hi, span):
         return dict(audit, reason="short_overlap")
     # Always infer group membership outside the original gap. Otherwise
     # trimmed positions could help choose the partition that justifies them.
-    result = _assess(rows, taxa, first, last, flank_bounds=(lo, hi))
+    result = _assess(rows, samples, first, last, flank_bounds=(lo, hi))
     if not result.get("split"):
         return dict(audit, **result)
     core, scores = _core(rows, result["groups"], first, last, _TABLE)
@@ -143,14 +143,14 @@ def _bounded(rows, taxa, lo, hi, span):
         result["reason"] = "uncertain_boundary"
     elif core != span:
         audit.update(start=core[0] + 1, end=core[1])
-        result = _assess(rows, taxa, *core, flank_bounds=(lo, hi))
+        result = _assess(rows, samples, *core, flank_bounds=(lo, hi))
     return dict(audit, **result)
 
 
-def _proposals(rows, taxa, lo, hi, *, boundaries, discontinuous):
+def _proposals(rows, samples, lo, hi, *, boundaries, discontinuous):
     """Keep legacy checks intact and never combine evidence across a gap."""
     if not (boundaries or discontinuous):
-        yield dict(start=lo + 1, end=hi, **_assess(rows, taxa, lo, hi))
+        yield dict(start=lo + 1, end=hi, **_assess(rows, samples, lo, hi))
         return
     spans, reason = _overlaps(rows, lo, hi, _SENSE)
     if not spans or (len(spans) != 1 and not discontinuous):
@@ -161,7 +161,7 @@ def _proposals(rows, taxa, lo, hi, *, boundaries, discontinuous):
     # Every run independently passes the width, contrast and boundary tests.
     # The fixed outer bounds keep sister runs out of the grouping evidence.
     for i, span in enumerate(spans, 1):
-        item = _bounded(rows, taxa, lo, hi, span)
+        item = _bounded(rows, samples, lo, hi, span)
         if discontinuous:
             item.update(piece=i, pieces=len(spans))
         yield item
@@ -169,7 +169,7 @@ def _proposals(rows, taxa, lo, hi, *, boundaries, discontinuous):
 
 def _screen(
     rows,
-    taxa,
+    samples,
     *,
     boundaries=False,
     discontinuous=False,
@@ -178,7 +178,7 @@ def _screen(
     guarded=False,
     scan=False,
 ):
-    """Find internal gaps with matching boundaries supported by multiple taxa."""
+    """Find internal gaps with matching boundaries supported by multiple samples."""
     expansion = realign or guarded or scan
     if sum((realign, guarded, scan)) > 1 or (
         expansion and (shift or boundaries or discontinuous)
@@ -192,9 +192,11 @@ def _screen(
         len(widths) != 1
         or 0 in widths
         or next(iter(widths)) % 3
-        or rows.keys() != taxa.keys()
+        or rows.keys() != samples.keys()
     ):
-        raise TwigError("Expected a rectangular codon alignment and one taxon per copy")
+        raise TwigError(
+            "Expected a rectangular codon alignment and one assembly per copy"
+        )
     width = widths.pop() // 3
     audit = dict(status="unchanged", columns=width, output_columns=width, intervals=[])
     if len(rows) > _MAX_COPIES or len(rows) * width > _MAX_CELLS:
@@ -211,19 +213,19 @@ def _screen(
             if not (minimum <= hi - lo <= maximum and lo and hi < width):
                 continue
             if seq[lo - 1] in _SENSE and seq[hi] in _SENSE:
-                witnesses[lo, hi].add(taxa[n])
+                witnesses[lo, hi].add(samples[n])
     if expansion:
-        return _realign(codons, taxa, audit, protect=guarded, scan=scan)
+        return _realign(codons, samples, audit, protect=guarded, scan=scan)
     for (lo, hi), absent in sorted(witnesses.items()):
         if len(absent) < 2:
             continue
         if shift:
-            audit["intervals"].append(_placement(codons, taxa, lo, hi))
+            audit["intervals"].append(_placement(codons, samples, lo, hi))
             continue
         for item in _proposals(
-            codons, taxa, lo, hi, boundaries=boundaries, discontinuous=discontinuous
+            codons, samples, lo, hi, boundaries=boundaries, discontinuous=discontinuous
         ):
-            item["absent_taxa"] = sorted(absent)
+            item["absent_samples"] = sorted(absent)
             audit["intervals"].append(item)
     if shift:
         _resolve(audit["intervals"], action="shift")
@@ -280,14 +282,14 @@ def _write_insertions(post, policy, *, masked=False):
     paths = {k: source.with_suffix(f".{k}.fa") for k in ("nt", "aa")}
     records = {k: list(_unique_fasta(p)) for k, p in paths.items()}
     nt = {h.split()[0]: s for h, s in _unique_fasta(primary)}
-    taxa = {n: _sample_taxon(n, policy) for n in nt}
+    samples = {n: _sample_assembly(n, policy) for n in nt}
     boundaries = policy.get("boundaries", False)
     discontinuous = policy.get("discontinuous", False)
     shift = policy.get("shift", False)
     expansion = {k: policy.get(k, False) for k in ("realign", "guarded", "scan")}
     audit = _screen(
         nt,
-        taxa,
+        samples,
         boundaries=boundaries,
         discontinuous=discontinuous,
         shift=shift,
@@ -304,7 +306,7 @@ def _write_insertions(post, policy, *, masked=False):
         method="insertion-discontinuous-v1" if discontinuous else method,
         coordinates="1-based inclusive codons",
         source=source.name,
-        taxa=taxa,
+        samples=samples,
         primary_sha256=digest_file(primary),
         source_sha256={k: digest_file(p) for k, p in paths.items()},
         output_sha256={},

@@ -3354,7 +3354,7 @@ def get_parser_species_tree(parser: ArgumentParser | None = None) -> ArgumentPar
     )
     fit.add_argument(
         "--outgroup",
-        metavar="TAXON",
+        metavar="ASSEMBLY",
         help="Root each estimate on this exact sample (default: unrooted).",
     )
     exe = p.add_argument_group("Execution")
@@ -3453,7 +3453,7 @@ def get_parser_tree_filter(parser: ArgumentParser | None = None) -> ArgumentPars
 
     # path i/o args
     io = parser.add_argument_group("Input and output")
-    labels = parser.add_argument_group("Taxon labels and maps")
+    labels = parser.add_argument_group("Assembly labels and maps")
     filters = parser.add_argument_group("Tree filters")
     og = parser.add_argument_group("Outgroups")
     io.add_argument(
@@ -3525,7 +3525,7 @@ def get_parser_tree_filter(parser: ArgumentParser | None = None) -> ArgumentPars
         "--max-copies",
         type=int,
         metavar="int",
-        help="filter trees with >c gene copies from a taxon [None]",
+        help="filter trees with >c gene copies from a assembly [None]",
     )
     filters.add_argument(
         "-s",

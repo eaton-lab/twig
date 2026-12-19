@@ -6,7 +6,7 @@ from pathlib import Path
 
 import toytree
 
-from .history import TAXA, _Node, _species
+from .history import SAMPLES, _Node, _species
 from .placement import _fasta
 from .simulate import _digest, _evolve, _rng, _translate, _tsv
 from .trees import _distances, _oracle, _splits
@@ -38,9 +38,9 @@ def _rc(s):
     return s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
 
 
-def _annotation(out, taxon, seqs, seed):
+def _annotation(out, assembly, seqs, seed):
     """Emit multi-exon plus and minus strand controls with recorded coding phases."""
-    rng = _rng(seed, taxon, "annotation")
+    rng = _rng(seed, assembly, "annotation")
     order = list(seqs)
     # Preserve some neighborhoods but permute blocks and reverse local order.
     blocks = [order[i : i + 4] for i in range(0, len(order), 4)]
@@ -48,7 +48,7 @@ def _annotation(out, taxon, seqs, seed):
     order = [n for b in blocks for n in (b if rng.random() < 0.5 else b[::-1])]
     genome = ""
     gff = ["##gff-version 3"]
-    with (out / f"{taxon}.cds").open("w") as cds, (out / f"{taxon}.pep").open(
+    with (out / f"{assembly}.cds").open("w") as cds, (out / f"{assembly}.pep").open(
         "w"
     ) as pep:
         for n in order:
@@ -85,17 +85,18 @@ def _annotation(out, taxon, seqs, seed):
                 feature("exon", a, b, ".", f"Parent={n}")
                 feature("CDS", a, b, phase, f"Parent={n}")
             genome += "N" * rng.randint(35, 250)
-    (out / f"{taxon}.gff").write_text("\n".join(gff) + "\n")
-    (out / f"{taxon}.genome").write_text(">chr1\n" + genome + "\n")
+    (out / f"{assembly}.gff").write_text("\n".join(gff) + "\n")
+    (out / f"{assembly}.genome").write_text(">chr1\n" + genome + "\n")
     return dict(
-        taxon=taxon, **{k: f"{taxon}.{k}" for k in ("pep", "cds", "gff", "genome")}
+        assembly=assembly,
+        **{k: f"{assembly}.{k}" for k in ("pep", "cds", "gff", "genome")},
     )
 
 
-def _check(out, taxon):
-    chrom = _fasta(out / f"{taxon}.genome")["chr1"]
+def _check(out, assembly):
+    chrom = _fasta(out / f"{assembly}.genome")["chr1"]
     recovered = {}
-    for line in (out / f"{taxon}.gff").read_text().splitlines()[1:]:
+    for line in (out / f"{assembly}.gff").read_text().splitlines()[1:]:
         _, _, kind, a, b, _, strand, phase, attrs = line.split("\t")
         if kind != "CDS":
             continue
@@ -105,9 +106,9 @@ def _check(out, taxon):
         if int(phase) != (-len(previous)) % 3:
             raise ValueError("Phase mismatch")
         recovered[name] = previous + (seq if strand == "+" else _rc(seq))
-    if recovered != _fasta(out / f"{taxon}.cds") or {
+    if recovered != _fasta(out / f"{assembly}.cds") or {
         n: _translate(s) for n, s in recovered.items()
-    } != _fasta(out / f"{taxon}.pep"):
+    } != _fasta(out / f"{assembly}.pep"):
         raise ValueError("Spliced annotation mismatch")
 
 
@@ -116,11 +117,11 @@ def _stress(root, seed=590731, replicates=16):
     truth = root / "truth"
     inputs.mkdir(parents=True)
     truth.mkdir()
-    seqs = {t: {} for t in TAXA}
-    labels = {(t, "A"): t for t in TAXA}
+    seqs = {t: {} for t in SAMPLES}
+    labels = {(t, "A"): t for t in SAMPLES}
     st = _species()._newick(labels)
     (truth / "species.nwk").write_text(st + "\n")
-    species = _splits(toytree.tree(st), set(TAXA))
+    species = _splits(toytree.tree(st), set(SAMPLES))
     histories = []
     defects = []
     site_map = {}
@@ -132,16 +133,16 @@ def _stress(root, seed=590731, replicates=16):
             # A two-block mosaic approximates a switch in genealogy without
             # inserting a transfer. Keep the two true trees separate.
             second = _coalescent(rng, scale) if rep % 2 else first
-            seq = {t: "" for t in TAXA}
-            sites = {t: [] for t in TAXA}
+            seq = {t: "" for t in SAMPLES}
+            sites = {t: [] for t in SAMPLES}
             for j, block in enumerate((first, second)):
-                for (taxon, _), codons in _evolve(block, rng, 110, "near").items():
-                    seq[taxon] += "".join(c for _, c in codons)
-                    sites[taxon].extend(j * 100000 + i for i, _ in codons)
-            for t in TAXA:
+                for (assembly, _), codons in _evolve(block, rng, 110, "near").items():
+                    seq[assembly] += "".join(c for _, c in codons)
+                    sites[assembly].extend(j * 100000 + i for i, _ in codons)
+            for t in SAMPLES:
                 seqs[t][fid + ".1"] = seq[t]
                 site_map[t + "__" + fid + ".1"] = sites[t]
-            t = rng.choice(TAXA)
+            t = rng.choice(SAMPLES)
             pos = rng.randrange(30, len(seq[t]) - 30)
             defects.append(
                 dict(
@@ -152,7 +153,7 @@ def _stress(root, seed=590731, replicates=16):
             )
             tree1 = first._newick(labels)
             tree2 = second._newick(labels)
-            observed = _distances(_oracle(TAXA, seq, sites))
+            observed = _distances(_oracle(SAMPLES, seq, sites))
             histories.append(
                 dict(
                     family=fid,
@@ -160,14 +161,18 @@ def _stress(root, seed=590731, replicates=16):
                     scale=scale,
                     mosaic=int(rep % 2),
                     transfer=0,
-                    discordant=int(_splits(toytree.tree(tree1), set(TAXA)) != species),
+                    discordant=int(
+                        _splits(toytree.tree(tree1), set(SAMPLES)) != species
+                    ),
                     tree1=tree1,
                     tree2=tree2,
                     observed=observed.write(),
                 )
             )
-    _tsv(inputs / "samples.tsv", [_annotation(inputs, t, seqs[t], seed) for t in TAXA])
-    for t in TAXA:
+    _tsv(
+        inputs / "samples.tsv", [_annotation(inputs, t, seqs[t], seed) for t in SAMPLES]
+    )
+    for t in SAMPLES:
         _check(inputs, t)
     _tsv(truth / "histories.tsv", histories)
     _tsv(truth / "deletions.tsv", defects)
@@ -175,8 +180,8 @@ def _stress(root, seed=590731, replicates=16):
     # Keep damaged CDS outside the coherent genome/GFF/PEP bundle.
     with (root / "frameshift-challenge.fa").open("w") as stream:
         for row in defects:
-            taxon, gene = row["protein"].split("__")
-            s = seqs[taxon][gene]
+            assembly, gene = row["protein"].split("__")
+            s = seqs[assembly][gene]
             i = row["position_1based"] - 1
             print(">" + row["protein"], s[:i] + s[i + 1 :], sep="\n", file=stream)
     (root / "dataset.json").write_text(

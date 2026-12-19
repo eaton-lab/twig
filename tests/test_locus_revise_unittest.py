@@ -220,9 +220,9 @@ class TestRevisionCLI(unittest.TestCase):
             json.dumps(
                 dict(
                     schema_version=1,
-                    taxa=[
+                    samples=[
                         dict(
-                            taxon_id="test",
+                            sample_id="test",
                             assembly_release="a",
                             annotation_release="a",
                             compartment="nuclear",

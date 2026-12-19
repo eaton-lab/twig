@@ -65,7 +65,7 @@ def test_insertion_split_preserves_rows_and_flanking_coordinates():
 )
 def test_requires_both_lineages_and_flank_evidence(problem):
     rows = _rows()
-    taxa = {n: n for n in rows}
+    samples = {n: n for n in rows}
     if problem == "shared":
         rows = {n: s.replace("AAG", "TTC") for n, s in rows.items()}
     elif problem == "same_flanks":
@@ -73,9 +73,9 @@ def test_requires_both_lineages_and_flank_evidence(problem):
     elif problem == "truncated":
         rows["F"] = "---" * 16 + "GCT" * 12
     elif problem == "multicopy":
-        taxa["B"] = "A"
+        samples["B"] = "A"
     elif problem == "one_witness":
-        taxa["F"] = "E"
+        samples["F"] = "E"
     elif problem == "weak":
         rows["A"] = rows["A"].replace("TTC", "GAG")
     elif problem == "conflict":
@@ -85,7 +85,7 @@ def test_requires_both_lineages_and_flank_evidence(problem):
         rows["A"] = rows["A"].replace(
             "TTC", {"partial": "---", "stop": "TGA", "masked": "NNN"}[problem], 1
         )
-    assert ih._screen(rows, taxa)["status"] == "unchanged"
+    assert ih._screen(rows, samples)["status"] == "unchanged"
 
 
 def test_two_intervals_and_size_limit(monkeypatch):
@@ -212,13 +212,13 @@ def test_discontinuous_never_pools_length_or_support(left, right, shared, reason
     )
 
 
-def test_discontinuous_rejects_disruption_missing_overlap_and_repeated_taxa():
+def test_discontinuous_rejects_disruption_missing_overlap_and_repeated_samples():
     rows = _interrupted()
     disrupted = dict(rows, A=rows["A"].replace("CAG", "NNN"))
     assert _pieces(disrupted)["intervals"][0]["reason"] == "disrupted_block"
-    taxa = {**{n: n for n in rows}, "B": "A"}
-    doc = ih._screen(rows, taxa, discontinuous=True)
-    assert [r["reason"] for r in doc["intervals"]] == ["repeated_carrier_taxon"] * 2
+    samples = {**{n: n for n in rows}, "B": "A"}
+    doc = ih._screen(rows, samples, discontinuous=True)
+    assert [r["reason"] for r in doc["intervals"]] == ["repeated_carrier_assembly"] * 2
     disjoint = {
         n: s[:36] + (s[36:48] + "-" * 15 if n in "AB" else "-" * 15 + s[51:63]) + s[63:]
         for n, s in rows.items()

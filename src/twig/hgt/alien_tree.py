@@ -8,8 +8,8 @@
 from toytree.core import ToyTree, Node
 
 
-def ntaxa_in_hgt_containing_clade(species_tree: ToyTree, gene_tree: ToyTree, node: Node) -> int:
-    """Count host-clade taxa after pruning a candidate transfer from a gene tree.
+def nsamples_in_hgt_containing_clade(species_tree: ToyTree, gene_tree: ToyTree, node: Node) -> int:
+    """Count host-clade samples after pruning a candidate transfer from a gene tree.
 
     Args
     ----
@@ -82,15 +82,15 @@ def alien_tree_metric(species_tree: ToyTree, gene_tree: ToyTree, topology_only: 
     """
     for node in gene_tree[:-1]:
 
-        # get the sptree node that is mrca to this taxon set
+        # get the sptree node that is mrca to this assembly set
         set_n = set(node.get_leaf_names())
         mrca_n = species_tree.get_mrca_node(*set_n)
 
-        # get the sptree node that is mrca to the taxon set one gtree node up
+        # get the sptree node that is mrca to the assembly set one gtree node up
         set_u = set(node.up.get_leaf_names())
         mrca_u = species_tree.get_mrca_node(*set_u)
 
-        # get the sptree node that is mrca to the taxon set one gtree node up without this node
+        # get the sptree node that is mrca to the assembly set one gtree node up without this node
         set_o = set_u - set_n
         mrca_o = species_tree.get_mrca_node(*set_o)
         
@@ -116,10 +116,10 @@ def alien_tree_metric2(species_tree, gene_tree, topology_only: bool = False) -> 
     """
     for node in gene_tree[:-1]:
 
-        # get the sptree node that is mrca to this taxon set
+        # get the sptree node that is mrca to this assembly set
         mrca_st = species_tree.get_mrca_node(*node.get_leaf_names())
 
-        # get the sptree node that is mrca to the taxon set one gtree node up
+        # get the sptree node that is mrca to the assembly set one gtree node up
         mrca_up_st = species_tree.get_mrca_node(*node.up.get_leaf_names())
         node.mst = (mrca_st.name, mrca_up_st.name)
 

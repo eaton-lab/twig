@@ -114,7 +114,7 @@ class TestReadEvidence(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.entity = {
-            "taxon_id": "target",
+            "sample_id": "target",
             "model_id": "model",
             "assembly_id": "assembly",
             "annotation_id": "annotation",

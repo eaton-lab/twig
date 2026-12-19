@@ -94,7 +94,7 @@ def _run(root, trees):
         }
         keep = set.intersection(*(set(_fasta(path)) for path in files.values()))
         aliases = {
-            n: copies[n]["taxon"] + "__" + copies[n]["gene"] + ".1" for n in keep
+            n: copies[n]["assembly"] + "__" + copies[n]["gene"] + ".1" for n in keep
         }
         tips = set(aliases.values())
         targets = {aliases[n] for n in keep if copies[n]["locus"] == "X"}

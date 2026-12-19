@@ -16,7 +16,7 @@ _MAX_TIPS = 32
 _MAX_WORK = 2_000_000
 
 
-def _anchors(rows, taxa):
+def _anchors(rows, samples):
     """Find shared codons, allowing a missing end but never an internal gap."""
     bounds = {}
     for n, row in rows.items():
@@ -30,11 +30,11 @@ def _anchors(rows, taxa):
                 codon = rows[n][j]
                 if codon not in _SENSE:
                     break
-                counts[taxa[n]][_TABLE[codon]] += 1
+                counts[samples[n]][_TABLE[codon]] += 1
         else:
             if len(counts) < 4:
                 continue
-            # Equal contributions from taxa prevent a large paralog group
+            # Equal contributions from samples prevent a large paralog group
             # from anchoring both sides of its own displacement.
             votes = Counter()
             for copy in counts.values():
@@ -62,11 +62,11 @@ def _guide(rows, names, lo, hi):
     return identity
 
 
-def _agreement(original, proposal, paired, taxa):
+def _agreement(original, proposal, paired, samples):
     """Measure whether independent pairwise paths support the proposed columns."""
     scores = defaultdict(list)
     for (a, b), reference in paired.items():
-        if taxa[a] == taxa[b]:
+        if samples[a] == samples[b]:
             continue
 
         def distance(block):
@@ -78,8 +78,8 @@ def _agreement(original, proposal, paired, taxa):
                 )
             )
 
-        # Average before counting votes so duplicated taxa get a single vote.
-        scores[tuple(sorted([taxa[a], taxa[b]]))].append(
+        # Average before counting votes so duplicated samples get a single vote.
+        scores[tuple(sorted([samples[a], samples[b]]))].append(
             distance(original) - distance(proposal)
         )
     gains = [fmean(v) for v in scores.values()]
@@ -90,7 +90,7 @@ def _agreement(original, proposal, paired, taxa):
     )
 
 
-def _evaluate(rows, taxa, lo, hi, *, protect=False, scan=False):
+def _evaluate(rows, samples, lo, hi, *, protect=False, scan=False):
     active = {}
     for n, s in rows.items():
         if all(c == "---" for c in s[lo - 1 : hi + 1]):
@@ -103,7 +103,7 @@ def _evaluate(rows, taxa, lo, hi, *, protect=False, scan=False):
     # Replication is required in the original gap-seeded mode.
     replicated = any(
         min(
-            len({taxa[n] for n, r in active.items() if (r[i] is None) == absent})
+            len({samples[n] for n, r in active.items() if (r[i] is None) == absent})
             for absent in [True, False]
         )
         >= 2
@@ -128,22 +128,24 @@ def _evaluate(rows, taxa, lo, hi, *, protect=False, scan=False):
     paths = _paths(pieces, rows) if scan or protect else None
     if scan:
         # Independent paths are informative even if no alignment can grow.
-        audit["suspects"] = _disagreements(active, taxa, paths)
-    check = _assess(active, proposed, pieces, rows, taxa, paths)
+        audit["suspects"] = _disagreements(active, samples, paths)
+    check = _assess(active, proposed, pieces, rows, samples, paths)
     if check["reason"] != "supported_expansion":
         return dict(audit, **check)
     if protect or scan:
-        proposed, protected = _protect_edges(active, proposed, rows, taxa, guide, paths)
+        proposed, protected = _protect_edges(
+            active, proposed, rows, samples, guide, paths
+        )
         if protected:
             audit.update(protected=protected, unconstrained=check)
             # Re-anchoring one edge can move an initially intact pair at
             # the other. Reject that retry instead of chasing new fixes.
-            broken = _broken_edges(active, proposed, rows, taxa, paths)
+            broken = _broken_edges(active, proposed, rows, samples, paths)
             if broken:
                 return dict(
                     audit, reason="edge_conflict", conflicts=list(broken.values())
                 )
-            check = _assess(active, proposed, pieces, rows, taxa, paths)
+            check = _assess(active, proposed, pieces, rows, samples, paths)
             if check["reason"] != "supported_expansion":
                 return dict(audit, **check)
     size = len(next(iter(proposed.values())))
@@ -160,7 +162,7 @@ def _paths(pieces, rows):
     return _comparisons(pieces, rows, adjacent=True), _comparisons(pieces, rows)
 
 
-def _assess(active, proposed, pieces, rows, taxa, paths):
+def _assess(active, proposed, pieces, rows, samples, paths):
     """Use the same acceptance criteria for initial and constrained proposals."""
     size = len(next(iter(proposed.values())))
     width = len(next(iter(active.values())))
@@ -171,13 +173,13 @@ def _assess(active, proposed, pieces, rows, taxa, paths):
     # Hold singleton columns for review. A new isolated residue in one copy
     # is weak evidence of an insertion and can conceal divergence.
     if any(
-        len({taxa[n] for n, r in proposed.items() if r[i] is not None}) < 2
+        len({samples[n] for n, r in proposed.items() if r[i] is not None}) < 2
         for i in range(size)
     ):
         return dict(reason="unsupported_column")
     a, b = paths or _paths(pieces, rows)
-    votes = _agreement(active, proposed, a, taxa)
-    conventional = _agreement(active, proposed, b, taxa)
+    votes = _agreement(active, proposed, a, samples)
+    conventional = _agreement(active, proposed, b, samples)
     info = dict(added=size - width, votes=votes, conventional=conventional)
     # The cheaper gap transition cannot by itself justify breaking a match.
     if any(
@@ -188,13 +190,13 @@ def _assess(active, proposed, pieces, rows, taxa, paths):
     return dict(info, reason="supported_expansion")
 
 
-def _realign(rows, taxa, audit, *, protect=False, scan=False):
+def _realign(rows, samples, audit, *, protect=False, scan=False):
     """Select disjoint windows from immutable input and report output coordinates."""
     if len(rows) > _MAX_TIPS:
         return dict(audit, status="unassessed", reason="profile_limit")
     work = 0
     extra = 0
-    anchors = _anchors(rows, taxa)
+    anchors = _anchors(rows, samples)
     if scan:
         anchors = list(anchors)
         audit["anchors"] = len(anchors)
@@ -222,7 +224,7 @@ def _realign(rows, taxa, audit, *, protect=False, scan=False):
         if work > _MAX_WORK:
             # Don't silently return a realignment of only the first windows.
             return dict(audit, status="unassessed", reason="work_limit", intervals=[])
-        item.update(_evaluate(rows, taxa, lo, hi, protect=protect, scan=scan))
+        item.update(_evaluate(rows, samples, lo, hi, protect=protect, scan=scan))
         if item.get("realigned"):
             item["output_start"] = lo + 1 + extra
             extra += item["added"]

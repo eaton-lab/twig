@@ -28,7 +28,7 @@ def _transcriptome(tmp_path, proteins, extra=""):
         key, path = extra.split("=", 1)
         head, value = f"\t{key}", f"\t{path}"
     sheet.write_text(
-        f"taxon\tpep\tcds\tsource_kind{head}\n"
+        f"id\tpep\tcds\tsource_kind{head}\n"
         f"T\t{pep.name}\t{cds.name}\ttranscriptome{value}\n"
     )
     return sheet

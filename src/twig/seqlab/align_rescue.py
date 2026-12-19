@@ -22,7 +22,7 @@ from twig.seqlab.align_cds import (
     _write_fasta_records,
     run_align_cds,
 )
-from twig.seqlab.align_post import _load_coverage, _retained_taxa, run_align_post
+from twig.seqlab.align_post import _load_coverage, _retained_samples, run_align_post
 from twig.seqlab.align_roles import _read_cds, _read_evidence, run_align_roles
 from twig.seqlab.locus_rescue_review import _review_loci
 from twig.seqlab.orthogroup_cds import _coverage_counts, _sha256
@@ -150,13 +150,13 @@ def _coverage(names, policy):
     if not policy:
         return {"status": "not_requested", "failed_groups": []}, set()
     roster, rules, inputs = policy
-    present = _retained_taxa(names, roster)
+    present = _retained_samples(names, roster)
     observed, failed = _coverage_counts(present, rules)
     missing = set().union(*(rules[group][1] - present for group in failed))
     report = {
         "status": "below_min_samples" if failed else "eligible",
         "failed_groups": failed,
-        "taxa": sorted(present),
+        "samples": sorted(present),
         "counts": observed,
         "inputs": inputs,
     }
@@ -530,7 +530,7 @@ def run_align_rescue(args: Namespace) -> None:
         baseline_manifest=str(manifest_path.resolve()),
         raw_backbone_sha256=_sha256(archived),
         baseline_coverage=baseline_coverage,
-        missing_taxa=sorted(missing),
+        missing_samples=sorted(missing),
         nominations=sorted(nominations),
         admitted={},
         placement={},

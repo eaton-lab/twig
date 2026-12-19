@@ -13,10 +13,10 @@ _FLANK = 10
 _SENSE = frozenset(c for c, aa in _TABLE.items() if aa != "*")
 
 
-def _weights(names, taxa):
-    """Give each taxon one vote regardless of its number of copies."""
-    counts = Counter(taxa[n] for n in names)
-    return {n: 1 / (len(counts) * counts[taxa[n]]) for n in names}
+def _weights(names, samples):
+    """Give each assembly one vote regardless of its number of copies."""
+    counts = Counter(samples[n] for n in names)
+    return {n: 1 / (len(counts) * counts[samples[n]]) for n in names}
 
 
 def _profile(rows, weights, col):
@@ -71,7 +71,7 @@ def _candidate(rows, left, right, lo, hi, step):
     )
 
 
-def _placement(rows, taxa, lo, hi):
+def _placement(rows, samples, lo, hi):
     """Require a single supported gap shift with conserved, untouched outer flanks."""
     info = dict(start=lo + 1, end=hi, gap_start=lo + 1, gap_end=hi)
     missing, spanning = [], []
@@ -83,11 +83,11 @@ def _placement(rows, taxa, lo, hi):
             spanning.append(n)
         else:
             return dict(info, reason="partial_or_disrupted")
-    gaps = {taxa[n] for n in missing}
-    across = {taxa[n] for n in spanning}
+    gaps = {samples[n] for n in missing}
+    across = {samples[n] for n in spanning}
     if min(len(gaps), len(across)) < 2 or gaps & across:
-        return dict(info, reason="ambiguous_taxon_support")
-    left, right = _weights(missing, taxa), _weights(spanning, taxa)
+        return dict(info, reason="ambiguous_assembly_support")
+    left, right = _weights(missing, samples), _weights(spanning, samples)
     width = len(next(iter(rows.values())))
 
     def clear(j):

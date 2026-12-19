@@ -68,7 +68,7 @@ def _report(root):
         + "</style><body>",
         f'<small>TWIG &nbsp; / &nbsp; SIMULATED DATA &nbsp; / &nbsp; SEED {meta["seed"]}</small>',
         "<h1>Preserving a transfer and recognizing it are separate tests</h1>",
-        f'<p>16 synthetic taxa · {meta["families"]} independent histories · {meta["proteins"]:,} proteins. Results below use the held-out half of each scenario and divergence level. All transfers were explicitly simulated.</p>',
+        f'<p>16 synthetic samples · {meta["families"]} independent histories · {meta["proteins"]:,} proteins. Results below use the held-out half of each scenario and divergence level. All transfers were explicitly simulated.</p>',
     ]
 
     def table(head, rows):

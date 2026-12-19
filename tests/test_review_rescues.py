@@ -34,7 +34,9 @@ def rescue_fit(tmp_path):
         tree_sha256=digest_file(tree),
     )
     roster = {
-        pid: dict(taxon=pid, baseline_status="excluded" if pid == "D" else "retained")
+        pid: dict(
+            assembly=pid, baseline_status="excluded" if pid == "D" else "retained"
+        )
         for pid in "ABCD"
     }
     ledgers = {
@@ -104,7 +106,7 @@ def test_only_admit_matching_candidate_and_roster(rescue_fit, tmp_path):
     item["family"]["sha256"] = sha
     _attach_rescues(families, tmp_path, {}, _pin, {"OG1"})
     assert item["rescue_screen"][0]["alignment_role"] == "selected"
-    item["copies"]["D"]["taxon"] = "unrelated"
+    item["copies"]["D"]["assembly"] = "unrelated"
     with pytest.raises(TwigError, match="original copy roster"):
         _attach_rescues(families, tmp_path, {}, _pin, {"OG1"})
 

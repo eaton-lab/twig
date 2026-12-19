@@ -36,7 +36,7 @@ def _best(matrix):
 
 
 def _challenge(search, source, ids, lengths, locus):
-    taxa = [s["taxon"].split("_")[0] for s in source["samples"]]
+    samples = [s["assembly"].split("_")[0] for s in source["samples"]]
     oro = {"Orobanche", "Melampyrum", "Pedicularis", "Striga"}
     near = oro | {"Lindenbergia"}
     offset = np.cumsum([0] + [len(x) for x in lengths])
@@ -51,7 +51,7 @@ def _challenge(search, source, ids, lengths, locus):
         return score, np.where(k < 0, -1, k + offset[j])
 
     cases = []
-    for i, name in enumerate(taxa):
+    for i, name in enumerate(samples):
         if name not in oro | {"Cuscuta"}:
             continue
         related = near if name in oro else {"Ipomoea", "Solanum"}
@@ -60,7 +60,7 @@ def _challenge(search, source, ids, lengths, locus):
         match = np.full((2, n), -1, dtype=np.int64)
         reverse = np.full(len(ids), -1, dtype=np.int64)
         rev_score = np.zeros(len(ids))
-        for j, other in enumerate(taxa):
+        for j, other in enumerate(samples):
             if i == j:
                 continue
             side = int(other not in related)
@@ -135,7 +135,7 @@ def _run(root, archive, out):
         eligible = {
             r["orthogroup"]
             for r in csv.DictReader(f, delimiter="\t")
-            if int(r["taxa"]) >= 6 and r["path"]
+            if int(r["samples"]) >= 6 and r["path"]
         }
     if len(eligible) != 11016:
         raise TwigError("Unexpected prepared panel")

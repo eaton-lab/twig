@@ -50,8 +50,8 @@ class TestIsoformMap(unittest.TestCase):
             stream.write(
                 _feature("chr1", "CDS", 1, 9, 'gene_id "other"; transcript_id "TX";')
             )
-        self.manifest.write_text("taxon\tgff\nA\tA.gff3\nB\tB.gtf.gz\n")
-        self.header = "exported_protein_id\tsample\tsource_protein_id\tsource_cds_id\tsource_transcript_id\tsource_gene_id\n"
+        self.manifest.write_text("assembly\tgff\nA\tA.gff3\nB\tB.gtf.gz\n")
+        self.header = "exported_protein_id\tassembly\tsource_protein_id\tsource_cds_id\tsource_transcript_id\tsource_gene_id\n"
         self.rows = (
             "A__one\tA\tP1\t\t\t\n",
             "A__two\tA\tP2\t\t\t\n",
@@ -97,7 +97,7 @@ class TestIsoformMap(unittest.TestCase):
         )
         generic_map = self.root / "parent-map.tsv"
         generic_map.write_text(
-            "protein_id\ttaxon\tcontig\tgene_id\n"
+            "protein_id\tassembly\tcontig\tgene_id\n"
             + "".join(
                 f"{r['protein_id']}\tA\t{r['contig']}\t{r['source_gene_id']}\n"
                 for r in rows

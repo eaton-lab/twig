@@ -1,4 +1,4 @@
-id	decision	reason	taxa	copies	flagged_sequences	unflagged_sequences	issues	tree_progress
+id	decision	reason	samples	copies	flagged_sequences	unflagged_sequences	issues	tree_progress
 OG0010156	baseline	default_passed_coverage	50	64	2	62	disputed_terminal_interval	awaiting
 OG0010723	baseline	default_passed_coverage	32	53	15	38	disputed_terminal_interval	awaiting
 OG0010827	baseline	default_passed_coverage	25	51	31	20	disputed_terminal_interval	awaiting

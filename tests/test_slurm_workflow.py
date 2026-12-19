@@ -24,7 +24,7 @@ def _prepared(tmp_path, sequence="GCTAGG"):
             path = table.parent.parent / group / "input.cds.fa"
             path.parent.mkdir()
             path.write_text(
-                "".join(f">{taxon}__copy\n{sequence}\n" for taxon in "ABCD")
+                "".join(f">{assembly}__copy\n{sequence}\n" for assembly in "ABCD")
             )
             stream.write(f"{group}\t{batch}\t4\t{len(sequence)}\t{digest_file(path)}\n")
     _atomic_json(
@@ -64,7 +64,7 @@ def _ready(root, group):
     folder = root / "twig-post" / group
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "filtered.nt.fa"
-    ids = [f"{taxon}__copy" for taxon in "ABCD"]
+    ids = [f"{assembly}__copy" for assembly in "ABCD"]
     path.write_text("".join(f">{pid}\nGCTAGG\n" for pid in ids))
     rel, sha = str(path.relative_to(root)), digest_file(path)
     doc = dict(
@@ -280,7 +280,7 @@ def test_diamond_slurm_reuses_pairs_and_seals_normal_search(
     binary.write_text("#!/bin/sh\nprintf 'diamond fixture\\n'\n")
     binary.chmod(0o755)
     manifest = tmp_path / "samples.tsv"
-    manifest.write_text("taxon\tpep\nA\tA.fa\nB\tB.fa\n")
+    manifest.write_text("assembly\tpep\nA\tA.fa\nB\tB.fa\n")
     for name in ("A", "B"):
         (tmp_path / f"{name}.fa").write_text(">copy\nMAK\n")
     out = tmp_path / "search"
@@ -492,7 +492,7 @@ def test_defer_after_pretrim(tmp_path, monkeypatch, capsys):
     prep, _ = _prepared(tmp_path, seq)
     root = tmp_path / "DEFER"
     data = json.loads((prep / "prepare.json").read_text())
-    data["samples"] = {taxon: {} for taxon in "ABCD"}
+    data["samples"] = {assembly: {} for assembly in "ABCD"}
     _atomic_json(prep / "prepare.json", data)
     assert (
         main(

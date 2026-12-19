@@ -87,12 +87,12 @@ def test_no_borrowing_from_good_core(tmp_path, tail):
 
 
 def test_weak_flank_or_intervening_block_stops_extension():
-    taxa = {n: n for n in _NAMES}
+    samples = {n: n for n in _NAMES}
     audit = {}
-    assert _terminals(_rows("P" * 24), _rows("P" * 24 + _RIGHT), taxa, audit) is None
+    assert _terminals(_rows("P" * 24), _rows("P" * 24 + _RIGHT), samples, audit) is None
     assert audit["terminals"]["right"]["reason"] == "weak_anchor"
     rows = _rows(_CORE + _RIGHT + "P" * 12 + _LEFT)
-    assert _terminals(_rows(_CORE), rows, taxa, {}) == _rows(_CORE + _RIGHT)
+    assert _terminals(_rows(_CORE), rows, samples, {}) == _rows(_CORE + _RIGHT)
 
 
 def test_minority_error_is_masked_and_true_gap_stays_gap():
@@ -113,10 +113,10 @@ def test_minority_error_is_masked_and_true_gap_stays_gap():
     }
 
 
-def test_many_paralogs_cannot_substitute_for_independent_taxa():
-    taxa = {n: "A" if i < 5 else n for i, n in enumerate(_NAMES)}
-    peps = {n: _CORE + (_RIGHT if t == "A" else "-" * 12) for n, t in taxa.items()}
-    assert _terminals(_rows(_CORE), _rows(peps), taxa, {}) is None
+def test_many_paralogs_cannot_substitute_for_independent_samples():
+    samples = {n: "A" if i < 5 else n for i, n in enumerate(_NAMES)}
+    peps = {n: _CORE + (_RIGHT if t == "A" else "-" * 12) for n, t in samples.items()}
+    assert _terminals(_rows(_CORE), _rows(peps), samples, {}) is None
 
 
 def test_repeated_boundary_and_mismatched_or_changed_sources(tmp_path):
@@ -187,7 +187,7 @@ def test_standalone_preserves_configured_when_skip_scores_higher(tmp_path, monke
             stages={
                 "final_export": {
                     "shared_codons": len(raw),
-                    "taxon_codon_occupancy": 1.0,
+                    "assembly_codon_occupancy": 1.0,
                 }
             },
         )
@@ -243,7 +243,7 @@ def test_large_paralog_extension_preserves_core_and_row_set(tmp_path):
     del extra[_NAMES[0]]
     extra["T0__unseen"] = _CORE + "K" + _LEFT
     audit, trial = _paralogs(tmp_path, core, extra)
-    assert trial and audit["roster"]["excluded_taxa"] == ["T0"]
+    assert trial and audit["roster"]["excluded_samples"] == ["T0"]
     assert audit["terminals"]["right"]["restored"] == 12
     assert audit["columns"][-12] == ["skip-trimal", 26]
     assert audit["terminals"]["right"]["cohorts"][0]["supported_columns"] == list(
@@ -293,13 +293,13 @@ def test_unchanged_adaptive_winner_and_different_tips(tmp_path):
     assert _read(tmp_path / "skip-trimal/filtered.aa.fa") == extra
 
 
-def test_haplotypes_cannot_supply_independent_taxa(tmp_path):
-    taxon_map = {f"T{i}": f"sample{i//2}" for i in range(8)}
+def test_haplotypes_cannot_supply_independent_samples(tmp_path):
+    assembly_map = {f"T{i}": f"sample{i//2}" for i in range(8)}
     extra = dict.fromkeys(_NAMES, _CORE + _LEFT)
     extra["T0__another"] = _CORE + _LEFT
-    audit, trial = _paralogs(tmp_path, _CORE, extra, taxon_map=taxon_map)
-    assert trial is None and audit["reason"] == "insufficient_complete_taxa"
-    assert audit["roster"]["voting_taxa"] == 3
+    audit, trial = _paralogs(tmp_path, _CORE, extra, assembly_map=assembly_map)
+    assert trial is None and audit["reason"] == "insufficient_complete_samples"
+    assert audit["roster"]["voting_samples"] == 3
 
 
 def test_large_guard_checks_comparison_before_projection(tmp_path):

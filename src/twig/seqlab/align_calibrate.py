@@ -18,7 +18,7 @@ from loguru import logger
 from twig.cli.subcommands import get_parser_align_pre
 from twig.seqlab.align_post import parse_fasta_to_dict
 from twig.seqlab.align_settings import _DEFAULT_PRESET, _grid, _read_settings, _resolve
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.enrichment_options import _validate_trim
 from twig.seqlab.family_workflow import _align_steps, _load_panel
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
@@ -152,7 +152,7 @@ def _trial(
     settings,
     post_options,
     cache,
-    taxon_map=None,
+    assembly_map=None,
     locus=None,
     adaptive_policy=None,
 ):
@@ -181,7 +181,7 @@ def _trial(
                 cache=cache,
                 adaptive_policy=adaptive_policy,
                 locus=locus,
-                taxon_map=taxon_map,
+                assembly_map=assembly_map,
             )
     finally:
         # The last stage leaves Loguru bound to its stream, including in serial runs.
@@ -198,7 +198,7 @@ def _trial(
 
 
 def _prefix_trials(task, *, out, post_options, policy):
-    taxon_map = policy.get("taxon_map")
+    assembly_map = policy.get("assembly_map")
     og, (cds, parents), profiles, evidence = task
     locus = None
     if evidence:
@@ -219,7 +219,7 @@ def _prefix_trials(task, *, out, post_options, policy):
             settings,
             post_options,
             cache,
-            **({"taxon_map": taxon_map} if taxon_map else {}),
+            **({"assembly_map": assembly_map} if assembly_map else {}),
             **({"locus": locus} if locus else {}),
             **(
                 {"adaptive_policy": policy}
@@ -266,7 +266,7 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
                 _utility(
                     r["shared_codons"],
                     maxima[r["orthogroup"]],
-                    r["taxon_codon_occupancy"],
+                    r["assembly_codon_occupancy"],
                     weight,
                 )
                 for r in eligible
@@ -344,8 +344,8 @@ def _recommend(rows, profiles, weight, *, preset="macse"):
         "rule": "Exclude incomplete profiles. Maximize eligible families, then mean family utility. "
         "An ineligible family scores zero. For an eligible family, weight the fraction of its "
         "best shared-codon count across tested eligible profiles, and give the remaining weight "
-        "to callable taxon-codon occupancy over all input taxa. A shared codon is callable in "
-        "at least half of input taxa (rounded up, minimum two). Prefer preset defaults on a score tie, "
+        "to callable assembly-codon occupancy over all input samples. A shared codon is callable in "
+        "at least half of input samples (rounded up, minimum two). Prefer preset defaults on a score tie, "
         "then grid order. This measures alignment coverage, not independent homology support.",
         "ranking": ranking,
     }
@@ -387,8 +387,8 @@ def _rerank(root, weight):
             )
         for r in rows:
             r["shared_codons"] = int(r["shared_codons"])
-            r["taxon_codon_occupancy"] = float(r["taxon_codon_occupancy"])
-            if r["shared_codons"] < 0 or not 0 <= r["taxon_codon_occupancy"] <= 1:
+            r["assembly_codon_occupancy"] = float(r["assembly_codon_occupancy"])
+            if r["shared_codons"] < 0 or not 0 <= r["assembly_codon_occupancy"] <= 1:
                 raise ValueError("invalid codon metrics")
         ranking = _recommend(
             rows, profiles, weight, preset=config.get("preset", "macse")
@@ -491,7 +491,7 @@ def _setting_use(stage, key, profile, stages, engine):
                 active = engine["fallback"] is not None
             else:
                 flag = (
-                    "backbone_taxon_check"
+                    "backbone_assembly_check"
                     if key == "backbone-min-samples"
                     else "backbone_site_check"
                 )
@@ -587,7 +587,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                 "stage_status",
                 "coverage",
                 "copies",
-                "taxa",
+                "samples",
                 "nt_columns",
                 "informative_nt_sites",
                 "called_nt",
@@ -623,7 +623,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                 raise TwigError(
                     f"{og}: calibration alignment introduced unexpected IDs"
                 )
-            taxa = {_sample_taxon(n, policy) for n in retained}
+            samples = {_sample_assembly(n, policy) for n in retained}
             coverage = "unavailable"
             report = directory / "filtered.coverage.json"
             if report.is_file():
@@ -631,7 +631,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
             elif retained and policy.get("min_samples") is not None:
                 coverage = (
                     "eligible"
-                    if len(taxa) >= policy["min_samples"]
+                    if len(samples) >= policy["min_samples"]
                     else "below_min_samples"
                 )
             informative = _informative_sites(retained)
@@ -660,7 +660,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                     stages[last]["status"],
                     coverage,
                     len(retained),
-                    len(taxa),
+                    len(samples),
                     len(next(iter(retained.values()), "")),
                     informative,
                     sum(counts.values()),
@@ -672,7 +672,7 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
             shared, occupancy = _codon_support(
                 retained,
                 {name.partition("__")[0] for name in inputs[og]},
-                policy.get("taxon_map"),
+                policy.get("assembly_map"),
             )
             comparisons.append(
                 dict(
@@ -691,9 +691,9 @@ def _summary(out, results, reference, policy, profiles, weight, preset):
                     stage_status=stages[last]["status"],
                     coverage=coverage,
                     retained_copies=len(retained),
-                    retained_taxa=len(taxa),
+                    retained_samples=len(samples),
                     shared_codons=shared,
-                    taxon_codon_occupancy=occupancy,
+                    assembly_codon_occupancy=occupancy,
                     informative_nt_sites=informative,
                     additional_ids=",".join(
                         sorted(retained.keys() - baseline[og].keys())

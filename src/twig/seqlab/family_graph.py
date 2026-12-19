@@ -119,7 +119,7 @@ def _save_block(search, record, lengths, mode, tmp):
 
 
 def _cutoffs(i, count, sizes, mode, tmp):
-    """Estimate each protein's weakest ortholog link from cross-taxon reciprocal best hits."""
+    """Estimate each protein's weakest ortholog link from cross-assembly reciprocal best hits."""
     others = [j for j in range(count) if i != j]
     reciprocal = []
     best_other = np.zeros(sizes[i])
@@ -141,7 +141,7 @@ def _cutoffs(i, count, sizes, mode, tmp):
     factors = np.ones(len(others))
     if mode == "geometric-rbh":
         # The tenth percentile of pairwise RBH ratios estimates how scores
-        # change toward a more distant taxon. Missing pairs contribute unity.
+        # change toward a more distant assembly. Missing pairs contribute unity.
         for a, first in enumerate(unique):
             for b, second in enumerate(unique):
                 if a != b:
@@ -197,7 +197,7 @@ def _write_graph(search, records, lengths, mode, threads, tmp):
     sizes = [len(s) for s in lengths]
     n = sum(sizes)
     offsets = np.cumsum([0, *sizes[:-1]])
-    ntaxa = len(sizes)
+    nsamples = len(sizes)
     # Limit simultaneous loaded proteomes. No worker materializes a dense
     # protein-by-protein matrix or holds the entire study graph in memory.
     workers = min(threads, 4)
@@ -218,19 +218,19 @@ def _write_graph(search, records, lengths, mode, threads, tmp):
                 logger.info("Normalized {:,}/{:,} hit blocks", count, total)
         logger.info(
             "Estimating graph cutoffs from reciprocal best hits across {} samples",
-            ntaxa,
+            nsamples,
         )
         limits = list(
-            pool.map(lambda i: _cutoffs(i, ntaxa, sizes, mode, tmp), range(ntaxa))
+            pool.map(lambda i: _cutoffs(i, nsamples, sizes, mode, tmp), range(nsamples))
         )
         logger.info("Writing sparse MCL graph for {:,} proteins", n)
-        list(pool.map(lambda i: _graph_part(i, offsets, limits, tmp), range(ntaxa)))
+        list(pool.map(lambda i: _graph_part(i, offsets, limits, tmp), range(nsamples)))
     graph = tmp / "graph.mci"
     with graph.open("wb") as stream:
         stream.write(
             f"(mclheader\nmcltype matrix\ndimensions {n}x{n}\n)\n\n(mclmatrix\nbegin\n\n".encode()
         )
-        for i in range(ntaxa):
+        for i in range(nsamples):
             with (tmp / f"graph-{i}").open("rb") as part:
                 shutil.copyfileobj(part, stream)
         stream.write(b")\n")

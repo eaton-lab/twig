@@ -13,7 +13,7 @@ def test_design_pairs_same_tree_before_counting_calls(monkeypatch, tmp_path):
     rows = [
         dict(
             group=f"N{i:04}",
-            taxa=str(n),
+            samples=str(n),
             method="busted",
             arm=arm,
             regime="null",
@@ -26,12 +26,12 @@ def test_design_pairs_same_tree_before_counting_calls(monkeypatch, tmp_path):
         for arm in ["oracle", "phylogeny", "realigned", "selection"]
     ]
     monkeypatch.setattr(selection_report, "_read", lambda path: rows)
-    peaks = [dict(group="N0004", taxa="16", arm="phylogeny", mixed=1)]
+    peaks = [dict(group="N0004", samples="16", arm="phylogeny", mixed=1)]
     result = selection_report._design_summary(tmp_path, peaks)
     (summary,) = [
         r
         for r in result
-        if r["taxa"] == "16"
+        if r["samples"] == "16"
         and r["cohort"] == "heldout"
         and r["foreground"] == "terminal"
     ]
@@ -79,7 +79,7 @@ def test_features_do_not_use_p_values_or_truth():
     from benchmarks.transfer.selection_risk import _features
 
     row = dict(
-        taxa="16",
+        samples="16",
         foreground="multiple",
         codons="5",
         shared_codons="4",
@@ -154,7 +154,7 @@ def test_site_support_uses_fully_optimized_null(tmp_path):
     (root / "receipt.json").write_text(json.dumps(receipt))
     row = dict(
         group="N0000",
-        taxa="16",
+        samples="16",
         fit="phylogeny",
         sha="a",
         tree_sha="b",

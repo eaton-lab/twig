@@ -69,7 +69,7 @@ def run_locus_export(args) -> Path:
     Raises
     ------
     TwigError
-        If evidence is incomplete, modified, multi-taxon, or unsupported.
+        If evidence is incomplete, modified, multi-assembly, or unsupported.
     OSError
         If inputs or output artifacts cannot be accessed.
     ValueError
@@ -91,8 +91,10 @@ def run_locus_export(args) -> Path:
             )
         root, parent = _completed_bundle(args.validation, "locus-validate")
         lock = json.loads((root / "inputs.lock.json").read_text())
-        if len(lock["taxa"]) != 1 or lock["taxa"][0]["genetic_code"] != 1:
-            raise TwigError("Export requires one validated taxon with genetic code 1")
+        if len(lock["samples"]) != 1 or lock["samples"][0]["genetic_code"] != 1:
+            raise TwigError(
+                "Export requires one validated assembly with genetic code 1"
+            )
         run.manifest["parent_run_ids"] = [parent["run_id"]]
         inputs = {}
         for name in ("manifest.json", "inputs.lock.json", "loci.jsonl"):
@@ -205,7 +207,7 @@ def run_locus_export(args) -> Path:
             "schema_version": 1,
             "policy": EXPORT_RULE,
             "source_run_id": parent["run_id"],
-            "source_taxon": lock["taxa"][0],
+            "source_assembly": lock["samples"][0],
             "counts": counts,
             "protein_evidence": "derived from verified genomic CDS; not independent",
             "eligibility": "reviewed frames; partial models retained, not automatically eligible for selection tests",

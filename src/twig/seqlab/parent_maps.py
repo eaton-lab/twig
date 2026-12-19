@@ -41,7 +41,7 @@ _RULE_COVERAGE = 0.5
 _CLUSTER_OVERLAP = 0.5
 
 REPORT_FIELDS = (
-    "sample",
+    "assembly",
     "map_source",
     "proteins",
     "with_parent",
@@ -193,7 +193,7 @@ def check_sample(
         does not match the sample, or both map columns at once.
     """
     report = dict.fromkeys(REPORT_FIELDS, "")
-    report["sample"] = name
+    report["assembly"] = name
     if "pep" not in paths:
         report["status"] = "no_proteins"
         return report, None
@@ -304,7 +304,7 @@ def warning(report: dict) -> str | None:
     else:
         return None
     return (
-        f"{report['sample']}: this transcriptome appears to keep alternative "
+        f"{report['assembly']}: this transcriptome appears to keep alternative "
         f"isoforms ({evidence}) but has no parent map. Add Corset clusters "
         "(corset_clusters column) or an assembler_parent_map so Twig can tell "
         "isoforms of one gene from paralogs. If the assembly is already one "

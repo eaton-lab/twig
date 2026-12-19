@@ -44,7 +44,7 @@ def evidence(tmp_path):
     _atomic_json(model_dir / "chains.json", [])
     _table(
         args.rescue / "comparison.tsv",
-        "family taxon kind model status retained shared_codons codon_columns shared_in_source_frame",
+        "family assembly kind model status retained shared_codons codon_columns shared_in_source_frame",
         [
             (G1, "Target", "projected", "1", "completed", "True", "187", "207", "176"),
             (G1, "Target", "released", "g1", "completed", "True", "184", "207", "184"),
@@ -60,7 +60,7 @@ def evidence(tmp_path):
             chain_reports=[
                 dict(
                     family=G1,
-                    taxon="Target",
+                    assembly="Target",
                     path=str((model_dir / "chains.json").relative_to(args.rescue)),
                     sha256=digest_file(model_dir / "chains.json"),
                     genome_sha256="a" * 64,
@@ -75,7 +75,7 @@ def evidence(tmp_path):
     _atomic_json(trace / "Target/inputs.json", dict(genome_sha256="a" * 64))
     _table(
         trace / "tested-anchors.tsv",
-        "neighborhood taxon focal",
+        "neighborhood assembly focal",
         [
             ("source", "A", "copy"),
             ("self", "Target", "copy"),
@@ -84,7 +84,7 @@ def evidence(tmp_path):
     )
     _table(
         trace / "intervals.tsv",
-        "neighborhood taxon anchor_status contig start1 end1 ambiguous_bases",
+        "neighborhood assembly anchor_status contig start1 end1 ambiguous_bases",
         [
             (name, "Target", "resolved", "chr1", 10, 180, 0)
             for name in ["source", "self", "unrelated"]
@@ -92,7 +92,7 @@ def evidence(tmp_path):
     )
     _table(
         trace / "genomic-hits.tsv",
-        "neighborhood taxon contig start1 end1 strand identity query_coverage",
+        "neighborhood assembly contig start1 end1 strand identity query_coverage",
         [("source", "Target", "chr1", 10, 180, "-", 0.91, 0.99)],
     )
     _seal(trace)

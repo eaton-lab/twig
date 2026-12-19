@@ -28,7 +28,7 @@ from twig.utils.provenance_schema import EvidenceRun, digest_file
 
 RULE_VERSION = "baseline-4"
 _REQUIRED = (
-    "taxon_id",
+    "sample_id",
     "assembly_release",
     "annotation_release",
     "genome",
@@ -47,23 +47,25 @@ def _manifest(path):
     if (
         not isinstance(data, dict)
         or data.get("schema_version") != 1
-        or not isinstance(data.get("taxa"), list)
-        or not data["taxa"]
+        or not isinstance(data.get("samples"), list)
+        or not data["samples"]
     ):
         raise TwigError(
-            "Expected input manifest schema_version=1 and a nonempty taxa list"
+            "Expected input manifest schema_version=1 and a nonempty samples list"
         )
     seen = set()
-    for row in data["taxa"]:
+    for row in data["samples"]:
         if not isinstance(row, dict) or any(
             not isinstance(row.get(k), str) or not row[k] for k in _REQUIRED
         ):
-            raise TwigError(f"Each taxon requires nonempty string fields: {_REQUIRED}")
+            raise TwigError(
+                f"Each assembly requires nonempty string fields: {_REQUIRED}"
+            )
         key = tuple(
-            row[k] for k in ("taxon_id", "assembly_release", "annotation_release")
+            row[k] for k in ("sample_id", "assembly_release", "annotation_release")
         ) + (row.get("specimen_id"),)
         if key in seen:
-            raise TwigError("Duplicate taxon/specimen/assembly/annotation entry")
+            raise TwigError("Duplicate assembly/specimen/assembly/annotation entry")
         seen.add(key)
         if "genetic_code" not in row or row.get("compartment") not in {
             "nuclear",
@@ -71,7 +73,7 @@ def _manifest(path):
             "mitochondrial",
         }:
             raise TwigError(
-                "Declare genetic_code and compartment explicitly for every taxon"
+                "Declare genetic_code and compartment explicitly for every assembly"
             )
         if type(row["genetic_code"]) is not int or row["genetic_code"] < 1:
             raise TwigError("genetic_code must be a positive integer")
@@ -409,7 +411,7 @@ def run_locus_validate(args) -> Path:
     parameters = {
         "manifest": str(manifest_path),
         "stage": args.stage,
-        "taxa": args.taxa,
+        "samples": args.samples,
         "dry_run": args.dry_run,
         "rule_version": RULE_VERSION,
         "read_evidence": str(args.read_evidence)
@@ -424,13 +426,13 @@ def run_locus_validate(args) -> Path:
         data = _manifest(manifest_path)
         if digest_file(manifest_path) != digest_file(retained):
             raise TwigError("Manifest changed during ingestion")
-        if args.taxa != "all":
-            selected = set(Path(args.taxa).read_text().split())
-            run.artifact(Path(args.taxa), "taxon_selection")
-            unknown = selected - {r["taxon_id"] for r in data["taxa"]}
+        if args.samples != "all":
+            selected = set(Path(args.samples).read_text().split())
+            run.artifact(Path(args.samples), "assembly_selection")
+            unknown = selected - {r["sample_id"] for r in data["samples"]}
             if unknown or not selected:
-                raise TwigError(f"Invalid taxon selection: {sorted(unknown)}")
-            data["taxa"] = [r for r in data["taxa"] if r["taxon_id"] in selected]
+                raise TwigError(f"Invalid assembly selection: {sorted(unknown)}")
+            data["samples"] = [r for r in data["samples"] if r["sample_id"] in selected]
         if args.dry_run:
             (run.root / "dry-run.json").write_text(json.dumps(data, indent=2) + "\n")
             run.event(
@@ -440,7 +442,7 @@ def run_locus_validate(args) -> Path:
             run.finish("completed", publish=False)
             return run.root
         locked, results = [], []
-        for row in data["taxa"]:
+        for row in data["samples"]:
             sources, aids = {}, [manifest_aid]
             for role in ("genome", "gff", "cds", "pep", "id_map", "phase_review"):
                 if row.get(role):
@@ -465,7 +467,7 @@ def run_locus_validate(args) -> Path:
             _extract(Path(row["genome"]), models)
             for mid, cid, pid, model in _mapping(row, models, cds, pep):
                 identity = {
-                    "taxon_id": row["taxon_id"],
+                    "sample_id": row["sample_id"],
                     "specimen_id": row.get("specimen_id"),
                     "assembly_release": row["assembly_release"],
                     "annotation_release": row["annotation_release"],
@@ -540,7 +542,7 @@ def run_locus_validate(args) -> Path:
         reviews = _load_read_evidence(getattr(args, "read_evidence", None), run)
         _attach_read_evidence(results, reviews)
         (run.root / "inputs.lock.json").write_text(
-            json.dumps({"schema_version": 1, "taxa": locked}, indent=2) + "\n"
+            json.dumps({"schema_version": 1, "samples": locked}, indent=2) + "\n"
         )
         with (run.root / "loci.jsonl").open("w") as stream:
             for result in results:
@@ -549,7 +551,7 @@ def run_locus_validate(args) -> Path:
             writer = csv.writer(stream, delimiter="\t")
             writer.writerow(
                 [
-                    "taxon_id",
+                    "sample_id",
                     "annotation_release",
                     "source_sequence_id",
                     "pair_consistency",
@@ -562,7 +564,7 @@ def run_locus_validate(args) -> Path:
             for r in results:
                 writer.writerow(
                     [
-                        r["entity"]["taxon_id"],
+                        r["entity"]["sample_id"],
                         r["entity"]["annotation_release"],
                         r["source_sequence_id"],
                         r["pair_consistency"],

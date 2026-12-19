@@ -14,12 +14,12 @@ def _post_report(root, scratch):
     """Include both alternatives, including scientific rejections, in the snapshot."""
     metrics = (
         "copies",
-        "taxa",
+        "samples",
         "nt_columns",
         "callable_nt",
         "shared_codons",
         "informative_nt_sites",
-        "taxon_codon_occupancy",
+        "assembly_codon_occupancy",
     )
     losses = ("copies", "callable_nt", "shared_codons", "informative_nt_sites")
     selected = severe = compared = checked = trimmed = vetoes = previews = 0

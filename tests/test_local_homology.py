@@ -55,12 +55,12 @@ def test_weak_and_supported(tmp_path):
     assert _check_blocks(tmp_path, {}, trials, "skip-trimal")[0] == "skip-trimal"
 
 
-def test_supported_retained_and_duplicate_taxa_do_not_vote_twice(tmp_path):
+def test_supported_retained_and_duplicate_samples_do_not_vote_twice(tmp_path):
     trials = _inputs(tmp_path, matched=True)
     chosen, report = _check_blocks(tmp_path, {}, trials, "skip-trimal")
     assert chosen == "skip-trimal" and report["status"] == "supported"
     chosen, report = _check_blocks(
-        tmp_path, {"taxon_map": {"A": "B"}}, trials, "skip-trimal"
+        tmp_path, {"assembly_map": {"A": "B"}}, trials, "skip-trimal"
     )
     assert chosen == "skip-trimal" and report["status"] == "unassessed"
 
@@ -73,11 +73,11 @@ def test_ambiguous_columns_do_not_trigger_veto(tmp_path):
 
 def test_invariant_composition_is_uninformative_and_missing_residues_do_not_count():
     rows = {"a": "A" * 12, "b": "A" * 12, "c": "A" * 12}
-    taxa = {name: name for name in rows}
-    result = _block(rows, taxa, 1, 12)
+    samples = {name: name for name in rows}
+    result = _block(rows, samples, 1, 12)
     assert result["excess"] == 0 and result["status"] == "unassessed"
     rows["a"] = "A" * 10 + "X!"
-    assert _block(rows, taxa, 1, 12)["status"] == "unassessed"
+    assert _block(rows, samples, 1, 12)["status"] == "unassessed"
 
 
 def test_misaligned_translation_rejected(tmp_path):
@@ -186,8 +186,8 @@ def test_refine_inward_only_and_preserve_protected_cases():
     letters = "ACDEFGHIKLMN"
     codons = {v: k for k, v in _TABLE.items() if v != "*"}
     aa = {str(i): "A" + (letters * 3)[i : i + 18] + "GG" for i in range(12)}
-    taxa = {n: n for n in aa}
-    assert _refine_edges(aa, taxa, 1, 21) == (2, 19)
+    samples = {n: n for n in aa}
+    assert _refine_edges(aa, samples, 1, 21) == (2, 19)
     for paired in (True, False):
         aa = {
             str(i): letters * 6 + (letters * 3)[k : k + 18] + letters * 6
@@ -195,8 +195,8 @@ def test_refine_inward_only_and_preserve_protected_cases():
             for k in [i // 2 if paired else i]
         }
         nt = {n: "".join(codons[a] for a in row) for n, row in aa.items()}
-        old, _ = _scan_alignment(aa, nt, taxa)
-        new, _ = _scan_alignment(aa, nt, taxa, refine=True)
+        old, _ = _scan_alignment(aa, nt, samples)
+        new, _ = _scan_alignment(aa, nt, samples, refine=True)
         assert len(new) == len(old) == 1
         if paired:
             assert new == old and new[0]["status"] == "protected"

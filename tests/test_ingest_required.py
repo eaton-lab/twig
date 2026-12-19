@@ -16,7 +16,7 @@ def ingested(tmp_path):
     genome, gff, aliases, _ = _panel(tmp_path)
     samples = tmp_path / "raw.tsv"
     samples.write_text(
-        "taxon\tgenome\tgff\tseqid_map\n"
+        "id\tgenome\tgff\tseqid_map\n"
         f"A\t{genome.name}\t{gff.name}\t{aliases.name}\n"
         f"B\t{genome.name}\t{gff.name}\t{aliases.name}\n"
     )
@@ -42,7 +42,7 @@ def test_ingested_sheet_passes_until_an_input_changes(ingested, capsys):
     tmp, _, sheet = ingested
     from twig.utils.ingested import require_ingested
 
-    assert require_ingested(sheet, "search")["format"] == "twig-ingest-v1"
+    assert require_ingested(sheet, "search")["format"] == "twig-ingest-v2"
     genome = tmp / "g.fa"
     genome.write_text(genome.read_text() + ">extra\nACGT\n")
     code, err = _search(sheet, tmp / "s2", capsys)

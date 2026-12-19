@@ -141,12 +141,12 @@ def _export_report(source, output, args):
         for name in _TABLES:
             data = checked(name + ".tsv")
             if name == "search-inputs":
-                data = _project(data, ("taxon", "pep_sha256", "parent_sha256"))
+                data = _project(data, ("assembly", "pep_sha256", "parent_sha256"))
             elif name == "windows":
                 data = _project(
                     data,
                     (
-                        "taxon",
+                        "assembly",
                         "contig",
                         "lo",
                         "hi",
@@ -196,7 +196,7 @@ def _export_report(source, output, args):
         _report(
             root,
             Namespace(**settings),
-            {w["taxon"]: w for w in windows},
+            {w["assembly"]: w for w in windows},
             _read_rows(tables["models"]),
             bounds,
             segments,

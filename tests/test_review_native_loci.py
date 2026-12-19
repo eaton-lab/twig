@@ -57,16 +57,16 @@ def test_native_gff_distinct_loci_retained(tmp_path):
         "w"
     ) as out:
         writer = csv.writer(out, delimiter="\t")
-        writer.writerow(["protein_id", "taxon", "contig", "gene_id"])
+        writer.writerow(["protein_id", "assembly", "contig", "gene_id"])
         for row in csv.DictReader(stream, delimiter="\t"):
             writer.writerow(
                 [row["protein_id"], "Native", row["contig"], row["source_gene_id"]]
             )
-    taxon = {p: "Native" for p in copies}
-    taxon.update({f"T{i}__p": f"T{i}" for i in range(4)})
+    assembly = {p: "Native" for p in copies}
+    assembly.update({f"T{i}__p": f"T{i}" for i in range(4)})
     fasta = "".join(
         f">{p}\n" + ("AAA" if t == "Native" else "GCT") * 20 + "\n"
-        for p, t in taxon.items()
+        for p, t in assembly.items()
     )
     cds, nt = tmp_path / "original.fa", work / "filtered.nt.fa"
     cds.write_text(fasta)
@@ -91,7 +91,7 @@ def test_native_gff_distinct_loci_retained(tmp_path):
                     digest_file(nt),
                 ],
                 copies=[
-                    [group, p, t, "retained", "retained"] for p, t in taxon.items()
+                    [group, p, t, "retained", "retained"] for p, t in assembly.items()
                 ],
             )
         )
@@ -100,7 +100,7 @@ def test_native_gff_distinct_loci_retained(tmp_path):
     with placements.open("w") as stream:
         writer = csv.writer(stream, delimiter="\t")
         writer.writerow(
-            "family pid taxon disposition gene protein chrom strand gstart gend protein_scov".split()
+            "family pid assembly disposition gene protein chrom strand gstart gend protein_scov".split()
         )
         for p in copies:
             writer.writerow(

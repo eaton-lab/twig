@@ -13,7 +13,7 @@ from twig.utils.provenance_schema import digest_file
 @pytest.mark.parametrize("no_self", [False, True])
 def test_manual_finalize_progress(tmp_path, capsys, no_self):
     samples = tmp_path / "samples.tsv"
-    samples.write_text("taxon\tpep\nA\tA.fa\nB\tB.fa\n")
+    samples.write_text("assembly\tpep\nA\tA.fa\nB\tB.fa\n")
     for s in "AB":
         (tmp_path / f"{s}.fa").write_text(">p\nMKW\n")
     binary = tmp_path / "diamond"

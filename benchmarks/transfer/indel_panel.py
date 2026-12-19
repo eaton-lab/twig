@@ -13,7 +13,7 @@ from twig.seqlab.align_cds import run_align_cds
 from twig.seqlab.align_post import run_align_post, write_fasta_from_dict
 from twig.seqlab.local_homology import _check_alignment
 
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .simulate import REGIMES, SENSE, STEP, _digest, _rng
 
 DESIGN = tuple(
@@ -122,7 +122,7 @@ def _simulate(seed, case, *, modify_tree=None):
 
     walk(tree, ancestor, tree.age)
     # Independent unrelated tracts share an approximate breakpoint. Keep
-    # their identity separate from real indels inherited by sister taxa.
+    # their identity separate from real indels inherited by sister samples.
     if artifact:
         anchor = size - 52
         for name in rng.sample(sorted(seqs), rng.choice([10, 13, 16])):
@@ -170,7 +170,7 @@ def _post(folder, source, path, truth):
     (folder / "truth.json").write_text(json.dumps(truth))
     target = folder / "filtered"
     opts = ["-i", path, "-o", target]
-    policy = dict(min_taxa=6, review_alignment_blocks=True)
+    policy = dict(min_samples=6, review_alignment_blocks=True)
     result = _adaptive_post(
         run_align_post, get_parser_align_post, opts, target, path, policy
     )
@@ -184,7 +184,7 @@ def _post(folder, source, path, truth):
     if _digest(folder / "filtered.nt.fa") != candidates[winner]["nt_sha256"]:
         raise ValueError("Changed primary")
     base = folder / "filtered.candidates"
-    broad_policy = dict(min_taxa=6, check_alignment_blocks=True)
+    broad_policy = dict(min_samples=6, check_alignment_blocks=True)
     _, broad = _check_alignment(base, broad_policy, candidates, winner)
     review = trial["local_homology"]
 
@@ -208,7 +208,7 @@ def _post(folder, source, path, truth):
             get_parser_align_post,
             opts,
             base / "broad/filtered",
-            set(TAXA),
+            set(SAMPLES),
             broad_policy,
             candidates[winner],
             broad,

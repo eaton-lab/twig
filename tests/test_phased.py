@@ -2,20 +2,18 @@ import random
 
 import pytest
 from twig.review.phased import _compare_phase, _phase_candidates
-from twig.seqlab.phases import _assemblies, _pool, _taxon_map
+from twig.seqlab.phases import _assemblies, _pool, _assembly_map
 from twig.utils import TwigError
 
 
 def test_distinct_namespaces_and_pooled_order(tmp_path):
     src = tmp_path / "samples.tsv"
-    src.write_text(
-        "sample\ttaxon\tindividual\thaplotype\nAH1\tA\tV\tH1\nB\tB\t\t\nAH2\tA\tV\tH2\n"
-    )
+    src.write_text("assembly\tid\thaplotype\nAH1\tA\tH1\nB\tB\t\nAH2\tA\tH2\n")
     ids = _assemblies(src)
-    assert set(_taxon_map(ids).values()) == {"A", "B"}
+    assert set(_assembly_map(ids).values()) == {"A", "B"}
     source = dict(
         assemblies=ids,
-        samples=[dict(taxon=k) for k in ids],
+        samples=[dict(assembly=k) for k in ids],
         hits=[dict(query=i, target=j) for i in range(3) for j in range(3)],
     )
     names, lens, blocks = _pool(source, list(ids), [[10], [20], [30]])
@@ -26,7 +24,7 @@ def test_distinct_namespaces_and_pooled_order(tmp_path):
     pairs = list(_phase_candidates(ids, {n + "__p": row for n in ids}))
     assert len(pairs) == 1 and pairs[0]["samples"] == ["AH1", "AH2"]
     src.write_text(src.read_text().replace("\tH2", "\tH1"))
-    with pytest.raises(TwigError, match="duplicate"):
+    with pytest.raises(TwigError, match="repeats without a distinct haplotype"):
         _assemblies(src)
 
 
@@ -60,10 +58,10 @@ def test_phased_cli_roundtrip(tmp_path, mode):
         pytest.skip("requires MCL")
     manifest = tmp_path / "samples.tsv"
     manifest.write_text(
-        "sample\ttaxon\tindividual\thaplotype\tpep\tcds\n"
-        "AH1\tA\tV\tH1\tseq.fa\tseq.cds\n"
-        "B\tB\t\t\tseq.fa\tseq.cds\n"
-        "AH2\tA\tV\tH2\tseq.fa\tseq.cds\n"
+        "assembly\tid\thaplotype\tpep\tcds\n"
+        "AH1\tA\tH1\tseq.fa\tseq.cds\n"
+        "B\tB\t\tseq.fa\tseq.cds\n"
+        "AH2\tA\tH2\tseq.fa\tseq.cds\n"
     )
     codons = dict(
         zip(
@@ -96,8 +94,8 @@ def test_phased_cli_roundtrip(tmp_path, mode):
     assert main(f"{command} -o {prep}") == 0
     with (prep / "orthogroups/manifest.tsv").open() as stream:
         (row,) = csv.DictReader(stream, delimiter="\t")
-    assert int(row["taxa"]) == 2 and int(row["members"]) == 3
-    from twig.seqlab.align_post import _load_coverage, _retained_taxa
+    assert int(row["samples"]) == 2 and int(row["members"]) == 3
+    from twig.seqlab.align_post import _load_coverage, _retained_samples
     from twig.seqlab.alignment_exclusions import _coverage
 
     rule = tmp_path / "coverage.tsv"
@@ -114,7 +112,7 @@ def test_phased_cli_roundtrip(tmp_path, mode):
     assert _coverage(policy, {"AH1", "AH2"})["failed"] == ["other"]
     assert not _coverage(policy, {"AH1", "AH2", "B"})["failed"]
     roster, _, _ = _load_coverage(rule, manifest)
-    assert _retained_taxa(["AH1__id1", "AH2__id1"], roster) == {"A"}
+    assert _retained_samples(["AH1__id1", "AH2__id1"], roster) == {"A"}
     assert (
         json.loads((prep / "prepare.json").read_text())["assemblies"]
         == search["assemblies"]
@@ -131,9 +129,7 @@ def test_check_phased_evidence_before_review(monkeypatch):
     from twig.review.native import _bound_neighborhoods
     from twig.review.phased import _phase_evidence
 
-    identities = {
-        s: dict(individual="v", biological_taxon="A", haplotype=s) for s in ("a", "b")
-    }
+    identities = {s: dict(sample="A", haplotype=s) for s in ("a", "b")}
     parents = {
         s + "__" + g: dict(contig="chr", gene=g, kind="gff")
         for s, g in [("a", "g1"), ("b", "g1"), ("b", "g2")]
@@ -152,7 +148,7 @@ def test_check_phased_evidence_before_review(monkeypatch):
     item = dict(
         source_parents=parents,
         seqs=dict.fromkeys(parents, "AAA"),
-        copies={p: dict(taxon=p[0]) for p in parents},
+        copies={p: dict(assembly=p[0]) for p in parents},
     )
     report = dict(receipt="pin", pairs=[], phased=partners)
     _bound_neighborhoods(report, "pin", item)

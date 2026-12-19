@@ -35,7 +35,7 @@ class TestBaselineValidation(unittest.TestCase):
             gff or f"chr\ttest\tCDS\t1\t{len(sequence)}\t.\t+\t0\tParent=g1\n"
         )
         row = {
-            "taxon_id": "plant",
+            "sample_id": "plant",
             "specimen_id": "sample",
             "assembly_release": "A1",
             "annotation_release": "2025",
@@ -46,7 +46,7 @@ class TestBaselineValidation(unittest.TestCase):
             "cds": "cds.fa",
             "pep": "pep.fa",
         }
-        self.manifest.write_text(json.dumps({"schema_version": 1, "taxa": [row]}))
+        self.manifest.write_text(json.dumps({"schema_version": 1, "samples": [row]}))
 
     def _run(self, extra=()):
         args = get_parser_locus_validate().parse_args(
@@ -170,7 +170,7 @@ class TestBaselineValidation(unittest.TestCase):
 
     def test_annotation_versions_namespace_same_id(self):
         data = json.loads(self.manifest.read_text())
-        data["taxa"].append({**data["taxa"][0], "annotation_release": "older"})
+        data["samples"].append({**data["samples"][0], "annotation_release": "older"})
         self.manifest.write_text(json.dumps(data))
         _, rows = self._run()
         self.assertEqual(len(rows), 2)
@@ -248,7 +248,7 @@ class TestBaselineValidation(unittest.TestCase):
             "transcript_id\tcds_id\tprotein_id\ng1\tg1\tdifferent\n"
         )
         data = json.loads(self.manifest.read_text())
-        data["taxa"][0]["id_map"] = "map.tsv"
+        data["samples"][0]["id_map"] = "map.tsv"
         self.manifest.write_text(json.dumps(data))
         _, rows = self._run()
         self.assertEqual(len(rows), 1)
@@ -274,7 +274,7 @@ class TestBaselineValidation(unittest.TestCase):
         with gzip.open(self.root / "pep.fa.gz", "wt") as f:
             f.write(">g;1\nMKP*\n")
         data = json.loads(self.manifest.read_text())
-        data["taxa"][0]["pep"] = "pep.fa.gz"
+        data["samples"][0]["pep"] = "pep.fa.gz"
         self.manifest.write_text(json.dumps(data))
         _, rows = self._run()
         self.assertEqual(rows[0]["source_sequence_id"], "g;1")
@@ -349,7 +349,7 @@ class TestBaselineValidation(unittest.TestCase):
         _, rows = self._run()
         self.assertEqual(rows[0]["pair_consistency"], "consistent_under_convention")
         data = json.loads(self.manifest.read_text())
-        data["taxa"][0]["genetic_code"] = 11
+        data["samples"][0]["genetic_code"] = 11
         self.manifest.write_text(json.dumps(data))
         _, rows = self._run()
         self.assertIn("unsupported_genetic_code", self._codes(rows[0]))
@@ -389,13 +389,13 @@ class TestBaselineValidation(unittest.TestCase):
 
     def _review(self):
         data = json.loads(self.manifest.read_text())
-        row = data["taxa"][0]
+        row = data["samples"][0]
         review = {
             "schema_version": 1,
             "policy": PHASE_POLICY,
             **{
                 k: row[k]
-                for k in ("taxon_id", "assembly_release", "annotation_release")
+                for k in ("sample_id", "assembly_release", "annotation_release")
             },
             "source_sha256": {
                 k: digest_file(self.root / row[k])
@@ -554,7 +554,9 @@ class TestBaselineValidation(unittest.TestCase):
         )
         for fixture in json.loads(path.read_text()):
             r = fixture["record"]
-            with self.subTest(taxon=fixture["taxon"], model=r["source_sequence_id"]):
+            with self.subTest(
+                assembly=fixture["assembly"], model=r["source_sequence_id"]
+            ):
                 model = {
                     "features": r["features"],
                     "stop_features": r["stop_features"],

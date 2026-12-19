@@ -55,10 +55,10 @@ def test_bounds_native_coordinates_both_strands_and_open_boundaries():
     assert _bounds(chain, a, b, 1010, 1020)["finding"] == "continuous_match"
 
 
-def test_affinity_uses_unrooted_both_sides_and_preserves_competing_taxa():
+def test_affinity_uses_unrooted_both_sides_and_preserves_competing_samples():
     tree = toytree.tree("((x,y)0.83,(a,b)0.98,s,o);")
-    tips = {k: {"taxon": k} for k in tree.get_tip_labels()}
-    # The eligible split is {a,b}, regardless of Newick root or the order of the taxa.
+    tips = {k: {"assembly": k} for k in tree.get_tip_labels()}
+    # The eligible split is {a,b}, regardless of Newick root or the order of the samples.
     state, score, members = _affinity(tree, tips, "a", "b", {"a"})
     assert (state, score, set(members.split(","))) == (
         "supported_affinity",
@@ -114,7 +114,7 @@ def test_replay_checks_exact_dna_and_reverse_complements_only_display(tmp_path):
     prior = tmp_path / "old"
     prior.mkdir()
     samples = {}
-    interval_header = "neighborhood taxon anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene annotated_focal_genes window_sha256".split()
+    interval_header = "neighborhood assembly anchor_status focal_evidence contig start1 end1 orientation left_gene right_gene annotated_focal_genes window_sha256".split()
     rows = []
     for t, orientation in [("A", "+"), ("B", "-")]:
         (prior / t).mkdir()
@@ -141,7 +141,7 @@ def test_replay_checks_exact_dna_and_reverse_complements_only_display(tmp_path):
             ]
         )
     (prior / "genes.tsv").write_text(
-        "neighborhood\ttaxon\tcontig\tstart1\tend1\tstrand\tgene\tfeature\tname\toverlaps_boundary\n"
+        "neighborhood\tassembly\tcontig\tstart1\tend1\tstrand\tgene\tfeature\tname\toverlaps_boundary\n"
     )
     with (prior / "intervals.tsv").open("w") as f:
         w = csv.writer(f, delimiter="\t")
@@ -175,7 +175,7 @@ def test_mixed_fasttree_labels_survive_identical_tips(tmp_path):
     # numeric internal labels in the same tree silently become node names.
     p = tmp_path / "fasttree.nwk"
     p.write_text("((u:0,v:0):0.4,((a:0.1,b:0.2)0.971:0.2,c:0.2)0.83:0.1,o:0.2);")
-    tips = {k: {"taxon": k} for k in "uvabco"}
+    tips = {k: {"assembly": k} for k in "uvabco"}
     assert _assess_tree(p, tips, "a", "b", {"a"})[:2] == ("supported_affinity", 0.971)
     with pytest.raises(TwigError, match="tree and sampled proteins differ"):
         _assess_tree(p, {}, "a", "b", {"a"})

@@ -6,7 +6,7 @@ from pathlib import Path
 import toytree
 
 from .adaptive import _tree
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .ml_trial import _handoff
 from .placement import _fasta
 from .score import _read
@@ -15,8 +15,8 @@ from .trees import _splits
 
 
 def _compare(root, score):
-    aliases = {n + "__copy": n for n in TAXA}
-    truth = toytree.tree(_species()._newick({(n, "A"): n for n in TAXA}))
+    aliases = {n + "__copy": n for n in SAMPLES}
+    truth = toytree.tree(_species()._newick({(n, "A"): n for n in SAMPLES}))
     variants = {}
     choices = {}
     for row in _read(root / "stress.tsv"):
@@ -32,7 +32,7 @@ def _compare(root, score):
     if not score:
         _handoff(
             {k: _fasta(v) for k, v in variants.items()},
-            {k: {"taxon": v} for k, v in aliases.items()},
+            {k: {"assembly": v} for k, v in aliases.items()},
             root / "inputs",
             root / "design.tsv",
         )
@@ -43,7 +43,7 @@ def _compare(root, score):
     }
     results = []
     for g, pick in choices.items():
-        # All three comparisons must use the same set of surviving taxa.
+        # All three comparisons must use the same set of surviving samples.
         keep = set.intersection(*(set(_fasta(variants[g, k])) for k in pick.values()))
         expected = _splits(truth, {aliases[n] for n in keep})
         if len(expected) != len(keep) - 3 or len(pick) != 3:

@@ -29,7 +29,7 @@ from twig.utils.exceptions import TwigError
 
 _CROSSWALK = (
     "exported_protein_id",
-    "sample",
+    "assembly",
     "source_protein_id",
     "source_cds_id",
     "source_transcript_id",
@@ -121,11 +121,11 @@ def _model_links(annotation, pep_ids, cds_aliases):
     return links
 
 
-def _decisions(taxon, files, sequences, annotation):
+def _decisions(assembly, files, sequences, annotation):
     """Recover source IDs and keep ambiguous CDS candidates for review."""
     proteins = {}
     source_path = files.get("pep") or files["cds"]
-    for _, source, header, sequence in _protein_records(taxon, source_path):
+    for _, source, header, sequence in _protein_records(assembly, source_path):
         proteins[header.split()[0]] = (header, sequence, source)
     cds_ids = sequences.keys()
     aliases = _cds_aliases(cds_ids)
@@ -169,7 +169,7 @@ def _decisions(taxon, files, sequences, annotation):
     return proteins, decisions
 
 
-def _write_id_sample(taxon, files, code, *, pep_dir, shards):
+def _write_id_sample(assembly, files, code, *, pep_dir, shards):
     """Build one sample's FASTA and the rows for each combined identity table."""
     statuses, qc_totals = Counter(), Counter()
     sequences = (
@@ -180,14 +180,18 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
     if "cds" in files and (not sequences or not all(sequences.values())):
         raise TwigError(f"{files['cds']}: empty CDS FASTA or record")
     annotation = _annotation(files["gff"]) if "gff" in files else {}
-    proteins, decisions = _decisions(taxon, files, sequences, annotation)
+    proteins, decisions = _decisions(assembly, files, sequences, annotation)
     if "transcripts" in files:
         _extract(files["transcripts"], annotation)
     with (
-        (shards / f"{taxon}.source").open("x", encoding="utf-8", newline="") as source,
-        (shards / f"{taxon}.cds").open("x", encoding="utf-8", newline="") as mapping,
-        (shards / f"{taxon}.qc").open("x", newline="") as qc,
-        (shards / f"{taxon}.review").open("x", encoding="utf-8", newline="") as review,
+        (shards / f"{assembly}.source").open(
+            "x", encoding="utf-8", newline=""
+        ) as source,
+        (shards / f"{assembly}.cds").open("x", encoding="utf-8", newline="") as mapping,
+        (shards / f"{assembly}.qc").open("x", newline="") as qc,
+        (shards / f"{assembly}.review").open(
+            "x", encoding="utf-8", newline=""
+        ) as review,
     ):
         cross_rows, cds_rows, review_rows = [
             csv.writer(handle, delimiter="\t", lineterminator="\n")
@@ -195,14 +199,14 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
         ]
         qc_rows = csv.writer(qc, delimiter="\t", lineterminator="\n")
         with (
-            (pep_dir / f"{taxon}.fa").open("x") if "pep" in files else io.StringIO()
+            (pep_dir / f"{assembly}.fa").open("x") if "pep" in files else io.StringIO()
         ) as stream:
             seen = set()
             for protein, (header, sequence, identifier) in proteins.items():
-                exported = f"{taxon}__{_encode(identifier)}"
+                exported = f"{assembly}__{_encode(identifier)}"
                 if exported in seen:
                     raise TwigError(
-                        f"{taxon}: source identifiers collapse to {exported}"
+                        f"{assembly}: source identifiers collapse to {exported}"
                     )
                 seen.add(exported)
                 cds, transcript, gene, status, candidates, models = decisions[protein]
@@ -211,11 +215,11 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
                 cross_rows.writerow(
                     (
                         exported,
-                        taxon,
+                        assembly,
                         identifier,
                         cds,
                         transcript,
-                        f"{taxon}__{_encode(gene)}" if gene else "",
+                        f"{assembly}__{_encode(gene)}" if gene else "",
                         gene,
                         header if "pep" in files else "",
                     )
@@ -253,7 +257,7 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
                         lines = ",".join(str(f["line"]) for f in model["features"])
                 qc_rows.writerow(
                     (
-                        taxon,
+                        assembly,
                         exported,
                         cds,
                         status,
@@ -269,11 +273,11 @@ def _write_id_sample(taxon, files, code, *, pep_dir, shards):
                 qc_totals[result] += 1
                 statuses[status] += 1
                 if cds:
-                    cds_rows.writerow((taxon, exported, cds))
+                    cds_rows.writerow((assembly, exported, cds))
                 if not cds or (models and not transcript):
                     review_rows.writerow(
                         (
-                            taxon,
+                            assembly,
                             exported,
                             identifier,
                             status,
@@ -292,8 +296,8 @@ def _build_id_tables(root, samples, *, include_cds_only=False, execute=map):
     mapping = root / "protein-to-cds.tsv"
     review = root / "id-link-review.tsv"
     inputs = {
-        taxon: files
-        for taxon, (files, _) in samples.items()
+        assembly: files
+        for assembly, (files, _) in samples.items()
         if "pep" in files or (include_cds_only and "cds" in files)
     }
     with (
@@ -312,13 +316,13 @@ def _build_id_tables(root, samples, *, include_cds_only=False, execute=map):
             for handle in (source, destination, evidence)
         ]
         qc.write(
-            "taxon\tprotein_id\tcds_id\tlink_status\tgenetic_code\tpair_consistency\tobservation\tpartial_terminal_bases\tinternal_stops\ttranscript_CDS_extraction\tgff_lines\n"
+            "assembly\tprotein_id\tcds_id\tlink_status\tgenetic_code\tpair_consistency\tobservation\tpartial_terminal_bases\tinternal_stops\ttranscript_CDS_extraction\tgff_lines\n"
         )
         cross_rows.writerow(_CROSSWALK)
         cds_rows.writerow(MAP)
         review_rows.writerow(
             (
-                "taxon",
+                "assembly",
                 "exported_protein_id",
                 "source_protein_id",
                 "cds_status",
@@ -341,14 +345,14 @@ def _build_id_tables(root, samples, *, include_cds_only=False, execute=map):
             )
         )
         # Merge in roster order so worker completion order cannot change the tables.
-        for taxon in totals:
+        for assembly in totals:
             for role, handle in (
                 ("qc", qc),
                 ("source", source),
                 ("cds", destination),
                 ("review", evidence),
             ):
-                with (shards / f"{taxon}.{role}").open(
+                with (shards / f"{assembly}.{role}").open(
                     encoding="utf-8", newline=""
                 ) as shard:
                     shutil.copyfileobj(shard, handle)

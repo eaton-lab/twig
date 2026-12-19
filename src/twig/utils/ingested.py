@@ -14,7 +14,7 @@ from pathlib import Path
 from twig.utils.exceptions import TwigError
 from twig.utils.provenance_schema import digest_file
 
-FORMAT = "twig-ingest-v1"
+FORMAT = "twig-ingest-v2"
 # Test suites build small sheets by hand; this lets them skip ingest. It is
 # not documented for users.
 _BYPASS = "TWIG_TESTING_ALLOW_UNINGESTED"
@@ -55,7 +55,10 @@ def require_ingested(sheet: Path, command: str) -> dict | None:
     except json.JSONDecodeError as exc:
         raise TwigError(f"{receipt_path} is not valid JSON: {exc}") from exc
     if receipt.get("format") != FORMAT:
-        raise TwigError(f"{receipt_path}: unsupported ingest receipt format. {rerun}")
+        raise TwigError(
+            f"{receipt_path} was written by an earlier version of twig ingest "
+            f"(format {receipt.get('format')!r}). {rerun}"
+        )
     recorded = receipt.get("sheet", {})
     if recorded.get("path") != sheet.name or recorded.get("sha256") != digest_file(
         sheet

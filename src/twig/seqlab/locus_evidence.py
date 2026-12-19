@@ -82,14 +82,14 @@ def _combine(records, native):
         locus = native.get(pid)
         r["native_group"] = locus or ""
         if r["parent_type"] == "gff" and r["parent"] and r["copy"]:
-            parents[r["taxon"], r["contig"], r["parent"]].add(r["copy"])
+            parents[r["assembly"], r["contig"], r["parent"]].add(r["copy"])
     for r in records.values():
         # Two isoforms from a single verified native gene cannot establish
         # distinct links between conserved neighborhoods and projected copies.
         locus = r["native_group"]
         if (
             r["parent_type"] == "gff"
-            and len(parents[r["taxon"], r["contig"], r["parent"]]) > 1
+            and len(parents[r["assembly"], r["contig"], r["parent"]]) > 1
         ):
             r["flags"].append("native_parent_conflict")
             r.update(copy="", support="review", rank=0)
@@ -123,11 +123,11 @@ def _native_rows(seqs, parents):
     entries = _read_parent_map(parents) if parents else {}
     records = {}
     for pid in seqs:
-        taxon, contig, gene, kind = entries.get(
+        assembly, contig, gene, kind = entries.get(
             pid, (pid.partition("__")[0], "", "", "")
         )
         records[pid] = dict(
-            taxon=taxon,
+            assembly=assembly,
             parent=gene,
             contig=contig,
             parent_type=kind,
@@ -176,7 +176,7 @@ def _freeze(
         ):
             switches = csv.writer(audit, delimiter="\t", lineterminator="\n")
             switches.writerow(
-                "parent orthogroup protein_id taxon parent_id assigned_copy action left_copy left_start left_end right_copy right_start right_end shared_start blocks".split()
+                "parent orthogroup protein_id assembly parent_id assigned_copy action left_copy left_start left_end right_copy right_start right_end shared_start blocks".split()
             )
             report = csv.writer(stream, delimiter="\t", lineterminator="\n")
             report.writerow(
@@ -220,7 +220,7 @@ def _freeze(
                                     g,
                                     group,
                                     p,
-                                    r["taxon"],
+                                    r["assembly"],
                                     r["parent"],
                                     r["copy"],
                                     hit["action"],
@@ -341,7 +341,7 @@ def _compare_partitions(args, out, grid, ids, parents):
             if any(
                 p not in index
                 or parents[index[p]] != g
-                or ids[index[p]][0] != r["taxon"]
+                or ids[index[p]][0] != r["assembly"]
                 for p, r in rows.items()
             ):
                 raise TwigError(f"{g}: inconsistent projected family in refinement")

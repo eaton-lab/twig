@@ -7,7 +7,7 @@ from pathlib import Path
 from time import monotonic
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.post_metrics import _codon_support, _informative_sites, _utility
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -15,15 +15,15 @@ from twig.utils.stages import _run_stage
 
 
 def _measure(rows, samples, policy):
-    shared, occupancy = _codon_support(rows, samples, policy.get("taxon_map"))
+    shared, occupancy = _codon_support(rows, samples, policy.get("assembly_map"))
     return dict(
         copies=len(rows),
-        taxa=len({_sample_taxon(name, policy) for name in rows}),
+        samples=len({_sample_assembly(name, policy) for name in rows}),
         nt_columns=len(next(iter(rows.values()))),
         callable_nt=sum(seq.upper().count(b) for seq in rows.values() for b in "ACGT"),
         informative_nt_sites=_informative_sites(rows),
         shared_codons=shared,
-        taxon_codon_occupancy=occupancy,
+        assembly_codon_occupancy=occupancy,
     )
 
 
@@ -71,7 +71,7 @@ def _describe(receipt, prefix, samples, policy):
         else:
             result["coverage"] = (
                 "eligible"
-                if final["taxa"] >= policy["min_samples"]
+                if final["samples"] >= policy["min_samples"]
                 else "below_min_samples"
             )
         result["nt_sha256"] = digest_file(prefix.with_suffix(".nt.fa"))
@@ -98,7 +98,7 @@ def _choose(trials):
         final = r["stages"]["final_export"]
         r["score"] = round(
             _utility(
-                final["shared_codons"], maximum, final["taxon_codon_occupancy"], 0.5
+                final["shared_codons"], maximum, final["assembly_codon_occupancy"], 0.5
             ),
             8,
         )

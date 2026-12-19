@@ -9,7 +9,7 @@ from pathlib import Path
 import toytree
 from twig.locus.annotation import _translate
 
-from .history import SCENARIOS, TAXA
+from .history import SCENARIOS, SAMPLES
 from .placement import _fasta
 from .score import _read
 from .simulate import _digest
@@ -32,9 +32,9 @@ def _check(data):
     _require(positions.keys() == lookup.keys(), "Site inventory differs")
     seen = set()
     samples = _read(data / "inputs/samples.tsv")
-    _require(tuple(s["taxon"] for s in samples) == TAXA, "Taxon roster")
+    _require(tuple(s["assembly"] for s in samples) == SAMPLES, "Assembly roster")
     for s in samples:
-        taxon = s["taxon"]
+        assembly = s["assembly"]
         seq, cds, pep = (
             _fasta(data / "inputs" / s[k]) for k in ("genome", "cds", "pep")
         )
@@ -74,15 +74,15 @@ def _check(data):
                     records[name] = seq[chrom][a:b]
         _require(
             records == cds and records.keys() == pep.keys() == parents.keys(),
-            f"{taxon} GFF extraction",
+            f"{assembly} GFF extraction",
         )
         for name, seq in cds.items():
-            pid = taxon + "__" + name
+            pid = assembly + "__" + name
             c = lookup[pid]
             _require(
                 pid not in seen
                 and c["gene"] == parents[name][0]
-                and c["taxon"] == taxon,
+                and c["assembly"] == assembly,
                 "Bad parent",
             )
             seen.add(pid)
@@ -99,7 +99,7 @@ def _check(data):
             _require(min(ids) >= -1, "Invalid site ID")
             if c["isoform"] != "1":
                 _require(
-                    positions[taxon + "__" + c["gene"] + ".1"][-len(ids) :] == ids,
+                    positions[assembly + "__" + c["gene"] + ".1"][-len(ids) :] == ids,
                     "Bad isoform",
                 )
     _require(seen == set(lookup), "Missing sequence")
@@ -133,7 +133,7 @@ def _check(data):
         events = json.loads(h["events"])
         transfers = [e for e in events if e["event"] == "transfer"]
         _require(len(transfers) == int(h["transfer"]), "Incorrect gain count")
-        leaves = {(lookup[n]["taxon"], lookup[n]["locus"]) for n in tips}
+        leaves = {(lookup[n]["assembly"], lookup[n]["locus"]) for n in tips}
         _require(
             leaves == {(n["branch"], n["locus"]) for n in nodes if n["event"] == "tip"},
             "History tips",
@@ -146,7 +146,7 @@ def _check(data):
             ),
             "Lost locus retained",
         )
-        acquired = {taxon for taxon, locus in leaves if locus == "X"}
+        acquired = {assembly for assembly, locus in leaves if locus == "X"}
         if transfers:
             descendants = (
                 {h["focal"], h["sister"]}
@@ -172,7 +172,7 @@ def _check(data):
         "Unbalanced design",
     )
     return dict(
-        taxa=len(samples),
+        samples=len(samples),
         proteins=len(copies),
         histories=len(histories),
         gains=sum(int(h["transfer"]) for h in histories),

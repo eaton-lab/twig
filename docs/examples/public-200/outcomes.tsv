@@ -1,4 +1,4 @@
-orthogroup	profile	engine	trimal_algorithm	input_copies	input_taxa	stage_status	coverage	retained_copies	retained_taxa	shared_codons	taxon_codon_occupancy	informative_nt_sites	executed_seconds	estimated_serial_seconds	parasites	outgroups	background	failed_groups	changed_aligned_copies	observed_input_changes	changed_ids	stage_error
+orthogroup	profile	engine	trimal_algorithm	input_copies	input_samples	stage_status	coverage	retained_copies	retained_samples	shared_codons	assembly_codon_occupancy	informative_nt_sites	executed_seconds	estimated_serial_seconds	parasites	outgroups	background	failed_groups	changed_aligned_copies	observed_input_changes	changed_ids	stage_error
 OG0011498	profile-01	hybrid	automated1	46	35	completed	eligible	45	35	307	0.971702418986764	651	45.15	45.15	4	6	25		0			
 OG0011498	profile-02	hybrid	gappyout	46	35	completed	eligible	45	35	368	0.9856755710414247	823	2.57	45.36	4	6	25		0			
 OG0011498	profile-03	macse	automated1	46	35	completed	eligible	45	35	299	0.9590383726306057	634	720.98	725.3	4	6	25		0			

@@ -159,7 +159,7 @@ def test_native_parent_disagreement_does_not_label_other_members():
         return dict(
             parent_type="gff",
             parent="pg",
-            taxon="P",
+            assembly="P",
             contig="c",
             copy=label,
             flags=[],
@@ -167,7 +167,7 @@ def test_native_parent_disagreement_does_not_label_other_members():
             rank=2,
         )
 
-    rows = {"p": record("A:a"), "q": record("B:b"), "r": dict(record(""), taxon="Q")}
+    rows = {"p": record("A:a"), "q": record("B:b"), "r": dict(record(""), assembly="Q")}
     _combine(rows, {p: "same" for p in rows})
     assert rows["p"]["copy"] == rows["q"]["copy"] == ""
     assert rows["r"]["copy"] == "native/same"
@@ -179,7 +179,7 @@ def test_preserve_one_anchor_duplicate_in_parent():
     for gene in ("x", "y"):
         row = _call_panel("ABC", _links(), absent="AB")
         row.update(
-            taxon="RNA",
+            assembly="RNA",
             parent="Corset1",
             contig="",
             parent_type="assembler",

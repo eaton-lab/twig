@@ -34,13 +34,13 @@ def _targets(args, groups, samples):
         if args.groups or args.rescue_assemblies:
             raise TwigError("Choose --targets or --groups with --rescue-assemblies")
         rows = list(_rows(args.targets))
-        pairs = [(r.get("family"), r.get("taxon")) for r in rows]
+        pairs = [(r.get("family"), r.get("assembly")) for r in rows]
     else:
         pairs = [
             (g, t) for g in args.groups or [] for t in args.rescue_assemblies or []
         ]
     if not pairs or len(set(pairs)) != len(pairs):
-        raise TwigError("Supply one or more distinct family/taxon rescue requests")
+        raise TwigError("Supply one or more distinct family/assembly rescue requests")
     for g, t in pairs:
         if g not in groups or t not in samples:
             raise TwigError(f"Unknown alignment family or sample: {g}, {t}")
@@ -48,7 +48,7 @@ def _targets(args, groups, samples):
 
 
 def _models(hits, annotations, unlinked=()):
-    """Rank independent exon chains by taxon support and retain every query origin."""
+    """Rank independent exon chains by assembly support and retain every query origin."""
     chains = defaultdict(list)
     for h in hits:
         loc = h["location"]
@@ -71,13 +71,18 @@ def _models(hits, annotations, unlinked=()):
                 overlaps=overlaps,
                 native_fusion=check,
                 queries=queries,
-                query_taxa=len({q.split("__", 1)[0] for q in queries}),
+                query_samples=len({q.split("__", 1)[0] for q in queries}),
                 best_coverage=max(h["query_coverage"] for h in evidence),
             )
         )
     return sorted(
         rows,
-        key=lambda r: (-r["query_taxa"], -r["best_coverage"], r["contig"], r["exons"]),
+        key=lambda r: (
+            -r["query_samples"],
+            -r["best_coverage"],
+            r["contig"],
+            r["exons"],
+        ),
     )
 
 
@@ -229,12 +234,12 @@ def _discover(work, inputs, executable, args, cache, queries):
     return chains, candidates
 
 
-def _trial_prepared(work, prepared, prep, group, records, parents, candidate, taxon):
+def _trial_prepared(work, prepared, prep, group, records, parents, candidate, assembly):
     """Write a one-family alignment work list, binding its unchanged study context."""
     root = work / "prepared"
     folder = root / "orthogroups" / group
     folder.mkdir(parents=True)
-    pid = f"{taxon}__{_encode(candidate['source'])}"
+    pid = f"{assembly}__{_encode(candidate['source'])}"
     if pid in records:
         raise TwigError(f"Candidate collides with submitted copy: {pid}")
     sequences = {**records, pid: candidate["sequence"]}
@@ -250,12 +255,12 @@ def _trial_prepared(work, prepared, prep, group, records, parents, candidate, ta
         rows.append(
             dict(
                 protein_id=pid,
-                taxon=taxon,
+                assembly=assembly,
                 contig=candidate["contig"],
                 gene_id=candidate["parent_gene"] or pid,
             )
         )
-        _write_table(parent, rows, ["protein_id", "taxon", "contig", "gene_id"])
+        _write_table(parent, rows, ["protein_id", "assembly", "contig", "gene_id"])
     selection = root / "orthogroups/selection/eligible.tsv"
     selection.parent.mkdir()
     row = dict(
@@ -322,11 +327,11 @@ def _case(
     prep,
     panel,
     group,
-    taxon,
+    assembly,
     executable,
     cache,
 ):
-    work = root / group / taxon
+    work = root / group / assembly
     work.mkdir(parents=True)
     cds, parents = panel[group]
     records = _fasta(cds)
@@ -335,7 +340,7 @@ def _case(
         "parent_sha256"
     ] != (digest_file(parents) if parents else None):
         raise TwigError(f"{group}: prepared inputs differ from the baseline")
-    common = dict(family=group, taxon=taxon)
+    common = dict(family=group, assembly=assembly)
     if frozen["family"][1:3] != ["completed", "eligible"]:
         return [
             dict(
@@ -344,7 +349,7 @@ def _case(
                 reason="baseline not completed and eligible",
             )
         ]
-    if any(p.split("__", 1)[0] == taxon for p in records):
+    if any(p.split("__", 1)[0] == assembly for p in records):
         return [
             dict(
                 **common,
@@ -357,8 +362,8 @@ def _case(
     queries = {p: s for p, s in queries.items() if len(s) >= 30 and "*" not in s}
     if (
         not queries
-        or "genome" not in prep["samples"][taxon]
-        or prep.get("source_kind", {}).get(taxon) == "transcriptome"
+        or "genome" not in prep["samples"][assembly]
+        or prep.get("source_kind", {}).get(assembly) == "transcriptome"
     ):
         return [
             dict(
@@ -369,16 +374,16 @@ def _case(
         ]
     _save_fasta(work / "queries.fa", queries)
     _log(
-        f"{group} / {taxon}: searching the target genome with {len(queries)} retained family proteins."
+        f"{group} / {assembly}: searching the target genome with {len(queries)} retained family proteins."
     )
     chains, candidates = _discover(
-        work, prep["samples"][taxon], executable, args, cache, queries
+        work, prep["samples"][assembly], executable, args, cache, queries
     )
     _atomic_json(work / "candidates.json", candidates)
     if not chains:
         return [dict(**common, status="no_hit", reason="no protein-to-genome hit")]
     _log(
-        f"{group} / {taxon}: {len(chains)} distinct projected exon chains; "
+        f"{group} / {assembly}: {len(chains)} distinct projected exon chains; "
         f"testing {len(candidates)} projected and annotated models. Replaying the original family."
     )
     if getattr(args, "one_per_locus", False):
@@ -386,7 +391,7 @@ def _case(
             str(c["model"]) for c in candidates if c["kind"] == "projected"
         )
         _log(
-            f"{group} / {taxon}: --one-per-locus selected original chain ranks {ranks}."
+            f"{group} / {assembly}: --one-per-locus selected original chain ranks {ranks}."
         )
     flagged = [
         chain
@@ -395,7 +400,7 @@ def _case(
     ]
     if flagged:
         _log(
-            f"{group} / {taxon}: possible native gene fusion in {len(flagged)} projected chains, including {sum(c['selected'] for c in flagged)} selected for replay. Inspect chains.json."
+            f"{group} / {assembly}: possible native gene fusion in {len(flagged)} projected chains, including {sum(c['selected'] for c in flagged)} selected for replay. Inspect chains.json."
         )
     settings = root / "profile.json"
     warn = signature.get("shared_core_warning", False)
@@ -435,16 +440,16 @@ def _case(
         rows.append(row)
         if not c["sequence"]:
             _log(
-                f"{group} / {taxon}: leaving {kind} model {c['model']} unresolved ({row['reason']})."
+                f"{group} / {assembly}: leaving {kind} model {c['model']} unresolved ({row['reason']})."
             )
             continue
         trial.mkdir()
         derived, pid = _trial_prepared(
-            trial, prepared, prep, group, records, parents, c, taxon
+            trial, prepared, prep, group, records, parents, c, assembly
         )
         arm = trial / "aligned"
         _log(
-            f"{group} / {taxon}: realigning with {kind} CDS {c['source']} ({len(c['sequence'])} nt)."
+            f"{group} / {assembly}: realigning with {kind} CDS {c['source']} ({len(c['sequence'])} nt)."
         )
         result = _align(derived, group, settings, arm, args.timeout, warn)
         family = result["family"]
@@ -465,14 +470,14 @@ def _case(
             raw = _fasta(arm / "twig-align" / group / "aligned.nt.fa")
             row["shared_in_source_frame"] = _source_frame(raw, seqs, pid, c["sequence"])
             _log(
-                f"{group} / {taxon}: {kind} trial retained {row['tips']} copies, "
+                f"{group} / {assembly}: {kind} trial retained {row['tips']} copies, "
                 f"{row['shared_codons']} shared candidate codons; coverage {row['coverage']}."
             )
     return rows
 
 
 def _shared_columns(seqs, pid):
-    """Yield base offsets callable in the candidate and at least two other taxa."""
+    """Yield base offsets callable in the candidate and at least two other samples."""
 
     def called(c):
         return len(c) == 3 and set(c) <= set("ACGT") and c not in {"TAA", "TAG", "TGA"}
@@ -570,7 +575,7 @@ def _run(args):
         from twig.seqlab.frame_table import _baseline_frames, _export_baseline
 
         report["baseline_frames"] = {}
-        for group, taxon in pairs:
+        for group, assembly in pairs:
             family = json.loads(
                 (baseline / "twig-post" / group / "family.json").read_text()
             )
@@ -585,26 +590,26 @@ def _run(args):
                 prep,
                 panel,
                 group,
-                taxon,
+                assembly,
                 executable,
                 cache,
             )
             if len(result) == 1 and "kind" not in result[0]:
                 _log(
-                    f"{group} / {taxon}: {result[0]['status']} ({result[0]['reason']})."
+                    f"{group} / {assembly}: {result[0]['status']} ({result[0]['reason']})."
                 )
-            chains_file = root / group / taxon / "chains.json"
+            chains_file = root / group / assembly / "chains.json"
             if chains_file.is_file():
                 report["chain_reports"].append(
                     dict(
                         family=group,
-                        taxon=taxon,
+                        assembly=assembly,
                         path=str(chains_file.relative_to(root)),
                         sha256=digest_file(chains_file),
                         candidates_sha256=digest_file(
                             chains_file.with_name("candidates.json")
                         ),
-                        genome_sha256=prep["samples"][taxon]["genome"]["sha256"],
+                        genome_sha256=prep["samples"][assembly]["genome"]["sha256"],
                         family_sha256=digest_file(
                             baseline / "twig-post" / group / "family.json"
                         ),
@@ -614,7 +619,7 @@ def _run(args):
             _write_table(
                 root / "comparison.tsv",
                 rows,
-                "family taxon kind model native_fusion status reason tips coverage retained codon_columns shared_codons shared_in_source_frame original_copies_lost other_copies_gained protein_id alignment".split(),
+                "family assembly kind model native_fusion status reason tips coverage retained codon_columns shared_codons shared_in_source_frame original_copies_lost other_copies_gained protein_id alignment".split(),
             )
         report["baseline_frames_sha256"] = _export_baseline(
             root, report["baseline_frames"]

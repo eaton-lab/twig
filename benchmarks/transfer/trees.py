@@ -106,11 +106,11 @@ def _trees(root, partial):
     for row in _read(root / "data/inputs/samples.tsv"):
         source.update(
             {
-                row["taxon"] + "__" + k: v
+                row["assembly"] + "__" + k: v
                 for k, v in _fasta(root / "data/inputs" / row["cds"]).items()
             }
         )
-    aliases = {n: c["taxon"] + "__" + c["gene"] + ".1" for n, c in copies.items()}
+    aliases = {n: c["assembly"] + "__" + c["gene"] + ".1" for n, c in copies.items()}
     expected = {
         k: toytree.tree(r["gene_tree"])
         for k, r in histories.items()

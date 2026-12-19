@@ -240,9 +240,9 @@ def evaluate_locus_context(
         Baseline locus record including version-scoped ``entity`` and CDS features.
     candidates : list of dict
         All reported inferred models for this requested family and target, with
-        assembly/taxon bindings, reference IDs, retained windows, and raw PAF.
+        assembly/assembly bindings, reference IDs, retained windows, and raw PAF.
     references : dict
-        Reference-ID mapping to taxon_id and protein_id. Self-taxon references
+        Reference-ID mapping to sample_id and protein_id. Self-assembly references
         remain technical evidence and cannot vote as independent support.
 
     Returns
@@ -254,7 +254,7 @@ def evaluate_locus_context(
     Raises
     ------
     TwigError
-        If assembly/taxon bindings, reference identities, coordinates, or retained
+        If assembly/assembly bindings, reference identities, coordinates, or retained
         sequence evidence are inconsistent. Malformed evidence is not a no-hit.
     """
     entity = original["entity"]
@@ -268,13 +268,15 @@ def evaluate_locus_context(
     for c in candidates:
         if (
             c.get("assembly_id") != entity["assembly_id"]
-            or c.get("taxon_id") != entity["taxon_id"]
+            or c.get("sample_id") != entity["sample_id"]
         ):
-            raise TwigError("Candidate is not bound to the original assembly and taxon")
+            raise TwigError(
+                "Candidate is not bound to the original assembly and assembly"
+            )
         if c.get("reference_id") not in references:
             raise TwigError("Missing explicit reference identity")
         ref = references[c["reference_id"]]
-        independent = ref["taxon_id"] != entity["taxon_id"]
+        independent = ref["sample_id"] != entity["sample_id"]
         fs = _features(c["features"])
         if not fs:
             raise TwigError("Candidate has no inferred CDS")
@@ -330,7 +332,7 @@ def evaluate_locus_context(
             and not ambiguous
         )
         # IDs include the alignment structure: equal bounding boxes can conceal
-        # distinct exon models, and repeated search scopes are not independent taxa.
+        # distinct exon models, and repeated search scopes are not independent samples.
         evidence_id = hashlib.sha256(
             json.dumps(
                 [
@@ -347,7 +349,7 @@ def evaluate_locus_context(
             "evidence_id": evidence_id,
             "candidate_id": c["candidate_id"],
             "reference_id": c["reference_id"],
-            "reference_taxon": ref["taxon_id"],
+            "reference_assembly": ref["sample_id"],
             "independent_reference": independent,
             "search_scope": c.get("search_scope", "whole_genome"),
             "location": copy.deepcopy(c["location"]),
@@ -368,7 +370,7 @@ def evaluate_locus_context(
         }
         metrics.append(metric)
         if strong and independent:
-            supports[phase["dominant_offset"]].add(ref["taxon_id"])
+            supports[phase["dominant_offset"]].add(ref["sample_id"])
         lesions = frameshift_events(c)
         # A frameshift changes translation indexing. Stops from naive exon
         # concatenation are not localized as independent lesions in such models.
@@ -408,7 +410,7 @@ def evaluate_locus_context(
                         if k != "query_amino_acid_position_0based"
                     },
                     "observations": [],
-                    "supporting_reference_taxa": set(),
+                    "supporting_reference_samples": set(),
                 }
             event = events[key]
             event["observations"].append(
@@ -424,7 +426,7 @@ def evaluate_locus_context(
                     ),
                 }
             )
-            # This is a screening priority only. Multi-taxon agreement can share
+            # This is a screening priority only. Multi-assembly agreement can share
             # an alignment artifact, so it never becomes mutation confirmation.
             if (
                 adequate
@@ -434,12 +436,14 @@ def evaluate_locus_context(
                 and context["original_feature_edge_distance"] >= 6
                 and (context["inferred_feature_edge_distance"] or 0) >= 6
             ):
-                event["supporting_reference_taxa"].add(ref["taxon_id"])
+                event["supporting_reference_samples"].add(ref["sample_id"])
     for event in events.values():
         event["observations"].sort(key=lambda row: json.dumps(row, sort_keys=True))
-        event["supporting_reference_taxa"] = sorted(event["supporting_reference_taxa"])
+        event["supporting_reference_samples"] = sorted(
+            event["supporting_reference_samples"]
+        )
         event["interior_concordant_candidate"] = (
-            len(event["supporting_reference_taxa"]) >= 2
+            len(event["supporting_reference_samples"]) >= 2
         )
         event["DNA_read_validation"] = "not_assessed"
     flags = []

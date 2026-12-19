@@ -171,7 +171,7 @@ def test_verify_source_on_export_and_display_below_coverage(tmp_path):
     live = _LiveReview(args)
     q = live._queue([])
     held = next(r for r in q["groups"] if r["id"] == G2)
-    assert held["decision"] == "hold" and held["copies"] == 3 and held["taxa"] == 3
+    assert held["decision"] == "hold" and held["copies"] == 3 and held["samples"] == 3
     source.write_text(source.read_text().replace("GCT", "AGT"))
     with pytest.raises(TwigError, match="Stale"):
         live._publish(q, [], "researcher")
@@ -323,7 +323,7 @@ def test_terminal_warning_surfaces_before_open_and_preserves_tree_gate(tmp_path)
         base / "pre.nt.fa.homolog-blocks.json",
         {
             "coordinates": "zero-based, half-open input CDS",
-            "external_reference": {"taxon": "Ref"},
+            "external_reference": {"assembly": "Ref"},
             "sample_references": {"A": {"genome": {"sha256": sha}}},
             "sequences": {
                 "A__copy": {
@@ -359,7 +359,7 @@ def test_terminal_warning_surfaces_before_open_and_preserves_tree_gate(tmp_path)
     empty.touch()
     args.splice_junctions = tmp_path / "splice.tsv"
     args.splice_junctions.write_text(
-        "taxon\tgenome_sha256\tlibrary\tstar_junctions\n"
+        "assembly\tgenome_sha256\tlibrary\tstar_junctions\n"
         + f"A\t{sha}\tbud\tSJ.out.tab\nA\t{sha}\tleaf\tempty.tab\n"
     )
     live = _LiveReview(args)
@@ -390,7 +390,7 @@ def test_terminal_junction_counts_require_matching_assembly_and_strand(tmp_path)
     sha = "a" * 64
     manifest = tmp_path / "libraries.tsv"
     manifest.write_text(
-        "taxon\tgenome_sha256\tlibrary\tstar_junctions\n"
+        "assembly\tgenome_sha256\tlibrary\tstar_junctions\n"
         + f"A\t{sha}\tleaf\tj.tab.gz\n"
     )
     with gzip.open(tmp_path / "j.tab.gz", "wt") as out:
@@ -604,13 +604,13 @@ def test_attach_reference_placements_once_and_preserve_decisions(tmp_path):
     baseline = live._context(G1, [])[1]
     _decide(live, G1)
     path = tmp_path / "placements.tsv"
-    path.write_text("family\tpid\ttaxon\n" + G1 + "\tA__copy\tA\n")
+    path.write_text("family\tpid\tassembly\n" + G1 + "\tA__copy\tA\n")
     args.placements = path
     revised = _LiveReview(args)
     history = _history(revised.db)
     revised._queue(history)
     assert len(history) == 1 and revised._context(G1, history)[1] != baseline
-    assert revised.placed[G1]["A__copy"]["taxon"] == "A"
+    assert revised.placed[G1]["A__copy"]["assembly"] == "A"
     path.write_text(path.read_text() + G1 + "\tB__copy\tB\n")
     with pytest.raises(TwigError, match="evidence changed"):
         _LiveReview(args)
@@ -624,7 +624,7 @@ def test_scoped_placements_stay_bound_to_completed_family(tmp_path):
     report = tmp_path / "reference"
     report.mkdir()
     table = report / "placements.tsv"
-    table.write_text("family\tpid\ttaxon\n" + G1 + "\tA__copy\tA\n")
+    table.write_text("family\tpid\tassembly\n" + G1 + "\tA__copy\tA\n")
     args.placements = report
     rec = dict(
         baseline=str(root),
@@ -637,7 +637,7 @@ def test_scoped_placements_stay_bound_to_completed_family(tmp_path):
     live = _LiveReview(args)
     live._queue([])
     assert (
-        live._context(G1, [])[0]["families"][G1]["placements"]["A__copy"]["taxon"]
+        live._context(G1, [])[0]["families"][G1]["placements"]["A__copy"]["assembly"]
         == "A"
     )
     family.write_text(family.read_text() + "\n")
@@ -676,7 +676,7 @@ def test_native_fusion_evidence_visible_without_changing_gate(tmp_path):
     )
     entry = dict(
         family=G1,
-        taxon="Target",
+        assembly="Target",
         path=path.name,
         sha256=digest_file(path),
         family_sha256=digest_file(nt.parent / "family.json"),
@@ -698,7 +698,7 @@ def test_native_fusion_evidence_visible_without_changing_gate(tmp_path):
     assert len(item["seqs"]) == 5
     assert item["rescue_projections"] == [
         dict(
-            taxon="Target",
+            assembly="Target",
             rank=1,
             selected=True,
             contig="chr",

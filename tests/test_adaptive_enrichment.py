@@ -17,7 +17,7 @@ from twig.utils import TwigError
 
 def test_weak_shift_requires_independent_peers():
     peers = [[n, "gene", 0, 150] for n in "AAB"]
-    row = dict(peers=peers, reference_hits=[["ref", "gene", 1, 30]], taxon="Q")
+    row = dict(peers=peers, reference_hits=[["ref", "gene", 1, 30]], assembly="Q")
     flags = {"Q": ["alternative_frame_hit"]}
 
     def get(mode="guarded", s="ATGGCT"):
@@ -132,7 +132,7 @@ def test_profile_and_defaults():
 
 def test_malformed_or_own_frame_evidence_cannot_unlock_protein_route():
     peers = [[n, "locus", 0, 500] for n in "ABC"] + [["D", "weak", 1, 12]]
-    row = {"taxon": "AH1", "biological_taxon": "A", "peers": peers}
+    row = {"assembly": "AH1", "sample": "A", "peers": peers}
     args = ({"Q": "ATGGCT"}, {"Q": ["alternative_frame_hit"]}, {"Q": row})
     assert adaptive._plan(*args, "guarded")["Q"]["route"] == "macse"
     peers.append(["E", "locus", 0, 500])

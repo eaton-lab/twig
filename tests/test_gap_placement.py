@@ -30,8 +30,8 @@ def _rows(width=3, step=1):
     }
 
 
-def _audit(rows, taxa=None):
-    return _screen(rows, taxa or {n: n for n in rows}, shift=True)
+def _audit(rows, samples=None):
+    return _screen(rows, samples or {n: n for n in rows}, shift=True)
 
 
 @pytest.mark.parametrize(
@@ -123,15 +123,15 @@ def test_shift_abstains_on_equal_positive_gain_and_conflicting_paralog():
     (item,) = _audit(tied)["intervals"]
     assert item["reason"] == "ambiguous_placement"
     assert item["candidates"][0]["gain"] == item["candidates"][1]["gain"] > 0
-    taxa = {n: n for n in rows}
+    samples = {n: n for n in rows}
     duplicate = dict(rows, A2=rows["A"])
-    outcome = _audit(duplicate, dict(taxa, A2="A"))
+    outcome = _audit(duplicate, dict(samples, A2="A"))
     assert (
         outcome["intervals"][0]["candidates"]
         == _audit(rows)["intervals"][0]["candidates"]
     )
     duplicate["A2"] = rows["A"].replace("TTC", "CCA")
-    assert _audit(duplicate, dict(taxa, A2="A"))["status"] == "unchanged"
+    assert _audit(duplicate, dict(samples, A2="A"))["status"] == "unchanged"
 
 
 def test_shift_does_not_require_an_exact_amino_acid_match():

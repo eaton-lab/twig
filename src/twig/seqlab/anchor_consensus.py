@@ -46,28 +46,28 @@ def _vote(msa, comparisons, report):
     return result
 
 
-def _compare(msa, anchors, votes, dna, frames, taxa, query, limit, pair, report):
-    """Take up to three different non-query taxa and require two agreeing votes."""
-    used = {taxa.get(query), "", None}
+def _compare(msa, anchors, votes, dna, frames, samples, query, limit, pair, report):
+    """Take up to three different non-query samples and require two agreeing votes."""
+    used = {samples.get(query), "", None}
     candidates = {}
     report["anchors"] = []
-    if not taxa.get(query):
-        report["decision"] = "unknown_query_taxon"
+    if not samples.get(query):
+        report["decision"] = "unknown_query_assembly"
         return None
     from twig.seqlab.local_frame import _support
 
-    by_taxon = {}
+    by_assembly = {}
     for key in sorted(votes, key=lambda k: (-votes[k], k)):
-        taxon = taxa.get(key)
-        if taxon in used or votes[key] < 3:
+        assembly = samples.get(key)
+        if assembly in used or votes[key] < 3:
             continue
         anchor = anchors[key]
         if (len(anchor) + 1) * (len(dna) + 3) > limit:
             continue
-        by_taxon.setdefault(taxon, []).append(key)
+        by_assembly.setdefault(assembly, []).append(key)
     report["comparisons"] = []
-    for taxon, keys in by_taxon.items():
-        # Bound work to the two strongest competitors per taxon. A high word
+    for assembly, keys in by_assembly.items():
+        # Bound work to the two strongest competitors per assembly. A high word
         # count can come from a duplicated domain flanking a large deletion.
         scores = []
         for key in keys[:2]:
@@ -86,7 +86,7 @@ def _compare(msa, anchors, votes, dna, frames, taxa, query, limit, pair, report)
             )
             entry = dict(
                 copy=key,
-                taxon=taxon,
+                assembly=assembly,
                 words=votes[key],
                 coverage=coverage,
                 score=score,
@@ -103,7 +103,7 @@ def _compare(msa, anchors, votes, dna, frames, taxa, query, limit, pair, report)
             # query bases in the same backbone columns.
             tied = {e["copy"]: p for _, e, p in scores}
             if _vote(msa, tied, {}) is None:
-                report.setdefault("ambiguous_taxa", []).append(taxon)
+                report.setdefault("ambiguous_samples", []).append(assembly)
                 continue
         candidates[entry["copy"]] = path
         report["anchors"].append(entry)

@@ -9,7 +9,7 @@ import time
 from .score import _read
 from .selection_calls import _validate
 from .simulate import _digest, _tsv
-from .taxon_scale import SIZES, ARMS, _case, _layout, _prune, _tips
+from .assembly_scale import SIZES, ARMS, _case, _layout, _prune, _tips
 
 
 def _validate_panel(root, i, size):
@@ -24,7 +24,7 @@ def _validate_panel(root, i, size):
     for r in rows:
         if (
             any(str(v) != r[k] for k, v in case.items())
-            or int(r["taxa"]) != size
+            or int(r["samples"]) != size
             or int(r["tips"]) != size + 2
         ):
             raise ValueError("Wrong case")

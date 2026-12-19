@@ -32,7 +32,7 @@ def _diagram(windows, genes, segments):
                 f'<text x="6" y="{y+5}" font-family="sans-serif" font-size="14">{escape(t.replace("_"," "))}</text><path d="M175 {y}h660" stroke="#35515b"/>'
             )
             for g in genes:
-                if g["taxon"] != t:
+                if g["assembly"] != t:
                     continue
                 x1, x2 = sorted(xpos(t, int(g[k])) for k in ("start1", "end1"))
                 color = (
@@ -94,7 +94,7 @@ def _report(
     def link(path, label):
         return f'<a href="{e(path)}">{e(label)}</a>'
 
-    local = {(r["taxon"], r["protein"]) for r in trees if r.get("protein")}
+    local = {(r["assembly"], r["protein"]) for r in trees if r.get("protein")}
     tested = {r["query"] for r in validation}
     for row in trees:
         if row["tree"]:
@@ -105,7 +105,7 @@ def _report(
     lines = [
         "<!doctype html><html lang=en><meta charset=utf-8><meta name='viewport' content='width=device-width, initial-scale=1'><title>Twig | Block comparison</title><style>body{font:16px system-ui;line-height:1.5;max-width:1100px;margin:3rem auto;padding:0 1rem;color:#203340}h1,h2{line-height:1.2}table{border-collapse:collapse;font-size:14px;margin:1rem 0;width:100%}td,th{text-align:left;border-bottom:1px solid #ccd9db;padding:.4rem}th{background:#eef3f3}a{color:#065b80}svg{background:#f6f8f8;max-width:100%}button{font:inherit;padding:.3rem .6rem;cursor:pointer}</style>",
         f"<style>{_PRINT_STYLE}</style><main>",
-        f"<h1>{e(args.neighborhood)}</h1><p>Genomic block comparison · affinity taxon <i>{e(args.affinity_assembly.replace('_',' '))}</i></p>",
+        f"<h1>{e(args.neighborhood)}</h1><p>Genomic block comparison · affinity assembly <i>{e(args.affinity_assembly.replace('_',' '))}</i></p>",
         f"<p><strong>Resolved windows {len(windows)} · Gene queries {len(trees)} · Trees inferred {inferred}</strong></p>",
         "<button type='button' class='screen-only' onclick='window.print()'>Print / Save PDF</button><h2>Genomic windows</h2>",
     ]
@@ -119,7 +119,7 @@ def _report(
                     f'{w["inner_start1"]:,}–{w["inner_end1"]:,}',
                     e(w["orientation"]),
                     sum(
-                        g["taxon"] == t and g["role"] in ("focal", "neighbor")
+                        g["assembly"] == t and g["role"] in ("focal", "neighbor")
                         for g in genes
                     ),
                 )
@@ -172,12 +172,12 @@ def _report(
         + "</p>"
     )
     lines.append(
-        "<h2>Neighbor gene trees</h2><p>Each model and each bounding anchor was queried separately. An exclusive split contains the bait, a homolog of the tested affinity taxon and optionally other interval proteins. Local SH-like support ≥0.95 flags an affinity for review. Direction, orthology and physical transfer require separate evidence. A dash means a support value is unavailable. For a split containing other tips, support applies to that broader grouping. Each tree tip resolves to a protein in its tip table.</p>"
+        "<h2>Neighbor gene trees</h2><p>Each model and each bounding anchor was queried separately. An exclusive split contains the bait, a homolog of the tested affinity assembly and optionally other interval proteins. Local SH-like support ≥0.95 flags an affinity for review. Direction, orthology and physical transfer require separate evidence. A dash means a support value is unavailable. For a split containing other tips, support applies to that broader grouping. Each tree tip resolves to a protein in its tip table.</p>"
     )
     lines.append(
         f"<p>Protein search thresholds: {e(args.min_identity)}% identity and "
         f"{e(args.min_coverage)}% coverage of each protein. Trees sample up to "
-        f"{e(args.copies_per_assembly)} loci per taxon plus qualifying block baits. "
+        f"{e(args.copies_per_assembly)} loci per assembly plus qualifying block baits. "
         "MAFFT protein alignments and FastTree LG trees are available below.</p>"
     )
     groups = (
@@ -217,8 +217,8 @@ def _report(
                 "Query",
                 "Sample and gene",
                 "Role",
-                "Tips / taxa",
-                "Affinity-taxon tips",
+                "Tips / samples",
+                "Affinity-assembly tips",
                 "Finding",
                 "Local support",
                 "Evidence",
@@ -226,9 +226,9 @@ def _report(
             [
                 (
                     e(r["query"]),
-                    e(r["taxon"]) + "<br>" + e(r["gene"]),
+                    e(r["assembly"]) + "<br>" + e(r["gene"]),
                     e(r["role"].replace("_", " ")),
-                    f'{r["tips"]} / {r["taxa"]}',
+                    f'{r["tips"]} / {r["samples"]}',
                     e(r["donor_tips"]),
                     e(r["finding"].replace("_", " ")),
                     e(r["sh_local"]) if r["sh_local"] != "" else "—",
@@ -269,7 +269,7 @@ def _report(
                 [
                     (
                         e(r["query"]),
-                        e(r["taxon"]) + "<br>" + e(r["gene"]),
+                        e(r["assembly"]) + "<br>" + e(r["gene"]),
                         r["shared_aa_columns"],
                         "Recovered" if r["IQTREE_same_split"] else "Absent",
                         "—" if r["IQTREE_SH_aLRT"] == "" else e(r["IQTREE_SH_aLRT"]),

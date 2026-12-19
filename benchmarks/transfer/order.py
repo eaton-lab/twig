@@ -10,7 +10,7 @@ from twig.locus.annotation import _translate
 from twig.seqlab.align_cds import _write_fasta_records
 from twig.seqlab.protein_alignment import _protein_msa
 
-from .history import TAXA
+from .history import SAMPLES
 from .placement import _fasta
 from .score import _read
 from .simulate import _tsv
@@ -70,7 +70,7 @@ def _test(job):
         rows.append(
             dict(
                 group=group,
-                taxon=target,
+                assembly=target,
                 mode=mode,
                 shared=total,
                 retained=correct,
@@ -84,15 +84,15 @@ def _test(job):
 
 def _order(data, out):
     out.mkdir(parents=True)
-    cds = {t: _fasta(data / f"inputs/{t}.cds") for t in TAXA}
+    cds = {t: _fasta(data / f"inputs/{t}.cds") for t in SAMPLES}
     paths = json.loads((data / "truth/sites.json").read_text())
     jobs = []
     for row in _read(data / "truth/histories.tsv"):
         if int(row["mosaic"]):
             continue
         g = row["family"]
-        seq = {t: cds[t][g + ".1"] for t in TAXA}
-        sites = {t: paths[t + "__" + g + ".1"] for t in TAXA}
+        seq = {t: cds[t][g + ".1"] for t in SAMPLES}
+        sites = {t: paths[t + "__" + g + ".1"] for t in SAMPLES}
         jobs.append((out, seq, sites, g, "R" + str(len(jobs) % 4 + 1)))
     with ThreadPoolExecutor(3) as pool:
         result = [r for batch in pool.map(_test, jobs) for r in batch]

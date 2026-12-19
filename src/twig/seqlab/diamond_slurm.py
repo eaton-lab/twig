@@ -108,7 +108,7 @@ def _initialize_diamond(args):
             _atomic_json(root / "parameters.json", config)
             settings = {
                 "search": config,
-                "sources": {taxon: str(path) for taxon, path in paths.items()},
+                "sources": {assembly: str(path) for assembly, path in paths.items()},
                 "sample_manifest": str(args.samples.resolve()),
                 "ordered": ordered,
                 "fasta_sha256": fasta,
@@ -132,8 +132,8 @@ def _key(i, j, cfg):
     samples = cfg["search"]["samples"]
     ordered = cfg["ordered"]
     return _pair_key(
-        ordered[samples[i]["taxon"]],
-        ordered[samples[j]["taxon"]],
+        ordered[samples[i]["assembly"]],
+        ordered[samples[j]["assembly"]],
         _settings(cfg["search"]),
     )
 

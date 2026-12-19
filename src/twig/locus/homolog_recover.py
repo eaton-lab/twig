@@ -31,23 +31,25 @@ def _json(path):
 def _inputs(args):
     """Require explicit request/reference identities; never infer legacy ID links."""
     data = _json(args.manifest)
-    if data.get("schema_version") != 1 or not isinstance(data.get("taxa"), list):
-        raise TwigError("Expected schema_version=1 taxon manifest")
-    taxa = {}
-    for row in data["taxa"]:
+    if data.get("schema_version") != 1 or not isinstance(data.get("samples"), list):
+        raise TwigError("Expected schema_version=1 assembly manifest")
+    samples = {}
+    for row in data["samples"]:
         if (
             not all(
                 isinstance(row.get(k), str) and row[k]
-                for k in ("taxon_id", "assembly_release")
+                for k in ("sample_id", "assembly_release")
             )
-            or row["taxon_id"] in taxa
+            or row["sample_id"] in samples
         ):
-            raise TwigError("Require unique taxon IDs and explicit assembly releases")
+            raise TwigError(
+                "Require unique assembly IDs and explicit assembly releases"
+            )
         row = dict(row)
         for role in ("genome", "gff", "phase_review", "validation_run"):
             if row.get(role):
                 row[role] = str((args.manifest.parent / row[role]).resolve())
-        taxa[row["taxon_id"]] = row
+        samples[row["sample_id"]] = row
     refdata = _json(args.references)
     if refdata.get("schema_version") != 1 or not isinstance(
         refdata.get("references"), list
@@ -58,7 +60,7 @@ def _inputs(args):
         keys = (
             "reference_id",
             "family_id",
-            "taxon_id",
+            "sample_id",
             "assembly_release",
             "annotation_release",
             "protein_fasta",
@@ -80,22 +82,22 @@ def _inputs(args):
         refs.append(row)
     with args.targets.open() as stream:
         reader = csv.DictReader(stream, delimiter="\t")
-        if not {"family_id", "taxon_id", "reason"} <= set(reader.fieldnames or []):
-            raise TwigError("Targets need family_id, taxon_id, reason columns")
+        if not {"family_id", "sample_id", "reason"} <= set(reader.fieldnames or []):
+            raise TwigError("Targets need family_id, sample_id, reason columns")
         requests = list(reader)
     seen = set()
     for request in requests:
-        key = (request["family_id"], request["taxon_id"])
+        key = (request["family_id"], request["sample_id"])
         if (
-            not all(request[k] for k in ("family_id", "taxon_id", "reason"))
+            not all(request[k] for k in ("family_id", "sample_id", "reason"))
             or key in seen
-            or key[1] not in taxa
+            or key[1] not in samples
         ):
-            raise TwigError("Empty, duplicate or unknown taxon recovery request")
+            raise TwigError("Empty, duplicate or unknown assembly recovery request")
         seen.add(key)
     if not requests:
-        raise TwigError("No requested family/taxon combinations")
-    return taxa, refs, requests
+        raise TwigError("No requested family/assembly combinations")
+    return samples, refs, requests
 
 
 def _reference_records(refs, run, retain):
@@ -135,7 +137,7 @@ def _reference_records(refs, run, retain):
         else:
             if any(
                 model["entity"][k] != ref[k]
-                for k in ("taxon_id", "assembly_release", "annotation_release")
+                for k in ("sample_id", "assembly_release", "annotation_release")
             ):
                 reasons.append("reference_release_mismatch")
             if model["model_integrity"] != "no_disruption_detected" or model[
@@ -235,7 +237,7 @@ def run_homolog_recover(args) -> Path:
     Returns
     -------
     Path
-        New evidence run, including a row for every requested family and taxon.
+        New evidence run, including a row for every requested family and assembly.
 
     Raises
     ------
@@ -268,12 +270,12 @@ def run_homolog_recover(args) -> Path:
             raise TwigError("Invalid threads, flank, coverage or timeout")
         for role in ("manifest", "references", "targets"):
             retain(getattr(args, role), role)
-        taxa, refs, requests = _inputs(args)
+        samples, refs, requests = _inputs(args)
         if args.dry_run:
             (run.root / "dry-run.json").write_text(
                 json.dumps(
                     {
-                        "taxa": taxa,
+                        "samples": samples,
                         "references": refs,
                         "requests": requests,
                         "content_validated": False,
@@ -313,9 +315,9 @@ def run_homolog_recover(args) -> Path:
         )
         # Serial targets enforce one index/search at a time; threads are a total
         # budget, not multiplied by the number of genomes or requested families.
-        for taxon in dict.fromkeys(r["taxon_id"] for r in requests):
-            row = taxa[taxon]
-            taxon_requests = [r for r in requests if r["taxon_id"] == taxon]
+        for assembly in dict.fromkeys(r["sample_id"] for r in requests):
+            row = samples[assembly]
+            assembly_requests = [r for r in requests if r["sample_id"] == assembly]
             genome = Path(row["genome"]) if row.get("genome") else None
             problem = None
             if genome is None or not genome.is_file():
@@ -326,9 +328,9 @@ def run_homolog_recover(args) -> Path:
             selected = {
                 q: r
                 for q, r in reference_records.items()
-                if args.allow_self_reference or r["taxon_id"] != taxon
+                if args.allow_self_reference or r["sample_id"] != assembly
             }
-            for request in taxon_requests:
+            for request in assembly_requests:
                 ids = [
                     q
                     for q, r in selected.items()
@@ -347,7 +349,7 @@ def run_homolog_recover(args) -> Path:
                     active[request["family_id"]] = ids
             if not active:
                 continue
-            directory = run.root / ("target-" + _identity(taxon)[:16])
+            directory = run.root / ("target-" + _identity(assembly)[:16])
             directory.mkdir()
             retain(genome, "target_genome", False)
             sha = sources[str(genome.resolve())]["sha256"]
@@ -372,14 +374,14 @@ def run_homolog_recover(args) -> Path:
                     retain(target_root / "loci.jsonl", "target_validation_loci", False)
                     if target_manifest["run_id"] not in run.manifest["parent_run_ids"]:
                         run.manifest["parent_run_ids"].append(target_manifest["run_id"])
-                    locked_rows = _json(target_root / "inputs.lock.json")["taxa"]
+                    locked_rows = _json(target_root / "inputs.lock.json")["samples"]
                     matched = [
                         r
                         for r in locked_rows
                         if all(
                             r.get(k) == row.get(k)
                             for k in (
-                                "taxon_id",
+                                "sample_id",
                                 "assembly_release",
                                 "annotation_release",
                             )
@@ -514,7 +516,7 @@ def run_homolog_recover(args) -> Path:
                     model["source_mRNA_feature"] = model["location"]
                     model.update(
                         family_id=family,
-                        taxon_id=taxon,
+                        sample_id=assembly,
                         assembly_release=row["assembly_release"],
                         assembly_id=sha,
                         annotation_release=row.get("annotation_release"),
@@ -562,7 +564,7 @@ def run_homolog_recover(args) -> Path:
                             for k in (
                                 "candidate_id",
                                 "locus_id",
-                                "taxon_id",
+                                "sample_id",
                                 "family_id",
                             )
                         },
@@ -574,7 +576,7 @@ def run_homolog_recover(args) -> Path:
                         },
                         [v["artifact_id"] for v in sources.values()],
                     )
-                for request in taxon_requests:
+                for request in assembly_requests:
                     if request["family_id"] in active:
                         count = totals[request["family_id"]]
                         results.append(
@@ -591,9 +593,9 @@ def run_homolog_recover(args) -> Path:
                         )
             except (TwigError, OSError, ValueError, subprocess.SubprocessError) as exc:
                 failures.append(
-                    {"taxon_id": taxon, "error": f"{type(exc).__name__}: {exc}"}
+                    {"sample_id": assembly, "error": f"{type(exc).__name__}: {exc}"}
                 )
-                for request in taxon_requests:
+                for request in assembly_requests:
                     if request["family_id"] in active:
                         results.append(
                             {
@@ -614,7 +616,7 @@ def run_homolog_recover(args) -> Path:
                 stream,
                 fieldnames=[
                     "family_id",
-                    "taxon_id",
+                    "sample_id",
                     "reason",
                     "status",
                     "detail",
@@ -629,7 +631,7 @@ def run_homolog_recover(args) -> Path:
             run.event(
                 "recovery",
                 "classify",
-                {k: result[k] for k in ("family_id", "taxon_id")},
+                {k: result[k] for k in ("family_id", "sample_id")},
                 result,
                 [v["artifact_id"] for v in sources.values()],
             )
@@ -638,7 +640,7 @@ def run_homolog_recover(args) -> Path:
                 {
                     "sources": sources,
                     "backend": backend,
-                    "taxa": taxa,
+                    "samples": samples,
                     "failures": failures,
                 },
                 indent=2,

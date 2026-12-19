@@ -20,7 +20,7 @@ def _corset_nominations(records, roster, parent_file):
             continue
         sample, _, cluster, kind = entry
         if roster[pid] != sample:
-            raise TwigError(f"{pid}: parent-map taxon differs from alignment roster")
+            raise TwigError(f"{pid}: parent-map assembly differs from alignment roster")
         if kind != "assembler" or not re.fullmatch(r"Cluster-\d+(?:\.\d+)?", cluster):
             continue
         tip = re.fullmatch(
@@ -44,12 +44,12 @@ def _corset_nominations(records, roster, parent_file):
     return flags
 
 
-def _column_profile(column, taxa):
-    """Count observed residues and unanimous votes once per taxon."""
+def _column_profile(column, samples):
+    """Count observed residues and unanimous votes once per assembly."""
     observed = defaultdict(set)
-    for taxon, residue in zip(taxa, column):
+    for assembly, residue in zip(samples, column):
         if residue not in "-*":
-            observed[taxon].add(residue)
+            observed[assembly].add(residue)
     presence = Counter(residue for states in observed.values() for residue in states)
     votes = Counter(
         next(iter(states)) for states in observed.values() if len(states) == 1
@@ -58,31 +58,31 @@ def _column_profile(column, taxa):
 
 
 def _alignment_nominations(records, roster):
-    """Screen an aligned CDS family using the other represented taxa as peers."""
+    """Screen an aligned CDS family using the other represented samples as peers."""
     if not records:
         return {}
     if records.keys() - roster.keys():
         raise TwigError(
-            "Alignment screen found a retained transcript without a taxon mapping"
+            "Alignment screen found a retained transcript without a assembly mapping"
         )
-    taxa = [roster[p] for p in records]
+    samples = [roster[p] for p in records]
     # Only complete ACGT triplets are callable. In particular, masking must
     # never turn an ambiguous codon into a private amino-acid difference.
     peptides = {
         p: "".join(_TABLE.get(s[i : i + 3], "-") for i in range(0, len(s), 3))
         for p, s in records.items()
     }
-    min_peers = max(4, ceil((len(set(taxa)) - 1) / 2))
+    min_peers = max(4, ceil((len(set(samples)) - 1) / 2))
     core = Counter()
     covered = Counter()
     comparable = {p: bytearray() for p in records}
     private = {p: bytearray() for p in records}
-    # Summarize a column once and release its per-taxon sets before the next.
+    # Summarize a column once and release its per-assembly sets before the next.
     for column in zip(*peptides.values(), strict=True):
-        observed, presence, votes = _column_profile(column, taxa)
+        observed, presence, votes = _column_profile(column, samples)
         for p, residue in zip(records, column):
-            # Subtract the focal taxon's entire contribution, including its
-            # paralogs. Disagreeing copies in a peer taxon abstain from voting.
+            # Subtract the focal assembly's entire contribution, including its
+            # paralogs. Disagreeing copies in a peer assembly abstain from voting.
             own = observed.get(roster[p], ())
             peers = len(observed) - bool(own)
             is_core = peers >= min_peers
@@ -97,8 +97,8 @@ def _alignment_nominations(records, roster):
                 )
             )
             comparable[p].append(conserved)
-            other_taxa_with_residue = presence[residue] - (residue in own)
-            private[p].append(conserved and other_taxa_with_residue == 0)
+            other_samples_with_residue = presence[residue] - (residue in own)
+            private[p].append(conserved and other_samples_with_residue == 0)
     flags = {}
     for p, sequence in peptides.items():
         best = (0, 0, 0)
@@ -116,7 +116,7 @@ def _alignment_nominations(records, roster):
             reasons.append("Internal stop codon(s) at " + ", ".join(stops))
         if differences >= 6:
             reasons.append(
-                f"Codons {start}–{start+19}: {differences}/{denominator} conserved callable positions have an amino acid absent from other taxa"
+                f"Codons {start}–{start+19}: {differences}/{denominator} conserved callable positions have an amino acid absent from other samples"
             )
         if core[p] >= 50 and 2 * covered[p] < core[p]:
             reasons.append(

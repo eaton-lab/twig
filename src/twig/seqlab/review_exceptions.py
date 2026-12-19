@@ -22,7 +22,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 _FIELDS = (
-    "orthogroup protein_id proposed_action decision reason trigger taxon peer_id "
+    "orthogroup protein_id proposed_action decision reason trigger assembly peer_id "
     "peer_count reference_protein overlap_aa shorter_span_aa callable_bases shared_callable "
     "differing_bases copy_only_callable baseline_alignment_sha256 candidate_alignment_sha256 "
     "evidence_note evidence trial_id"
@@ -70,7 +70,7 @@ def _pair_rows(report, align, families, pins):
     pins[path] = summary["files"][path.name]
     _checked(path, pins[path])
     pairs = defaultdict(lambda: defaultdict(list))
-    required = "orthogroup taxon first_id second_id first_start first_end second_start second_end reference_protein overlap_aa baseline_alignment_sha256"
+    required = "orthogroup assembly first_id second_id first_start first_end second_start second_end reference_protein overlap_aa baseline_alignment_sha256"
     for row in _rows(path, required):
         group = row["orthogroup"]
         if group not in families:
@@ -88,11 +88,11 @@ def _copy_rows(group, pairs, records, roster, pin, source):
                 pair["baseline_alignment_sha256"] != pin
                 or pid not in records
                 or peer not in records
-                or roster.get(pid) != pair["taxon"]
-                or roster.get(peer) != pair["taxon"]
+                or roster.get(pid) != pair["assembly"]
+                or roster.get(peer) != pair["assembly"]
             ):
                 raise TwigError(
-                    f"{group}/{pid}: retained pair disagrees with baseline or taxon"
+                    f"{group}/{pid}: retained pair disagrees with baseline or assembly"
                 )
         peer, row = min(peers, key=lambda v: (-int(v[1]["overlap_aa"]), v[0]))
         shared = different = only = 0
@@ -108,7 +108,7 @@ def _copy_rows(group, pairs, records, roster, pin, source):
             protein_id=pid,
             proposed_action="unresolved",
             trigger="overlapping_reference_span",
-            taxon=row["taxon"],
+            assembly=row["assembly"],
             peer_id=peer,
             peer_count=len(peers),
             reference_protein=row["reference_protein"],
@@ -148,7 +148,7 @@ def _flagged_rows(
             dict(
                 orthogroup=group,
                 protein_id=pid,
-                taxon=roster[pid],
+                assembly=roster[pid],
                 callable_bases=sum(base in "ACGT" for base in records[pid]),
                 baseline_alignment_sha256=pin,
             ),
@@ -169,7 +169,7 @@ def _flagged_rows(
             dict(
                 orthogroup=group,
                 protein_id=pid,
-                taxon=roster[pid],
+                assembly=roster[pid],
                 callable_bases=sum(base in "ACGT" for base in records[pid]),
                 baseline_alignment_sha256=pin,
                 proposed_action="keep",
@@ -259,7 +259,7 @@ def _issue(args, align, out):
         group, pid = copy["orthogroup"], copy["protein_id"]
         if group not in families or not pid or pid in roster[group]:
             raise TwigError(f"Invalid copy in align project: {group}/{pid}")
-        roster[group][pid] = copy.get("taxon") or pid.split("__")[0].split("|")[0]
+        roster[group][pid] = copy.get("assembly") or pid.split("__")[0].split("|")[0]
     pins = {p: digest_file(p) for p in (families_file, copies_file)}
     report = args.retained_copy_review.resolve() if args.retained_copy_review else None
     pairs = _pair_rows(report, align, families, pins)

@@ -1,4 +1,4 @@
-"""Secondary exploratory precision and recall check with per-copy masks at 16 taxa."""
+"""Secondary exploratory precision and recall check with per-copy masks at 16 samples."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from twig.seqlab.selection_guard import _mask_split_copies
 from .score import _read
 from .selection_audit import _source
 from .simulate import _digest, _tsv
-from .taxon_scale import _metrics, _write
+from .assembly_scale import _metrics, _write
 
 
 def _cells(root):

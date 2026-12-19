@@ -11,7 +11,7 @@ from .simulate import _tsv
 
 def _features(r, stage, unstable=None):
     """Use only alignment observables and planned contrasts, excluding fit outputs."""
-    design = [int(r["taxa"] == s) for s in ("16", "32", "64")] + [
+    design = [int(r["samples"] == s) for s in ("16", "32", "64")] + [
         int(r["foreground"] == s) for s in ("clade", "multiple")
     ]
     width = int(r["codons"])
@@ -67,7 +67,7 @@ def _auc(y, prob):
 
 
 def _evaluate(final, audit, panels=None):
-    stages = {(r["group"], r["taxa"]): r for r in _read(audit / "stages.tsv")}
+    stages = {(r["group"], r["samples"]): r for r in _read(audit / "stages.tsv")}
     cases = [
         r
         for r in _read(final / "calls.tsv")
@@ -78,12 +78,12 @@ def _evaluate(final, audit, panels=None):
     for regime in ("null", "positive"):
         rows = [r for r in cases if r["regime"] == regime]
         features = []
-        # Histories stay intact, including every taxon subset. Each block
+        # Histories stay intact, including every assembly subset. Each block
         # of four includes two nulls and one family from each alternative.
         folds = np.array([int(r["group"][1:]) // 4 % 5 for r in rows])
         y = np.array([int(r["call"]) for r in rows])
         for r in rows:
-            key = (r["group"], r["taxa"])
+            key = (r["group"], r["samples"])
             unstable = None
             if panels is not None:
                 (stable,) = [
@@ -101,12 +101,12 @@ def _evaluate(final, audit, panels=None):
             pred = _predict(x, y, folds)
             preds[name] = pred
             for size in ["all", "8", "16", "32", "64"]:
-                mask = np.array([size in ("all", r["taxa"]) for r in rows])
+                mask = np.array([size in ("all", r["samples"]) for r in rows])
                 summary.append(
                     dict(
                         regime=regime,
                         model=name,
-                        taxa=size,
+                        samples=size,
                         n=int(mask.sum()),
                         auc=_auc(y[mask], pred[mask]),
                         brier=float(np.mean((pred[mask] - y[mask]) ** 2)),
@@ -116,7 +116,7 @@ def _evaluate(final, audit, panels=None):
             outputs.append(
                 dict(
                     group=r["group"],
-                    taxa=r["taxa"],
+                    samples=r["samples"],
                     regime=regime,
                     fold=folds[j],
                     call=y[j],

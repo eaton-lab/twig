@@ -39,7 +39,7 @@ def test_species_tree_identity_and_preservation(tmp_path):
         assert not out.exists()
     tree.write_text("((A,B),(C,D));")
     trial = _preview(pre, out, target=2, landmarks=4, align=False, species_tree=tree)
-    assert trial["species_context"]["unmapped_taxa"] == ["E"]
+    assert trial["species_context"]["unmapped_samples"] == ["E"]
     assert len((out / "members.tsv").read_text().splitlines()) == 5
 
 

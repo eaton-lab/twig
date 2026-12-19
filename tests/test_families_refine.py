@@ -37,14 +37,14 @@ def test_bracketed_paralogs_and_equal_best():
 
 
 def test_cross_clade_controls_require_distinct_loci(tmp_path, monkeypatch):
-    taxa = ["A", "B", "C"]
+    samples = ["A", "B", "C"]
     args = Namespace(hgt_group=["A=B"], prepared=True)
-    groups = evidence._clades(args, set(taxa), False)
+    groups = evidence._clades(args, set(samples), False)
     with pytest.raises(TwigError):
-        evidence._clades(args, set(taxa), True)
+        evidence._clades(args, set(samples), True)
     with pytest.raises(TwigError):
         evidence._clades(
-            Namespace(hgt_group=["A=B,C"], prepared=True), set(taxa), False
+            Namespace(hgt_group=["A=B,C"], prepared=True), set(samples), False
         )
     hits = {
         (0, 1): [[80], [100]],
@@ -63,7 +63,7 @@ def test_cross_clade_controls_require_distinct_loci(tmp_path, monkeypatch):
 
     def run(locus):
         return evidence._challenge(
-            tmp_path, {}, range(4), [[1, 2], [3], [4]], locus, taxa, groups
+            tmp_path, {}, range(4), [[1, 2], [3], [4]], locus, samples, groups
         )["group1"]
 
     assert run({0: 0, 1: 1}) == [(100.0, 0, 3, 1, 2, 80.0, 100.0)]
@@ -91,10 +91,10 @@ def test_cases_and_coverage(tmp_path):
 
 
 def test_split_inside_parent_only(tmp_path):
-    # The second child sees an extra taxon only via a merger outside OG1.
-    # Two haplotypes of A cannot substitute for that taxon inside the parent.
+    # The second child sees an extra assembly only via a merger outside OG1.
+    # Two haplotypes of A cannot substitute for that assembly inside the parent.
     base = np.array([0] * 6 + [6, 6])
-    taxa = np.array([0, 2, 4, 0, 0, 2, 4, 0])
+    samples = np.array([0, 2, 4, 0, 0, 2, 4, 0])
     labels = np.array([0, 0, 0, 3, 3, 3, 3, 7])
     args = Namespace(large=6, min_samples=3, min_retained=0.8)
 
@@ -103,7 +103,7 @@ def test_split_inside_parent_only(tmp_path):
             score._children(
                 base,
                 labels,
-                taxa,
+                samples,
                 np.bincount(base, minlength=8),
                 np.array([0]),
                 ["OG1"] * 6 + ["OG2"] * 2,
@@ -114,12 +114,12 @@ def test_split_inside_parent_only(tmp_path):
         )
 
     assert split(1)["status"] == "fewer_than_two_eligible_children"
-    taxa[4] = 4
+    samples[4] = 4
     assert split(0.7)["status"] == "low_link_retention"
     assert split(0.8)["status"] == "candidate"
     assert split(np.nan)["status"] == "size_only"
     assert split(0.8)["largest"] == 3
-    ids = [(str(t), f"p{i}") for i, t in enumerate(taxa)]
+    ids = [(str(t), f"p{i}") for i, t in enumerate(samples)]
     np.save(tmp_path / "1.8.npy", labels)
     cases = [
         {
@@ -140,7 +140,7 @@ def test_split_inside_parent_only(tmp_path):
         args,
         base,
         ids,
-        taxa,
+        samples,
         cases,
         1.2,
     )
@@ -178,7 +178,7 @@ def test_families_refine_cli(tmp_path, monkeypatch, capsys):
         for i in range(8)
     )
     (tmp_path / "a.fa").write_text(seq)
-    (tmp_path / "samples.tsv").write_text("taxon\tpep\nA\ta.fa\nB\ta.fa\nC\ta.fa\n")
+    (tmp_path / "samples.tsv").write_text("assembly\tpep\nA\ta.fa\nB\ta.fa\nC\ta.fa\n")
     assert main("diamond-pw --samples samples.tsv -o search --threads 1") == 0
     assert main("families -i search -o families") == 0
     before = {p: digest_file(p) for p in (tmp_path / "families").iterdir()}
@@ -227,7 +227,7 @@ def test_families_refine_cli(tmp_path, monkeypatch, capsys):
     (tmp_path / "cds.fa").write_text("".join(cds))
     (tmp_path / "a.gff").write_text("\n".join(gff) + "\n")
     (tmp_path / "samples.tsv").write_text(
-        "taxon\tpep\tcds\tgff\tgenome\n"
+        "assembly\tpep\tcds\tgff\tgenome\n"
         + "".join(f"{t}\ta.fa\tcds.fa\ta.gff\tgenome.fa\n" for t in "ABC")
     )
     (tmp_path / "study.tsv").write_text(
@@ -303,9 +303,9 @@ def test_co_descendants_can_hide_a_shared_copy(tmp_path, monkeypatch):
         "tip\tterminal\tA,B\tC\n"
         "stem\tancestral\tA,B\tC\n"
     )
-    taxa = list("ABCD")
-    contrasts = _study(path, set(taxa))
-    assert contrasts["stem"]._pools("A", set(taxa)) == ({"C"}, {"D"})
+    samples = list("ABCD")
+    contrasts = _study(path, set(samples))
+    assert contrasts["stem"]._pools("A", set(samples)) == ({"C"}, {"D"})
     # The shared copy in B outscores the outside match in D. A second
     # A locus is the reciprocal match to the near comparison in C.
     hits = {
@@ -338,7 +338,7 @@ def test_co_descendants_can_hide_a_shared_copy(tmp_path, monkeypatch):
         range(6),
         [[1, 1], [1, 1], [1], [1]],
         {i: i for i in range(6)},
-        taxa,
+        samples,
         contrasts,
     )
     assert cases["tip"] == []

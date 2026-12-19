@@ -43,7 +43,7 @@ def _args(tmp):
         f"orthogroup\tcoverage\tselected_alignment\tsha256\nOG\teligible\tbase.fa\t{sha}\n"
     )
     (args.align / "copies.tsv").write_text(
-        "orthogroup\tprotein_id\tbaseline_status\ttaxon\n"
+        "orthogroup\tprotein_id\tbaseline_status\tassembly\n"
         + "".join(
             f"OG\t{p}\tretained\t{p[0]}\n" for p in ("A1", "A2", "B1", "C1", "D1")
         )
@@ -54,8 +54,8 @@ def _args(tmp):
                 "signature": {
                     "coverage": {
                         "coverage_groups": {
-                            "focal": {"taxa": ["A"], "min_samples": 1},
-                            "others": {"taxa": ["B", "C", "D"], "min_samples": 2},
+                            "focal": {"samples": ["A"], "min_samples": 1},
+                            "others": {"samples": ["B", "C", "D"], "min_samples": 2},
                         }
                     }
                 }
@@ -229,15 +229,15 @@ def test_projected_discordance_and_pruned_preview(tmp_path):
 
 def test_bounded_comparisons_and_missing_outgroup(tmp_path):
     # A multifurcation gives one candidate lineage with 128 combinations.
-    taxa = list("ABCDEFG")
-    tips = [s + c for s in taxa for c in "12"]
+    samples = list("ABCDEFG")
+    tips = [s + c for s in samples for c in "12"]
     text = "(" + ",".join(tips) + ");"
     tree = _tree(text)
     bootstrap = tmp_path / "replicates"
     bootstrap.write_text(text + "\n")
     result = _screen(
         tree,
-        _tree("(" + ",".join(taxa) + ");"),
+        _tree("(" + ",".join(samples) + ");"),
         {p: p[0] for p in tips},
         bootstrap,
         {p: p for p in tips},
@@ -299,7 +299,7 @@ def test_reference_locus_screen_counts_vouchers_per_gene():
         family["placements"][pid] = dict(
             chrom="Chr1", gene=gene, disposition=status, split_flag=split
         )
-        family["copies"][pid] = dict(taxon=voucher)
+        family["copies"][pid] = dict(assembly=voucher)
         if retained:
             family["seqs"][pid] = "AAA"
 
@@ -331,7 +331,7 @@ def test_reference_locus_screen_counts_vouchers_per_gene():
 def test_reference_locus_recurrence_requires_broad_voucher_coverage():
     from twig.review.overview import _reference_locus_screen
 
-    copies = {s: dict(taxon=s) for s in "ABCDEFG"}
+    copies = {s: dict(assembly=s) for s in "ABCDEFG"}
     placements = {
         s: dict(
             chrom="Chr1",
@@ -409,7 +409,7 @@ def test_corset_pair_placement_priorities():
         ("B__c", "B", "g2", "Z"),
     ]:
         fam["seqs"][p] = "AAA"
-        fam["copies"][p] = {"taxon": t}
+        fam["copies"][p] = {"assembly": t}
         fam["placements"][p] = dict(
             gene=g, chrom="Chr1", parent=parent, disposition="concordant_unique"
         )
@@ -424,8 +424,8 @@ def test_corset_pair_placement_priorities():
         status="distinct",
         gene="g1",
         peer_gene="g2",
-        other_taxa=1,
-        peer_other_taxa=1,
+        other_samples=1,
+        peer_other_samples=1,
     )
     fam["placements"][second]["gene"] = "g1"
     assert comparison()["status"] == "shared"

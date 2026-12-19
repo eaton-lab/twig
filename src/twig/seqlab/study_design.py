@@ -13,14 +13,14 @@ class _Contrast:
     focal: frozenset[str]
     relatives: frozenset[str]
 
-    def _pools(self, sample, taxa):
+    def _pools(self, sample, samples):
         """Leave co-descendants out of both pools for an ancestral comparison."""
         inside = self.focal | self.relatives
         near = self.relatives if self.mode == "ancestral" else inside - {sample}
-        return near, taxa - inside
+        return near, samples - inside
 
 
-def _study(path, taxa):
+def _study(path, samples):
     """Validate every comparison before graph reconstruction or MCL."""
     contrasts = {}
     fields = ["contrast", "mode", "focal", "relatives"]
@@ -44,10 +44,12 @@ def _study(path, taxa):
                 [x.strip() for x in row[k].split(",")] for k in fields[2:]
             )
             labels = set(focal + relatives)
-            if labels - taxa:
-                raise TwigError(f"{where}: unknown taxa {sorted(labels-taxa)}")
-            if len(labels) != len(focal + relatives) or not taxa - labels:
-                raise TwigError(f"{where}: use distinct labels and leave outside taxa")
+            if labels - samples:
+                raise TwigError(f"{where}: unknown samples {sorted(labels-samples)}")
+            if len(labels) != len(focal + relatives) or not samples - labels:
+                raise TwigError(
+                    f"{where}: use distinct labels and leave outside samples"
+                )
             if mode == "ancestral" and len(focal) < 2:
                 raise TwigError(
                     f"{where}: ancestral requires at least two focal descendants"

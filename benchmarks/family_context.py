@@ -345,11 +345,11 @@ def _one(task):
             aligned = _align(tmp, folder, mode, a, panel, seq, protein)
             elapsed = monotonic() - since
             supports = Counter(a[i] for i in range(n) if a[i])
-            taxa = defaultdict(set)
+            samples = defaultdict(set)
             for i, block in a.items():
                 if block:
-                    taxa[block].add(names[i].split("__")[0])
-            repeated = sum(len(t) >= 3 for t in taxa.values())
+                    samples[block].add(names[i].split("__")[0])
+            repeated = sum(len(t) >= 3 for t in samples.values())
             rows.append(
                 dict(
                     family=g,
@@ -359,7 +359,7 @@ def _one(task):
                     placed=sum(supports.values()),
                     blocks=len(supports),
                     largest=max(supports.values(), default=0),
-                    multitaxon_blocks=repeated,
+                    multiassembly_blocks=repeated,
                     ref_placed=len(ref),
                     context_links=len(weights),
                     context_lost=separated(a, weights),
@@ -424,7 +424,7 @@ def _main():
     _REF = {}
     if genomic:
         ranked = sorted(
-            (g for g, r in records.items() if int(r["taxa"]) >= 6 and r["path"]),
+            (g for g, r in records.items() if int(r["samples"]) >= 6 and r["path"]),
             key=lambda g: (-int(records[g]["members"]), g),
         )
         panel = args.groups or ranked[:20]
@@ -434,7 +434,7 @@ def _main():
                 g
                 for g in ranked
                 if 20 <= int(records[g]["members"]) <= 100
-                and int(records[g]["taxa"]) >= 10
+                and int(records[g]["samples"]) >= 10
                 and g not in panel
             ),
             key=lambda g: hashlib.sha256(g.encode()).digest(),
@@ -445,7 +445,9 @@ def _main():
         if not panel:
             raise TwigError("Select pretrim families explicitly")
         pep, _REF = _reference_loci(prepared, receipt)
-        print("external", receipt["external_reference"]["taxon"], len(_REF), flush=True)
+        print(
+            "external", receipt["external_reference"]["assembly"], len(_REF), flush=True
+        )
         if not _REF:
             raise TwigError("No linked external loci")
         db = out / "external.dmnd"
@@ -510,7 +512,7 @@ def _main():
         print(name, counts[name])
     summary = dict(
         genomic=genomic,
-        reference=(receipt.get("external_reference") or {}).get("taxon"),
+        reference=(receipt.get("external_reference") or {}).get("assembly"),
         families=panel,
         comparison_families=len(extra),
         memberships_sha256=groups["orthogroups_sha256"],

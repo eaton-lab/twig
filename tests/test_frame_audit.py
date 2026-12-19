@@ -21,7 +21,7 @@ def _trial(query, *, same=False, aligned=None):
     records = {"a__1": DNA, "b__1": DNA, "q__1": query}
     evidence = {
         "a__1": {},
-        "b__1": {"biological_taxon": "a" if same else "b"},
+        "b__1": {"sample": "a" if same else "b"},
         "q__1": dict(
             flags=["alternative_frame_hit"],
             peers=[[t, t + "__1", i, 50] for i in (1, 2) for t in "ab"],
@@ -64,7 +64,7 @@ def test_profiles():
         _resolve(stages, preset="macse")
 
 
-def test_strong_pair_needs_three_taxa_and_same_copy():
+def test_strong_pair_needs_three_samples_and_same_copy():
     from twig.seqlab.frame_audit import _paired_intervals
 
     trial = _trial(END)
@@ -73,7 +73,7 @@ def test_strong_pair_needs_three_taxa_and_same_copy():
     for e in events:
         e["peers"]["c"] = {"copy": "third", "matching_codons": 17}
     assert _paired_intervals(events) == [
-        dict(start=301, end=418, taxa=["a", "b", "c"], both_marked=False)
+        dict(start=301, end=418, samples=["a", "b", "c"], both_marked=False)
     ]
     events[1]["peers"]["c"]["copy"] = "paralog"
     assert not _paired_intervals(events)

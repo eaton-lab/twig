@@ -12,7 +12,7 @@ from .scale_fits import _fit, _validate_panel
 from .score import _read
 from .selection_audit import _contributions, _source, _support
 from .simulate import _digest, _tsv
-from .taxon_scale import _metrics, _tips, _write
+from .assembly_scale import _metrics, _tips, _write
 
 
 def _alternatives(primary, displaced, size, seed):
@@ -125,7 +125,7 @@ def _panel(root, dest, i, size, engine=None):
         scores.append(
             dict(
                 group=group,
-                taxa=size,
+                samples=size,
                 regime=info["regime"],
                 arm=arm,
                 fit=arm,

@@ -3,7 +3,7 @@
 from collections import defaultdict
 from copy import copy
 
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.frame_audit import _markers
 from twig.utils import TwigError
 
@@ -14,11 +14,11 @@ def _peer_blocks(report, peers):
         sorted(
             {
                 (frame + 3 * a, frame + 3 * b, 3 * c, 3 * d)
-                for _, blocks in peers[taxon][frame, target]
+                for _, blocks in peers[assembly][frame, target]
                 for a, b, c, d in blocks
             }
         )
-        for taxon, target, frame, _ in report["peers"]
+        for assembly, target, frame, _ in report["peers"]
     ]
 
 
@@ -38,11 +38,11 @@ def _local_hits(row, selected, guide, own):
     """Project only surviving subject bases back onto original query intervals."""
     primary, shifted = defaultdict(list), defaultdict(list)
     discarded = defaultdict(list)
-    for (taxon, target, frame, _), blocks in zip(
+    for (assembly, target, frame, _), blocks in zip(
         row["peers"], row["peer_blocks"], strict=True
     ):
-        taxon = guide.get("taxon_map", {}).get(taxon, taxon)
-        if taxon == own or _sample_taxon(target, guide) == own:
+        assembly = guide.get("assembly_map", {}).get(assembly, assembly)
+        if assembly == own or _sample_assembly(target, guide) == own:
             continue
         for q0, q1, s0, s1 in blocks:
             if q1 - q0 != s1 - s0 or not (0 <= q0 < q1 and 0 <= s0 < s1):
@@ -56,7 +56,7 @@ def _local_hits(row, selected, guide, own):
                 lo, hi = max(a, s0), min(b, s1)
                 if lo < hi:
                     dest = shifted if frame else primary
-                    key = target if frame else (taxon, target)
+                    key = target if frame else (assembly, target)
                     dest[key].append((q0 + lo - s0, q0 + hi - s0))
     return primary, shifted, discarded
 
@@ -68,7 +68,7 @@ def _review_frame(name, row, selected, guide, minimum):
         # Older pretrim checkpoints lack per-target coordinates. Never clear
         # uncertainty on the strength of a whole-protein score alone.
         return dict(route="macse", reason="missing_frame_blocks", intervals=[])
-    own = row.get("biological_taxon") or _sample_taxon(name, guide)
+    own = row.get("sample") or _sample_assembly(name, guide)
     primary, shifted, discarded = _local_hits(row, selected, guide, own)
     anchors = defaultdict(list)
     for target, a, b in row.get("projected_support", []):
@@ -81,13 +81,15 @@ def _review_frame(name, row, selected, guide, minimum):
             if a >= b:
                 continue
             expected = {
-                taxon for (taxon, _), spans in primary.items() if _covers(spans, a, b)
+                assembly
+                for (assembly, _), spans in primary.items()
+                if _covers(spans, a, b)
             }
             projected = {k for k, spans in anchors.items() if _covers(spans, a, b)}
             # An anchor can supply at most one missing vote. A study genome
             # used in both roles cannot vote for itself or be counted twice.
             independent = (
-                {_sample_taxon(k, guide) for k in projected} - expected - {own}
+                {_sample_assembly(k, guide) for k in projected} - expected - {own}
             )
             supported = (
                 len(expected) >= 2 and len(expected) + bool(independent) >= minimum
@@ -114,7 +116,7 @@ def _review_frame(name, row, selected, guide, minimum):
                 dict(
                     input_nt=[a, b],
                     trimmed_nt=[offset + a - left, offset + b - left],
-                    expected_taxa=sorted(expected),
+                    expected_samples=sorted(expected),
                     anchors=sorted(projected),
                     shifted_representatives=active,
                     shifted_discarded=removed,

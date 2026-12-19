@@ -61,7 +61,7 @@ _PATH_COLUMNS = (
     "seqid_map",
 )
 _MODELS = (
-    "sample",
+    "assembly",
     "model_id",
     "gene_id",
     "contig",
@@ -401,7 +401,7 @@ def _organelle_rows(name, organelles, on_contig, item, keep):
         )
         rows.append(
             dict(
-                sample=name,
+                assembly=name,
                 seqid=seqid,
                 kind=kind,
                 evidence=evidence,
@@ -629,7 +629,7 @@ def run_extract(args):
     base = samples.parent
     tasks, supplied, plan = [], [], {}
     for row in rows:
-        name = row.get("sample") or row["taxon"]
+        name = row["assembly"]
         if name in plan:
             raise TwigError(f"{samples}: repeated sample {name}")
         paths = {
@@ -688,7 +688,7 @@ def run_extract(args):
         output / "derived",
     )
     receipt = dict(
-        format="twig-ingest-v1",
+        format="twig-ingest-v2",
         twig_version=__version__,
         created=_now(),
         command=getattr(args, "_command", None),
@@ -794,7 +794,7 @@ def run_extract(args):
             for kind, entry in report.items():
                 for record, status in entry.get("records", ()):
                     record_rows.append(
-                        dict(sample=name, file=kind, record_id=record, status=status)
+                        dict(assembly=name, file=kind, record_id=record, status=status)
                     )
                 if entry["removed"]:
                     logger.info(
@@ -848,7 +848,7 @@ def run_extract(args):
             "{} organelle contigs {} in {} samples; see {}",
             len(contig_rows),
             "kept (--keep-organelles)" if keep else "removed",
-            len({row["sample"] for row in contig_rows}),
+            len({row["assembly"] for row in contig_rows}),
             output / "review" / "organelles.tsv",
         )
     out_fields = list(fields)
@@ -960,7 +960,7 @@ def run_extract(args):
             receipt["samples"][name] = entry
             writer.writerow(row)
     write_parent_report(work / "review" / "parent-maps.tsv", parent_rows)
-    receipt["parent_maps"] = {row["sample"]: row["status"] for row in parent_rows}
+    receipt["parent_maps"] = {row["assembly"]: row["status"] for row in parent_rows}
     checks = check_inputs(work, manifest, args.workers)
     # Later commands verify these hashes instead of re-checking every file.
     # Reuse digests computed above so large genomes are hashed once.

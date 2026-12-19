@@ -130,10 +130,15 @@ def _review_fragments(
         reference_ends = set()
         # Require high local identity as well as aligned coverage on the flanks
         # of this very interval. A high overall bit score can come from a remote domain.
-        for taxon, name, is_reference, ends, trace in subjects:
-            if taxon == own:
+        for assembly, name, is_reference, ends, trace in subjects:
+            if assembly == own:
                 continue
-            key = (taxon, name, trace.frame, "reference" if is_reference else "family")
+            key = (
+                assembly,
+                name,
+                trace.frame,
+                "reference" if is_reference else "family",
+            )
             paired, _ = trace.counts(a, b)
             anchored = (side == "left" or _strong(trace, *left)) and (
                 side == "right" or _strong(trace, *right)

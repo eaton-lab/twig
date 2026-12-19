@@ -447,7 +447,7 @@ def _align_to_backbone(
                 for name, sequence in aligned.items()
             }
             # An addition consisting entirely of gaps or uncalled bases
-            # cannot represent a taxon in the projected alignment.
+            # cannot represent a assembly in the projected alignment.
             for name in additions.keys() & aligned.keys():
                 if not set(aligned[name]) & set("ACGT"):
                     projected_out.append(name)

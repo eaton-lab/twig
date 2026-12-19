@@ -14,8 +14,8 @@ from twig.seqlab.family_workflow import _locked_path
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
 
-_REQUIRED = "family taxon pid parent parent_type source_contig post disposition gene protein aa_start aa_end aa_target_len"
-_PAIR = "orthogroup taxon reference_gene reference_protein first_id second_id first_parent second_parent first_transcript second_transcript first_start first_end second_start second_end overlap_aa second_outside_aa second_overlap_fraction baseline_alignment_sha256".split()
+_REQUIRED = "family assembly pid parent parent_type source_contig post disposition gene protein aa_start aa_end aa_target_len"
+_PAIR = "orthogroup assembly reference_gene reference_protein first_id second_id first_parent second_parent first_transcript second_transcript first_start first_end second_start second_end overlap_aa second_outside_aa second_overlap_fraction baseline_alignment_sha256".split()
 _COPY = "orthogroup protein_id retained_copy_status retained_copy_decision retained_copy_reason baseline_alignment_sha256 evidence_reference".split()
 
 
@@ -25,7 +25,7 @@ def _pairs(rows, kinds):
     seen = set()
     retained = defaultdict(set)
     for r in rows:
-        g, p, t = r["family"], r["pid"], r["taxon"]
+        g, p, t = r["family"], r["pid"], r["assembly"]
         if not GROUP_LABEL.fullmatch(g) or not p or p in seen or t not in kinds:
             raise TwigError(f"Invalid placement identity: {g}/{t}/{p}")
         seen.add(p)
@@ -66,7 +66,7 @@ def _pairs(rows, kinds):
             pairs.append(
                 dict(
                     orthogroup=g,
-                    taxon=t,
+                    assembly=t,
                     reference_gene=gene,
                     reference_protein=protein,
                     first_id=a[1],
@@ -151,8 +151,8 @@ def _report(review: Path, output: Path) -> Path:
                     pairs=len(pairs),
                     flagged_copies=len(copies),
                     families_flagged=len(pins),
-                    family_taxon_combinations=len(
-                        {(p["orthogroup"], p["taxon"]) for p in pairs}
+                    family_assembly_combinations=len(
+                        {(p["orthogroup"], p["assembly"]) for p in pairs}
                     ),
                     files={f.name: _sha256(f) for f in sorted(work.iterdir())},
                 ),

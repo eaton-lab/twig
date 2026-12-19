@@ -69,7 +69,7 @@ def _inputs(path):
             (
                 "reference_id",
                 "family_id",
-                "taxon_id",
+                "sample_id",
                 "assembly_release",
                 "annotation_release",
                 "protein_fasta",
@@ -178,7 +178,7 @@ def _originals(cases, run, retain):
         run.manifest["parent_run_ids"].append(manifest["run_id"])
         for name in ("manifest.json", "inputs.lock.json", "loci.jsonl"):
             retain(root / name, "original_validation_" + name, name != "loci.jsonl")
-        locked = json.loads((root / "inputs.lock.json").read_text())["taxa"]
+        locked = json.loads((root / "inputs.lock.json").read_text())["samples"]
         wanted = {c["source_model_id"] for c in requested}
         records = {}
         with (root / "loci.jsonl").open() as stream:
@@ -199,7 +199,7 @@ def _originals(cases, run, retain):
                 for row in locked
                 if all(
                     row.get(k) == entity.get(k)
-                    for k in ("taxon_id", "assembly_release", "annotation_release")
+                    for k in ("sample_id", "assembly_release", "annotation_release")
                 )
             ]
             if len(matched) != 1 or any(
@@ -320,7 +320,7 @@ def _recover(
         "reference_identities": [
             {
                 k: r[k]
-                for k in ("reference_id", "family_id", "taxon_id", "source_model_id")
+                for k in ("reference_id", "family_id", "sample_id", "source_model_id")
             }
             for _, r in sorted(refs.items())
         ],
@@ -350,7 +350,7 @@ def _recover(
         for model in models:
             model.update(
                 assembly_id=original["entity"]["assembly_id"],
-                taxon_id=original["entity"]["taxon_id"],
+                sample_id=original["entity"]["sample_id"],
                 reference_id=refs[model["query_id"]]["reference_id"],
                 candidate_id="cache-validation",
             )
@@ -398,7 +398,7 @@ def _recover(
         model.update(
             case_id=case["case_id"],
             family_id=case["family_id"],
-            taxon_id=original["entity"]["taxon_id"],
+            sample_id=original["entity"]["sample_id"],
             assembly_id=original["entity"]["assembly_id"],
             assembly_release=original["entity"]["assembly_release"],
             annotation_release=original["entity"]["annotation_release"],
@@ -485,16 +485,16 @@ def run_locus_context(args) -> Path:
         data = _inputs(args.manifest.resolve())
         originals, locks = _originals(data["cases"], run, retain)
         cases = data["cases"]
-        if args.taxa != "all":
-            retain(Path(args.taxa), "taxon_selection")
-            selected = set(Path(args.taxa).read_text().split())
-            known = {r["entity"]["taxon_id"] for r in originals.values()}
+        if args.samples != "all":
+            retain(Path(args.samples), "assembly_selection")
+            selected = set(Path(args.samples).read_text().split())
+            known = {r["entity"]["sample_id"] for r in originals.values()}
             if not selected or selected - known:
-                raise TwigError("Invalid contextual taxon selection")
+                raise TwigError("Invalid contextual assembly selection")
             cases = [
                 c
                 for c in cases
-                if originals[c["case_id"]]["entity"]["taxon_id"] in selected
+                if originals[c["case_id"]]["entity"]["sample_id"] in selected
             ]
         for attachment in data["supporting_evidence"]:
             path = Path(attachment["path"])
@@ -548,7 +548,7 @@ def run_locus_context(args) -> Path:
                 q: r
                 for q, r in references.items()
                 if r["family_id"] == case["family_id"]
-                and r["taxon_id"] != originals[cid]["entity"]["taxon_id"]
+                and r["sample_id"] != originals[cid]["entity"]["sample_id"]
             }
         windows, problems = _windows(
             cases, originals, locks, max(v["flank"] for v in variants), retain
@@ -604,7 +604,7 @@ def run_locus_context(args) -> Path:
             for variant in variants:
                 request = {
                     **case,
-                    "taxon_id": original["entity"]["taxon_id"],
+                    "sample_id": original["entity"]["sample_id"],
                     "variant": variant["name"],
                     "original_cds_id": original["cds_id"],
                     "original_protein_id": original["protein_id"],
@@ -622,7 +622,7 @@ def run_locus_context(args) -> Path:
                         r["reference_id"]
                         for r in references.values()
                         if r["family_id"] == case["family_id"]
-                        and r["taxon_id"] == original["entity"]["taxon_id"]
+                        and r["sample_id"] == original["entity"]["sample_id"]
                     ),
                     "analysis_eligibility": "unchanged",
                     "candidate_count": 0,
@@ -743,7 +743,7 @@ def run_locus_context(args) -> Path:
         fields = [
             "case_id",
             "family_id",
-            "taxon_id",
+            "sample_id",
             "source_model_id",
             "source_sequence_id",
             "original_cds_id",

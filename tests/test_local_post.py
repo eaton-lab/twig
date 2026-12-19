@@ -42,12 +42,12 @@ def test_terminal_and_disruption():
     assert all(len(s) % 3 == 0 for s in masked.values())
 
 
-def test_taxa_order_and_abstention():
+def test_samples_order_and_abstention():
     rows = _rows()
     assert _screen(dict(reversed(rows.items())), {}) == _screen(rows, {})
     assert (
         _screen(rows, {f"T{i}": "same" for i in range(8)})["reason"]
-        == "insufficient_taxa"
+        == "insufficient_samples"
     )
     assert (
         _screen({n: s[120:192] for n, s in rows.items()}, {})["blocks"][0]["reason"]

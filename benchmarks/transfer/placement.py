@@ -164,7 +164,7 @@ def _alignment_scores(root, arms, partial=False, confirm=False):
     for row in _read(root / "data/inputs/samples.tsv"):
         source.update(
             {
-                row["taxon"] + "__" + k: v
+                row["assembly"] + "__" + k: v
                 for k, v in _fasta(root / "data/inputs" / row["cds"]).items()
             }
         )
@@ -299,7 +299,7 @@ def _alignment_scores(root, arms, partial=False, confirm=False):
                         arm=arm,
                         family=c["family"],
                         protein=n,
-                        taxon=c["taxon"],
+                        assembly=c["assembly"],
                         locus=c["locus"],
                         observation=c["observation"],
                         pre=int(n in aln),

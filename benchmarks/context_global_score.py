@@ -32,13 +32,15 @@ def _fold(g):
     )
 
 
-def _sizes(labels, taxa):
-    """Count biological taxa per cluster regardless of the number of copies."""
-    keys = np.unique(labels.astype(np.int64) * len(np.unique(taxa)) + taxa)
-    return np.bincount(keys // len(np.unique(taxa)), minlength=len(labels))
+def _sizes(labels, present_samples):
+    """Count samples per cluster regardless of the number of copies."""
+    keys = np.unique(
+        labels.astype(np.int64) * len(np.unique(present_samples)) + present_samples
+    )
+    return np.bincount(keys // len(np.unique(present_samples)), minlength=len(labels))
 
 
-def _signal(block, taxon_counts, idx):
+def _signal(block, assembly_counts, idx):
     """Keep the focal copy with its distant match, native alternative and related hit."""
     q, d, n, r = block[idx].T
     linked = q == d
@@ -48,7 +50,7 @@ def _signal(block, taxon_counts, idx):
         pair=linked,
         trio=native,
         complete=complete,
-        eligible=complete & (taxon_counts[q] >= 6),
+        eligible=complete & (assembly_counts[q] >= 6),
     )
 
 
@@ -93,9 +95,9 @@ def _sweep(root, run, evidence, out):
     with members.open() as f:
         for row in csv.DictReader(f, delimiter="\t"):
             names.append(row["protein_id"])
-            samples.append(row["taxon"])
+            samples.append(row["assembly"])
             families.append(row["orthogroup"])
-    taxa = np.unique(samples, return_inverse=True)[1]
+    present_samples = np.unique(samples, return_inverse=True)[1]
 
     def load(r):
         path = _checked(run / f"{r['inflation']}.npy", r["sha256"])
@@ -111,10 +113,10 @@ def _sweep(root, run, evidence, out):
 
     base = load(next(r for r in info["grid"] if r["inflation"] == 1.2))
     sizes = np.bincount(base, minlength=len(names))
-    eligible = _sizes(base, taxa) >= 6
+    eligible = _sizes(base, present_samples) >= 6
     chosen = np.flatnonzero(eligible)
     if len(chosen) != 11016:
-        raise TwigError("Baseline taxon coverage changed")
+        raise TwigError("Baseline assembly coverage changed")
     by_size = defaultdict(list)
     for i in chosen:
         for tag in ("all", _bin(sizes[i])):
@@ -134,7 +136,7 @@ def _sweep(root, run, evidence, out):
         [[int(c[k]) for k in ("query", "distant", "native", "relative")] for c in cases]
     )
     folds = np.array([_fold(families[i]) for i in idx[:, 0]])
-    baseline = _signal(base, _sizes(base, taxa), idx)["eligible"]
+    baseline = _signal(base, _sizes(base, present_samples), idx)["eligible"]
     strata = defaultdict(list)
     for j, i in enumerate(idx[:, 0]):
         for tag in (
@@ -151,8 +153,8 @@ def _sweep(root, run, evidence, out):
     for r in info["grid"]:
         value = r["inflation"]
         labels = load(r)
-        ntaxa = _sizes(labels, taxa)
-        ok = ntaxa[labels] >= 6
+        nsamples = _sizes(labels, present_samples)
+        ok = nsamples[labels] >= 6
         orig = eligible[base]
         merged = np.zeros(len(names), dtype=bool)
         split = np.zeros(len(names), dtype=bool)
@@ -162,12 +164,12 @@ def _sweep(root, run, evidence, out):
         global_stats.append(
             dict(
                 **r,
-                eligible=int((ntaxa >= 6).sum()),
+                eligible=int((nsamples >= 6).sum()),
                 eligible_proteins=int(ok.sum()),
                 lost=int((orig & ~ok).sum()),
                 gained=int((ok & ~orig).sum()),
                 split=int(split[chosen].sum()),
-                mixed=int(merged[ntaxa >= 6].sum()),
+                mixed=int(merged[nsamples >= 6].sum()),
             )
         )
         ratios = []
@@ -184,7 +186,7 @@ def _sweep(root, run, evidence, out):
         retained = np.bincount(base[ok], minlength=len(names))
         mixed = np.bincount(base[merged[labels]], minlength=len(names))
         for (tag, fold), which in strata.items():
-            measures = _signal(labels, ntaxa, idx[which])
+            measures = _signal(labels, nsamples, idx[which])
             kept = measures["eligible"]
             was = baseline[which]
             signals.append(
@@ -227,7 +229,7 @@ def _sweep(root, run, evidence, out):
                     split=int(split[i]),
                 )
             )
-        for j, v in enumerate(_signal(labels, ntaxa, idx)["eligible"]):
+        for j, v in enumerate(_signal(labels, nsamples, idx)["eligible"]):
             cases[j][str(value)] = int(v)
     for j, c in enumerate(cases):
         c["fold"] = folds[j]

@@ -11,7 +11,7 @@ from twig.seqlab.align_cds import run_align_cds
 from twig.seqlab.align_post import run_align_post
 from twig.seqlab.homology_preview import _preview
 
-from .selection_panel import MODES, TAXON_MAP
+from .selection_panel import MODES, ASSEMBLY_MAP
 from .placement import _fasta
 from .score import _read
 from .simulate import _digest
@@ -31,7 +31,7 @@ def _align(job):
     )
     prefix = folder / "filtered"
     opts = ["-i", raw, "-o", prefix]
-    policy = dict(min_taxa=6, taxon_map=TAXON_MAP)
+    policy = dict(min_samples=6, assembly_map=ASSEMBLY_MAP)
     result = _adaptive_post(
         run_align_post, get_parser_align_post, opts, prefix, raw, policy
     )

@@ -22,11 +22,11 @@ def _alignment_advisory(seqs, copies):
             "status": "unassessed",
             "reason": "Alignment exceeds the interactive pair-comparison budget.",
         }
-    return _screen(tuple((p, copies[p]["taxon"], seqs[p]) for p in sorted(seqs)))
+    return _screen(tuple((p, copies[p]["assembly"], seqs[p]) for p in sorted(seqs)))
 
 
-def _local_windows(aa, counts, matches, different, taxa, names):
-    """Compare each interval with two other taxa chosen using only its flanks."""
+def _local_windows(aa, counts, matches, different, samples, names):
+    """Compare each interval with two other samples chosen using only its flanks."""
     width = aa.shape[1]
     windows = []
     assessed = 0
@@ -45,7 +45,7 @@ def _local_windows(aa, counts, matches, different, taxa, names):
             peers = peers[np.lexsort((-outside[i, peers], -outer_id[i, peers]))]
             if not len(peers):
                 continue
-            second = peers[taxa[peers] != taxa[peers[0]]]
+            second = peers[samples[peers] != samples[peers[0]]]
             if not len(second):
                 continue
             pair = [peers[0], second[0]]
@@ -84,7 +84,7 @@ def _pairs(aa):
     return shared, matches
 
 
-def _separated(valid, different, counts, identity, lengths, taxa, names):
+def _separated(valid, different, counts, identity, lengths, samples, names):
     """Describe internally similar components with measured cross-component identity."""
     edges = (
         valid
@@ -95,7 +95,7 @@ def _separated(valid, different, counts, identity, lengths, taxa, names):
     components = []
     for label in np.unique(labels):
         indices = np.flatnonzero(labels == label)
-        if len(indices) < 3 or len(set(taxa[indices])) < 2:
+        if len(indices) < 3 or len(set(samples[indices])) < 2:
             continue
         mesh = np.ix_(indices, indices)
         within = identity[mesh][valid[mesh]]
@@ -118,7 +118,7 @@ def _separated(valid, different, counts, identity, lengths, taxa, names):
                     groups[number] = dict(
                         id=number + 1,
                         copies=[names[j] for j in idx],
-                        taxa=len(set(taxa[idx])),
+                        samples=len(set(samples[idx])),
                         within=within,
                     )
             splits.append(dict(first=a + 1, second=b + 1, identity=median))
@@ -127,9 +127,9 @@ def _separated(valid, different, counts, identity, lengths, taxa, names):
 
 @lru_cache(maxsize=4)
 def _screen(rows):
-    """Cache evidence by actual sequences, IDs and taxa across repeated family reads."""
-    names, taxa, nt = zip(*rows, strict=True)
-    taxa = np.array(taxa)
+    """Cache evidence by actual sequences, IDs and samples across repeated family reads."""
+    names, samples, nt = zip(*rows, strict=True)
+    samples = np.array(samples)
     # Unknowns, stops, gaps and MACSE markers contribute no callable AA.
     aa = np.array(
         [
@@ -142,19 +142,19 @@ def _screen(rows):
         dtype=np.uint8,
     )
     counts, matches = _pairs(aa)
-    diff = taxa[:, None] != taxa[None, :]
+    diff = samples[:, None] != samples[None, :]
     valid = (counts >= 30) & diff
     if not valid.any():
         return {
             "status": "unassessed",
-            "reason": "No cross-taxon pair shares 30 callable codons.",
+            "reason": "No cross-assembly pair shares 30 callable codons.",
         }
     identity = matches / np.maximum(1, counts)
     median = float(np.median(identity[np.triu(valid, 1)]))
     groups, splits = _separated(
-        valid, diff, counts, identity, (aa != 0).sum(1), taxa, names
+        valid, diff, counts, identity, (aa != 0).sum(1), samples, names
     )
-    windows, assessed = _local_windows(aa, counts, matches, diff, taxa, names)
+    windows, assessed = _local_windows(aa, counts, matches, diff, samples, names)
     return dict(
         status="assessed",
         coordinates="1-based inclusive filtered alignment codons",

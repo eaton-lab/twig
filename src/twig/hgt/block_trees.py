@@ -36,13 +36,13 @@ def _parents(path, wanted=None):
 def _queries(args, genes, samples, root):
     """Select one reproducible protein per local model while retaining unlinked models."""
     queries = []
-    for taxon in sorted({r["taxon"] for r in genes}):
-        rows = [r for r in genes if r["taxon"] == taxon]
+    for assembly in sorted({r["assembly"] for r in genes}):
+        rows = [r for r in genes if r["assembly"] == assembly]
         parents = _parents(
-            _maps(args.parent_maps, taxon), {(r["contig"], r["gene"]) for r in rows}
+            _maps(args.parent_maps, assembly), {(r["contig"], r["gene"]) for r in rows}
         )
         choices = defaultdict(list)
-        for h, s in _unique_fasta(samples[taxon][0]["pep"]):
+        for h, s in _unique_fasta(samples[assembly][0]["pep"]):
             pid = h.split()[0]
             if parents.get(pid) and s.rstrip("*"):
                 choices[parents[pid]].append((pid, s.rstrip("*")))
@@ -54,7 +54,7 @@ def _queries(args, genes, samples, root):
             queries.append(
                 dict(
                     query=f"q{len(queries)+1:02}",
-                    taxon=taxon,
+                    assembly=assembly,
                     gene=r["gene"],
                     role=r["role"],
                     protein=pid,
@@ -67,12 +67,12 @@ def _queries(args, genes, samples, root):
     return queries
 
 
-def _search_taxon(args, root, samples, taxon, baits):
+def _search_assembly(args, root, samples, assembly, baits):
     """Search one proteome and cap paralog sampling after grouping transcript isoforms."""
-    wd = root / "search" / taxon
+    wd = root / "search" / assembly
     wd.mkdir(parents=True)
-    pep = samples[taxon][0]["pep"]
-    mp = _maps(args.parent_maps, taxon)
+    pep = samples[assembly][0]["pep"]
+    mp = _maps(args.parent_maps, assembly)
     hits = _protein_search(args, wd, pep, root / "baits.fa")
     parents = _parents(mp)
     keep = set()
@@ -101,10 +101,10 @@ def _search_taxon(args, root, samples, taxon, baits):
         if h.split()[0] in keep
     }
     return (
-        taxon,
+        assembly,
         (query_hits, seqs),
         dict(
-            taxon=taxon,
+            assembly=assembly,
             pep=str(pep),
             pep_sha256=digest_file(pep),
             parent_map=str(mp),
@@ -116,8 +116,8 @@ def _search_taxon(args, root, samples, taxon, baits):
 def _affinity(tree, tips, focal, donor, local):
     """Inspect both sides of every unrooted edge, retaining the nearest mixed split."""
     all_tips = set(tips)
-    donors = {k for k, v in tips.items() if v["taxon"] == donor}
-    if tips[focal]["taxon"] == donor:
+    donors = {k for k, v in tips.items() if v["assembly"] == donor}
+    if tips[focal]["assembly"] == donor:
         return "query_belongs_to_affinity_assembly", "", ""
     options = []
     for node in tree:
@@ -161,10 +161,10 @@ def _assess_tree(path, tips, focal, donor, local):
 def _neighbor_trees(args, root, samples, genes):
     """Build independent per-bait alignments and retain the evidence for every disposition."""
     queries = _queries(args, genes, samples, root)
-    baits = {(q["taxon"], q["protein"]) for q in queries if q["protein"]}
+    baits = {(q["assembly"], q["protein"]) for q in queries if q["protein"]}
 
     def work(t):
-        return _search_taxon(args, root, samples, t, {p for s, p in baits if s == t})
+        return _search_assembly(args, root, samples, t, {p for s, p in baits if s == t})
 
     panel = {t: t for t in sorted(samples)} if baits else {}
     results = _run_items(
@@ -173,7 +173,7 @@ def _neighbor_trees(args, root, samples, genes):
     db = {t: data for t, data, _ in results}
     _table(
         root / "search-inputs.tsv",
-        "taxon pep pep_sha256 parent_map parent_sha256",
+        "assembly pep pep_sha256 parent_map parent_sha256",
         [r for _, _, r in results],
     )
 
@@ -189,23 +189,23 @@ def _neighbor_trees(args, root, samples, genes):
             for pid, gene, score in selected:
                 tip = f"t{len(tips)+1:03}"
                 tips[tip] = dict(
-                    tip=tip, taxon=t, protein=pid, gene=gene, bitscore=score
+                    tip=tip, assembly=t, protein=pid, gene=gene, bitscore=score
                 )
                 fasta.append(f">{tip}\n{seqs[pid]}\n")
                 if (t, pid) in baits:
                     local.add(tip)
-                if (t, pid) == (q["taxon"], q["protein"]):
+                if (t, pid) == (q["assembly"], q["protein"]):
                     focal = tip
-        _table(wd / "tips.tsv", "tip taxon protein gene bitscore", tips.values())
+        _table(wd / "tips.tsv", "tip assembly protein gene bitscore", tips.values())
         (wd / "homologs.fa").write_text("".join(fasta))
-        taxa = {v["taxon"] for v in tips.values()}
-        donor_hits = sum(v["taxon"] == args.affinity_assembly for v in tips.values())
+        tip_samples = {v["assembly"] for v in tips.values()}
+        donor_hits = sum(v["assembly"] == args.affinity_assembly for v in tips.values())
         support, members, tree = "", "", ""
         if not q["protein"]:
             state = "no_linked_protein"
         elif not focal:
             state = "unassessed_missing_query_hit"
-        elif len(tips) < 4 or len(taxa) < 3:
+        elif len(tips) < 4 or len(tip_samples) < 3:
             state = "insufficient_sampling"
         else:
             _run(
@@ -234,9 +234,9 @@ def _neighbor_trees(args, root, samples, genes):
         return {
             **{k: v for k, v in q.items() if k != "sequence"},
             "tips": len(tips),
-            "taxa": len(taxa),
+            "samples": len(tip_samples),
             "donor_tips": donor_hits,
-            "capped_taxa": ",".join(capped),
+            "capped_samples": ",".join(capped),
             "finding": state,
             "sh_local": support,
             "split_tips": members,
@@ -252,7 +252,7 @@ def _neighbor_trees(args, root, samples, genes):
     )
     _table(
         root / "neighbor-trees.tsv",
-        "query taxon gene role protein tips taxa donor_tips capped_taxa finding sh_local split_tips tree",
+        "query assembly gene role protein tips samples donor_tips capped_samples finding sh_local split_tips tree",
         rows,
     )
     return rows

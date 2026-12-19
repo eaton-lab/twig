@@ -9,7 +9,7 @@ from loguru import logger
 
 from twig.locus.annotation import _translate
 from twig.seqlab.adaptive_enrichment import _extend
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.core_frames import _enrich_frames, _review_frame
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, record_stage
@@ -59,25 +59,25 @@ def _guide(options, members, policy):
     """Identify reliable loci before pretrim and restrict to surviving representatives later."""
     core = []
     for pid, row in members.items():
-        if row["taxon"] in options["hold"] or row["support"] == "review":
+        if row["assembly"] in options["hold"] or row["support"] == "review":
             continue
         if row.get("native_group") or row["rank"] >= 2:
             core.append(pid)
-    return dict(options, core=sorted(core), taxon_map=policy.get("taxon_map", {}))
+    return dict(options, core=sorted(core), assembly_map=policy.get("assembly_map", {}))
 
 
-def _profile(msa, taxa, minimum):
-    """Build a consensus with at most one observation per biological taxon per column."""
+def _profile(msa, samples, minimum):
+    """Build a consensus with at most one observation per sample per column."""
     names = list(msa)
-    quorum = max(minimum, (len({taxa[n] for n in names}) + 1) // 2)
+    quorum = max(minimum, (len({samples[n] for n in names}) + 1) // 2)
     profile = []
     for col in zip(*msa.values(), strict=True):
         residues = defaultdict(set)
         for name, aa in zip(names, col):
             if aa != "-":
-                residues[taxa[name]].add(aa)
-        # Different copies of one taxon can disagree. In that case that
-        # taxon abstains instead of choosing the most frequent isoform.
+                residues[samples[name]].add(aa)
+        # Different copies of one assembly can disagree. In that case that
+        # assembly abstains instead of choosing the most frequent isoform.
         counts = Counter(next(iter(r)) for r in residues.values() if len(r) == 1)
         total = sum(counts.values())
         winner = None
@@ -135,19 +135,19 @@ def _scoring_protein(row):
     return "".join(residues).replace("*", "X")
 
 
-def _screen_additions(expanded, taxa, guide, settings, method, decisions):
-    """Score each backend on the core alone, without votes from the query taxon."""
+def _screen_additions(expanded, samples, guide, settings, method, decisions):
+    """Score each backend on the core alone, without votes from the query assembly."""
     profiles = {}
-    keep = set(taxa)
-    biological = set(taxa.values())
+    keep = set(samples)
+    biological = set(samples.values())
     for name in expanded:
-        if name in taxa:
+        if name in samples:
             continue
-        own = _sample_taxon(name, guide)
+        own = _sample_assembly(name, guide)
         key = own if own in biological else None
         if key not in profiles:
-            peers = {n: expanded[n] for n in taxa if taxa[n] != key}
-            profiles[key] = _profile(peers, taxa, settings["backbone-min-samples"])
+            peers = {n: expanded[n] for n in samples if samples[n] != key}
+            profiles[key] = _profile(peers, samples, settings["backbone-min-samples"])
         decision = _assess(
             expanded[name], profiles[key], settings["backbone-min-sites"], guide, method
         )
@@ -209,8 +209,8 @@ def _extend_core(
     """Place both sets against the same core and preserve their raw codons."""
     from twig.seqlab.protein_alignment import _project
 
-    taxa = {n: _sample_taxon(n, guide) for n in msa}
-    profile = _profile(msa, taxa, settings["backbone-min-samples"])
+    samples = {n: _sample_assembly(n, guide) for n in msa}
+    profile = _profile(msa, samples, settings["backbone-min-samples"])
     if sum(x is not None for x in profile) < settings["backbone-min-sites"]:
         return {}, "insufficient_informative_core"
 
@@ -223,7 +223,7 @@ def _extend_core(
     if ordinary:
         expanded = _extend(msa, ordinary, "addfragments", work)
         keep = _screen_additions(
-            expanded, taxa, guide, settings, "addfragments", decisions
+            expanded, samples, guide, settings, "addfragments", decisions
         )
         mafft = _project({n: records[n] for n in expanded if n in keep}, expanded)
     if pending:
@@ -231,7 +231,9 @@ def _extend_core(
         for name, reason in excluded.items():
             decisions[name] = dict(placed_by="excluded", reason=reason)
         translated = {n: _scoring_protein(row) for n, row in placed.items()}
-        keep = _screen_additions(translated, taxa, guide, settings, "macse", decisions)
+        keep = _screen_additions(
+            translated, samples, guide, settings, "macse", decisions
+        )
         macse = {n: row for n, row in placed.items() if n in keep}
 
     combined = _merge_placements(core, mafft, macse)
@@ -290,15 +292,15 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
         else:
             additions[name] = protein
 
-    taxa = {n: _sample_taxon(n, guide) for n in core}
+    samples = {n: _sample_assembly(n, guide) for n in core}
     with TemporaryDirectory(dir=args.outpath.parent, prefix=".twig-core-") as temp:
         work = Path(temp)
         reason = None
-        if len(set(taxa.values()) - {""}) < min_samples:
-            reason = "too_few_independent_core_taxa"
+        if len(set(samples.values()) - {""}) < min_samples:
+            reason = "too_few_independent_core_samples"
         else:
             msa = _protein_msa(core, work)
-            if not _shared_backbone(msa, taxa, min_samples, min_sites):
+            if not _shared_backbone(msa, samples, min_samples, min_sites):
                 reason = "insufficient_shared_core"
             else:
                 projected, reason = _extend_core(
@@ -343,9 +345,9 @@ def _align_core(args, records, flags, guide, settings, source_sha, evidence_sha,
             fallback=None,
             hybrid_settings=settings,
             core_first={
-                k: v for k, v in guide.items() if k not in {"core", "taxon_map"}
+                k: v for k, v in guide.items() if k not in {"core", "assembly_map"}
             },
-            core_taxa=len(set(taxa.values())),
+            core_samples=len(set(samples.values())),
             core_rows=len(core),
             rejection=reason,
             input_sha256=source_sha,

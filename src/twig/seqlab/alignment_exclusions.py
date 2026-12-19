@@ -73,18 +73,18 @@ def _write_exclusions(root, groups):
                 os.unlink(temp)
 
 
-def _coverage(policy, taxa):
-    taxa = {policy.get("taxon_map", {}).get(t, t) for t in taxa}
+def _coverage(policy, samples):
+    samples = {policy.get("assembly_map", {}).get(t, t) for t in samples}
     if "coverage_groups" in policy:
         rules = {
-            name: (v["min_samples"], set(v["taxa"]))
+            name: (v["min_samples"], set(v["samples"]))
             for name, v in policy["coverage_groups"].items()
         }
-        observed, failed = _coverage_counts(taxa, rules)
+        observed, failed = _coverage_counts(samples, rules)
         return dict(observed=observed, failed=failed)
     return dict(
-        observed={"all": len(taxa)},
-        failed=[] if len(taxa) >= policy["min_samples"] else ["all"],
+        observed={"all": len(samples)},
+        failed=[] if len(samples) >= policy["min_samples"] else ["all"],
     )
 
 
@@ -100,7 +100,7 @@ def _codon_range(target, count):
 def _excluded_copies(entries, copies):
     samples = {target for scope, target in entries if scope == "sample"}
     return {target for scope, target in entries if scope == "full"} | {
-        pid for pid, row in copies.items() if row["taxon"] in samples
+        pid for pid, row in copies.items() if row["assembly"] in samples
     }
 
 

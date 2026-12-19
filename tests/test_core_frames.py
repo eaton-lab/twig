@@ -40,7 +40,7 @@ def test_discarded_target_needs_independent_expected_support():
     row, selected = _example()
 
     def route(aliases=None):
-        return _review_frame("A__1", row, selected, {"taxon_map": aliases or {}}, 3)[
+        return _review_frame("A__1", row, selected, {"assembly_map": aliases or {}}, 3)[
             "route"
         ]
 
@@ -185,10 +185,10 @@ def test_independent_insertions_and_terminal_stop():
 
 @pytest.mark.parametrize("method", ["macse", "addfragments"])
 def test_fixed_core_scoring_excludes_other_additions_and_masked_codons(method):
-    taxa = {n + "__1": n for n in "ABC"}
+    samples = {n + "__1": n for n in "ABC"}
     settings = {"backbone-min-sites": 2, "backbone-min-samples": 3}
-    guide = {"overlap": 0.5, "identity": 0.4, "taxon_map": {"alias": "A"}}
-    expanded = dict.fromkeys(taxa, "MAAAAA--")
+    guide = {"overlap": 0.5, "identity": 0.4, "assembly_map": {"alias": "A"}}
+    expanded = dict.fromkeys(samples, "MAAAAA--")
     expanded.update(
         {
             "alias__2": "MAAAAA--",
@@ -203,8 +203,8 @@ def test_fixed_core_scoring_excludes_other_additions_and_masked_codons(method):
         expanded["masked"] = _scoring_protein("ATG!ATGCTTAAG!!---TAG---")
         assert expanded["masked"] == "MXAXX---"
     decisions = {}
-    keep = _screen_additions(expanded, taxa, guide, settings, method, decisions)
-    assert keep == {*taxa, "matched"}
+    keep = _screen_additions(expanded, samples, guide, settings, method, decisions)
+    assert keep == {*samples, "matched"}
     assert decisions["matched"]["placed_by"] == method
     assert decisions["alias__2"]["shared"] == 0
     assert decisions["short"]["reason"] == "low_overlap"
@@ -257,7 +257,7 @@ def test_core_reassessment_real_alignment(tmp_path):
     guide = dict(
         method="core-first",
         core=sorted(records.keys() - {"H__1"}),
-        taxon_map={},
+        assembly_map={},
         hold=["H"],
         overlap=0.5,
         identity=0.4,

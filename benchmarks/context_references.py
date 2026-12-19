@@ -15,7 +15,7 @@ from twig.seqlab.family_graph import _read_block
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
-# Pick relatives by taxonomy before measuring which placements succeed.
+# Pick relatives by assemblyomy before measuring which placements succeed.
 _PANEL = {
     "Ipomoea": ("Cuscuta", "Solanum"),
     "Cuscuta": ("Ipomoea", "Solanum"),
@@ -87,7 +87,7 @@ def _trial(root, archive, out):
     _checked(search / "search.json", meta["search_sha256"])
     source, ids, lengths = _load_search(search)
     hits = _hit_index(source)
-    names = [s["taxon"] for s in source["samples"]]
+    names = [s["assembly"] for s in source["samples"]]
     index = {name.split("_")[0]: i for i, name in enumerate(names)}
     if len(index) != len(names):
         raise TwigError("Expected distinct genera in the trial")
@@ -105,7 +105,7 @@ def _trial(root, archive, out):
     with gzip.open(archive / "loci.tsv.gz", "rt") as f:
         for r in csv.DictReader(f, delimiter="\t"):
             for pid in r["proteins"].split(","):
-                sample = r["taxon"]
+                sample = r["assembly"]
                 if (
                     pid in loci[sample]
                     or not pid.startswith(sample + "__")

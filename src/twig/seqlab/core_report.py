@@ -13,7 +13,7 @@ from twig.utils.provenance_schema import digest_file
 _SENSE = frozenset(codon for codon, aa in _TABLE.items() if aa != "*")
 _SCORES = ("shared", "query_sites", "core_sites", "matches", "overlap", "identity")
 _FIELDS = (
-    "orthogroup protein_id taxon flags frame_route frame_reason macse markers "
+    "orthogroup protein_id assembly flags frame_route frame_reason macse markers "
     "partial_codons_1based placed_by placement_reason".split()
     + list(_SCORES)
     + (
@@ -69,8 +69,8 @@ def _rows(root, family):
     ):
         raise TwigError(f"{group}: inconsistent family receipt for core audit")
     selected = {
-        pid: (taxon, post)
-        for _, pid, taxon, pre, post in doc["copies"]
+        pid: (assembly, post)
+        for _, pid, assembly, pre, post in doc["copies"]
         if pre == "retained"
     }
     if not selected and status == "rejected":
@@ -100,14 +100,14 @@ def _rows(root, family):
                 f"{group}: post-filter checksum differs from the tree handoff"
             )
         counts, width = _coverage(post, retained)
-    for pid, (taxon, state) in sorted(selected.items()):
+    for pid, (assembly, state) in sorted(selected.items()):
         name = headers[pid]
         decision = placements[name]
         review = decision.get("frame_review", {})
         row = dict(
             orthogroup=group,
             protein_id=pid,
-            taxon=taxon,
+            assembly=assembly,
             flags=",".join(engine["flags"][name]),
             frame_route=review.get("route"),
             frame_reason=review.get("reason"),

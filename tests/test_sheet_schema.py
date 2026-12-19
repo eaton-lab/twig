@@ -26,14 +26,13 @@ def test_id_and_haplotype_build_assembly_labels():
         ]
     )
     assert not notes
-    assert [r["sample"] for r in rows] == ["s1_h1", "s1_h2", "s2_hap1", "s3"]
-    assert all(r["taxon"] == r["individual"] == r["id"] for r in rows)
-    assert fields[:5] == ["id", "haplotype", "taxon", "sample", "individual"]
+    assert [r["assembly"] for r in rows] == ["s1_h1", "s1_h2", "s2_hap1", "s3"]
+    assert fields[:3] == ["id", "haplotype", "assembly"]
 
 
 def test_unphased_sheets_need_no_internal_sample_column():
     fields, rows, _ = _norm([{"id": "A", "pep": "a"}, {"id": "B", "pep": "b"}])
-    assert "sample" not in fields and rows[0]["taxon"] == "A"
+    assert "haplotype" not in fields and rows[0]["assembly"] == "A"
 
 
 @pytest.mark.parametrize(
@@ -86,7 +85,7 @@ def test_old_phased_sheets_convert_but_never_merge_individuals():
             {"sample": "A2", "taxon": "A", "individual": "v1", "haplotype": "2"},
         ]
     )
-    assert [r["sample"] for r in rows] == ["A_h1", "A_h2"]
+    assert [r["assembly"] for r in rows] == ["A_h1", "A_h2"]
     assert any("'sample' is deprecated" in n for n in notes)
     with pytest.raises(TwigError, match="no longer merges individuals"):
         _norm(
@@ -108,9 +107,9 @@ def test_ingest_accepts_its_own_output(tmp_path):
     first = run_extract(_args(sheet, tmp_path / "one"))
     with first.open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
-    assert [r["sample"] for r in rows] == ["A_h1", "A_h2"]
+    assert [r["assembly"] for r in rows] == ["A_h1", "A_h2"]
     assert (tmp_path / "one" / "derived" / "A_h1.pep.fa.gz").is_file()
     second = run_extract(_args(first, tmp_path / "two"))
     with second.open() as stream:
         again = list(csv.DictReader(stream, delimiter="\t"))
-    assert [r["sample"] for r in again] == ["A_h1", "A_h2"]
+    assert [r["assembly"] for r in again] == ["A_h1", "A_h2"]

@@ -71,7 +71,7 @@ def _build_neighborhoods(args):
                 and parent.get("contig")
                 and parent.get("gene")
             ):
-                bins[item["copies"][p]["taxon"], seq].append(p)
+                bins[item["copies"][p]["assembly"], seq].append(p)
         for (sample, _), copies in bins.items():
             for a, b in combinations(sorted(copies), 2):
                 x, y = parents[a], parents[b]
@@ -155,7 +155,7 @@ def _bound_neighborhoods(record, receipt, item):
                 parent = item["source_parents"].get(p, {})
                 if (
                     p not in item["seqs"]
-                    or item["copies"][p]["taxon"] != sample
+                    or item["copies"][p]["assembly"] != sample
                     or parent.get("kind") != "gff"
                     or parent.get("contig") != contig
                     or parent.get("gene") != gene
@@ -169,7 +169,7 @@ def _bound_neighborhoods(record, receipt, item):
             raise TwigError("Native neighborhood copies are no longer tied")
         parents = [item["source_parents"].get(p, {}) for p in (a, b)]
         if (
-            any(item["copies"][p]["taxon"] != pair["sample"] for p in (a, b))
+            any(item["copies"][p]["assembly"] != pair["sample"] for p in (a, b))
             or any(
                 x.get("kind") != "gff" or not x.get("gene") or not x.get("contig")
                 for x in parents

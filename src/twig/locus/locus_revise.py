@@ -161,15 +161,15 @@ def _load_case(case, base, retain):
         for m in models:
             if (
                 m["assembly_id"] != record["entity"]["assembly_id"]
-                or m["taxon_id"] != record["entity"]["taxon_id"]
+                or m["sample_id"] != record["entity"]["sample_id"]
             ):
                 raise TwigError(
-                    "Recovered model does not match the subject assembly/taxon"
+                    "Recovered model does not match the subject assembly/assembly"
                 )
     elif source["kind"] == "validation_model":
         root, _ = _completed_bundle(base / source["run"], "locus-validate")
         lock = json.loads((root / "inputs.lock.json").read_text())
-        if len(lock["taxa"]) != 1 or lock["taxa"][0]["genetic_code"] != 1:
+        if len(lock["samples"]) != 1 or lock["samples"][0]["genetic_code"] != 1:
             raise TwigError("Revision currently requires nuclear genetic code 1")
         retain(root / "manifest.json", "validation_manifest")
         retain(root / "inputs.lock.json", "validation_inputs")

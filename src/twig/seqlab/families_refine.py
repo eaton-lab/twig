@@ -18,7 +18,7 @@ from twig.seqlab.diamond_pw import _json
 from twig.seqlab.families import _load_search, _read_mcl
 from twig.seqlab.family_context import _checked
 from twig.seqlab.family_graph import _write_graph
-from twig.seqlab.phases import _pool, _taxon_map
+from twig.seqlab.phases import _pool, _assembly_map
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
 
@@ -32,7 +32,7 @@ def _baseline(path, ids):
         for i, (row, pair) in enumerate(
             zip(csv.DictReader(f, delimiter="\t"), ids, strict=True)
         ):
-            if (row["taxon"], row["protein_id"]) != pair:
+            if (row["assembly"], row["protein_id"]) != pair:
                 raise TwigError(
                     "Membership order or protein IDs differ from the search"
                 )
@@ -206,10 +206,10 @@ def _refine(args, out, tmp):
     ):
         raise TwigError("Baseline inventory mismatch")
     base, groups = _baseline(members, ids)
-    mapping = _taxon_map(source.get("assemblies", {}))
+    mapping = _assembly_map(source.get("assemblies", {}))
     samples = [mapping.get(s, s) for s, _ in ids]
     if args.min_samples > len(set(samples)):
-        raise TwigError("--min-samples exceeds the number of biological taxa")
+        raise TwigError("--min-samples exceeds the number of samples")
     clades = _clades(args, set(samples), len(lengths) != len(source["samples"]))
     cache = _cache(args.reuse, rec, n)
     fresh = [v for v in grid if v != original and v not in cache]

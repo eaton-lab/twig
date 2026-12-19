@@ -18,7 +18,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 _SCHEMA = "twig-review-packet-1"
-_COLUMNS = "family decision reason alignment tree sequences taxa nt_columns informative_sites flagged_sequences cases issues".split()
+_COLUMNS = "family decision reason alignment tree sequences samples nt_columns informative_sites flagged_sequences cases issues".split()
 _TRINITY = re.compile(r"(?:TRINITY_)?(DN\d+_c\d+_g\d+)_i\d+(?:\.p\d+)?")
 
 
@@ -42,15 +42,15 @@ def _line(stream, record):
     print(json.dumps(record, sort_keys=True, allow_nan=False), file=stream)
 
 
-def _key(pid, taxon, parent):
+def _key(pid, assembly, parent):
     if parent and parent["kind"] == "gff":
         if parent.get("gene") and parent.get("contig"):
-            return (taxon, "gff", parent["contig"], parent["gene"])
+            return (assembly, "gff", parent["contig"], parent["gene"])
     else:
-        source = _source_id(taxon, pid).removeprefix(taxon + "__")
+        source = _source_id(assembly, pid).removeprefix(assembly + "__")
         if match := _TRINITY.fullmatch(source):
-            return (taxon, "trinity", match[1])
-    return (taxon, "copy", pid)
+            return (assembly, "trinity", match[1])
+    return (assembly, "copy", pid)
 
 
 def _cases(group, item, state, receipt, version):
@@ -64,9 +64,9 @@ def _cases(group, item, state, receipt, version):
     members = defaultdict(list)
     roster = {}
     for pid, seq in seqs.items():
-        taxon = item["copies"][pid]["taxon"]
-        roster[pid] = taxon
-        members[_key(pid, taxon, parents.get(pid))].append(pid)
+        assembly = item["copies"][pid]["assembly"]
+        roster[pid] = assembly
+        members[_key(pid, assembly, parents.get(pid))].append(pid)
     tree = item.get("tree") or {}
     family = item["family"]
     source = family["selected_source"]
@@ -220,7 +220,7 @@ def _packet(args):
                         row["aligned"],
                         row["tree_status"],
                         row["copies"],
-                        row["taxa"],
+                        row["samples"],
                         row["columns"],
                         row["informative"],
                         flagged,

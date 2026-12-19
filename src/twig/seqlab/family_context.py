@@ -106,17 +106,19 @@ def _index(
     maps = json.loads((prepared / "isoform-parents/receipt.json").read_text())[
         "samples"
     ]
-    by_taxon = defaultdict(dict)
+    by_assembly = defaultdict(dict)
     with members.open() as stream:
         for r in csv.DictReader(stream, delimiter="\t"):
             if r["orthogroup"]:
-                by_taxon[r["taxon"]][r["protein_id"]] = r["orthogroup"]
+                by_assembly[r["assembly"]][r["protein_id"]] = r["orthogroup"]
     loci = {}
     summary = []
     with gzip.open(out / "loci.tsv.gz", "xt", compresslevel=2) as dest:
         writer = csv.writer(dest, delimiter="\t", lineterminator="\n")
-        writer.writerow("taxon contig gene start end family proteins neighbors".split())
-        for sample, table in sorted(by_taxon.items()):
+        writer.writerow(
+            "assembly contig gene start end family proteins neighbors".split()
+        )
+        for sample, table in sorted(by_assembly.items()):
             if available is not None and sample not in available:
                 continue
             meta = maps[sample]

@@ -111,7 +111,7 @@ def _tree(folder, path, keep, aliases):
     if tree.ntips != len(_fasta(path)) or set(tree.get_tip_labels()) != set(
         _fasta(path)
     ):
-        raise ValueError(f"Changed taxa {folder}")
+        raise ValueError(f"Changed samples {folder}")
     return {
         frozenset(frozenset(aliases[n] for n in side) for side in split)
         for split in _splits(tree, keep)
@@ -142,7 +142,7 @@ def _evaluate(root, trees):
         # Alignment recall, in contrast, includes every pre-post-filter row.
         keep = set(_fasta(baseline)) & set(_fasta(adaptive))
         aliases = {
-            n: copies[n]["taxon"] + "__" + copies[n]["gene"] + ".1" for n in keep
+            n: copies[n]["assembly"] + "__" + copies[n]["gene"] + ".1" for n in keep
         }
         tips = set(aliases.values())
         targets = {aliases[n] for n in keep if copies[n]["locus"] == "X"}

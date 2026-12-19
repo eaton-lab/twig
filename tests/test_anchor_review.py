@@ -106,7 +106,7 @@ def test_agreement_at_msa_columns_and_lifting_after_addition():
     assert _merge_paths(projected, {"q": (tuple(msa), path)})["q"] == "ATG---GCTGGA"
 
 
-def test_same_taxon_or_query_never_makes_a_quorum():
+def test_same_assembly_or_query_never_makes_a_quorum():
     anchors = dict(a="MAG", b="MAG", c="MAG")
     report = {}
     assert (

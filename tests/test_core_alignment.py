@@ -26,23 +26,23 @@ def test_validate_core_options():
     with pytest.raises(TwigError, match="fractions"):
         _settings(core_min_identity=0)
     members = {
-        "a": dict(rank=2, support="anchors", taxon="A"),
-        "b": dict(rank=2, support="anchors", taxon="B"),
-        "c": dict(rank=1, support="supplemented", taxon="C"),
-        "d": dict(rank=0, support="native", native_group="locus1", taxon="D"),
+        "a": dict(rank=2, support="anchors", assembly="A"),
+        "b": dict(rank=2, support="anchors", assembly="B"),
+        "c": dict(rank=1, support="supplemented", assembly="C"),
+        "d": dict(rank=0, support="native", native_group="locus1", assembly="D"),
     }
     assert _guide(_settings(add_after_core=["B"]), members, {})["core"] == ["a", "d"]
 
 
-def test_taxon_quorum_and_overlap():
+def test_assembly_quorum_and_overlap():
     msa = {"a": "AACG", "b": "AACA", "c": "ATCA", "d": "ATCA"}
-    taxa = {"a": "X", "b": "Y", "c": "Z", "d": "Z"}
-    assert _profile(msa, taxa, 3) == ["A", "A", "C", "A"]
-    taxa["d"] = "W"
-    assert _profile(msa, taxa, 3) == ["A", None, "C", "A"]
+    samples = {"a": "X", "b": "Y", "c": "Z", "d": "Z"}
+    assert _profile(msa, samples, 3) == ["A", "A", "C", "A"]
+    samples["d"] = "W"
+    assert _profile(msa, samples, 3) == ["A", None, "C", "A"]
     msa["b"] = "CAAC"
-    taxa["a"] = "Y"
-    assert _profile(msa, taxa, 3) == [None, "T", None, None]
+    samples["a"] = "Y"
+    assert _profile(msa, samples, 3) == [None, "T", None, None]
     ref = ["A"] * 100 + [None] * 140
     options = _settings()
     assert _assess("A" * 40 + "-" * 200, ref, 25, options)["reason"] == "low_overlap"
@@ -64,7 +64,7 @@ def _run(root, records, policy=None):
         seq_lr=None,
         max_refine_iter=-1,
     )
-    guide = dict(_settings(), core=["A__1", "B__1", "C__1"], taxon_map=policy or {})
+    guide = dict(_settings(), core=["A__1", "B__1", "C__1"], assembly_map=policy or {})
     _align_experimental(args, guide=guide)
     return (
         dict(_unique_fasta(args.outpath)) if args.outpath.exists() else {}
@@ -99,4 +99,4 @@ def test_fixed_core_real_mafft(tmp_path):
     )
     result, report = _run(tmp_path / "few", core, {"A": "same", "B": "same"})
     assert not result
-    assert report["rejection"] == "too_few_independent_core_taxa"
+    assert report["rejection"] == "too_few_independent_core_samples"

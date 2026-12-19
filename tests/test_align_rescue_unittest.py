@@ -22,8 +22,8 @@ from twig.utils.provenance import provenance_workflow
 
 def _fixture(root: Path, *, baseline_full: bool = False):
     cds = {
-        f"{taxon}__copy": "ATG" + codon * 34 + "TAA"
-        for taxon, codon in zip("ABCDE", ["ACA", "AGC", "CAT", "CAA", "ACG"])
+        f"{assembly}__copy": "ATG" + codon * 34 + "TAA"
+        for assembly, codon in zip("ABCDE", ["ACA", "AGC", "CAT", "CAA", "ACG"])
     }
     pre = _write_fasta_records(list(cds.items()), root / "pre.fa")
     original = _write_fasta_records(list(cds.items()), root / "source.fa")
@@ -33,7 +33,7 @@ def _fixture(root: Path, *, baseline_full: bool = False):
     )
     parents = root / "parents.tsv"
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\n"
+        "protein_id\tassembly\tcontig\tgene_id\n"
         + "".join(f"{n}\t{n[0]}\tctg\t{n}\n" for n in cds)
     )
     prefix = root / "baseline"
@@ -48,7 +48,7 @@ def _fixture(root: Path, *, baseline_full: bool = False):
     stored_final = archive / "final.fa"
     stored_final.write_bytes(final.read_bytes())
     roster = archive / "samples.tsv"
-    roster.write_text("taxon\nA\nB\nC\nD\nE\n")
+    roster.write_text("assembly\nA\nB\nC\nD\nE\n")
     rule = archive / "coverage.tsv"
     rule.write_text(
         "group\tmin_samples\tsamples\nbackground\t4\tA,B,C,D\nfocal\t1\tE\n"

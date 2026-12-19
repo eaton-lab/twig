@@ -6,27 +6,27 @@ from itertools import combinations
 from twig.seqlab.local_homology import _AA, _DNA, _paired_excess
 
 
-def _by_taxon(taxa):
+def _by_assembly(samples):
     groups = defaultdict(list)
-    for n, t in sorted(taxa.items()):
+    for n, t in sorted(samples.items()):
         groups[t].append(n)
     return groups
 
 
-def _flank_pair(aa, nt, taxa, groups, a, b, left, right):
+def _flank_pair(aa, nt, samples, groups, a, b, left, right):
     """Require reciprocal winners on both flanks, on the same callable sites.
 
     The interval [left, right) and all other columns in the same dropped run
     are withheld. No fallback to a best hit chosen inside the interval.
     """
-    if taxa[a] == taxa[b]:
+    if samples[a] == samples[b]:
         return None
-    rivals = [(other, b) for other in groups[taxa[a]] if other != a] + [
-        (a, other) for other in groups[taxa[b]] if other != b
+    rivals = [(other, b) for other in groups[samples[a]] if other != a] + [
+        (a, other) for other in groups[samples[b]] if other != b
     ]
     if not rivals:
         return None
-    names = groups[taxa[a]] + groups[taxa[b]]
+    names = groups[samples[a]] + groups[samples[b]]
     evidence = []
     for region in (
         range(max(0, left - 48), left),
@@ -63,21 +63,21 @@ def _flank_pair(aa, nt, taxa, groups, a, b, left, right):
     return dict(ids=[a, b], left=evidence[0], right=evidence[1])
 
 
-def _links(aa, nt, taxa, groups, carriers, left, right):
-    """Require a connected set of mutually supported carriers from distinct taxa."""
-    if len({taxa[n] for n in carriers}) != len(carriers):
+def _links(aa, nt, samples, groups, carriers, left, right):
+    """Require a connected set of mutually supported carriers from distinct samples."""
+    if len({samples[n] for n in carriers}) != len(carriers):
         return []
     # A single-copy bridge between two different paralogs can create an
     # apparent match. Connect multicopy carriers directly before admitting
     # singletons. Each singleton must match a multicopy carrier.
-    multi = [n for n in carriers if len(groups[taxa[n]]) > 1]
+    multi = [n for n in carriers if len(groups[samples[n]]) > 1]
     if len(multi) < 2:
         return []
     edges = []
     # Demand agreement across the multicopy carriers, independent of IDs or
     # iteration order. A tie or contradictory placement vetoes the edit.
     for a, b in combinations(multi, 2):
-        pair = _flank_pair(aa, nt, taxa, groups, a, b, left, right)
+        pair = _flank_pair(aa, nt, samples, groups, a, b, left, right)
         if not pair:
             return []
         edges.append(pair)
@@ -86,7 +86,7 @@ def _links(aa, nt, taxa, groups, carriers, left, right):
             matches = [
                 m
                 for other in multi
-                if (m := _flank_pair(aa, nt, taxa, groups, n, other, left, right))
+                if (m := _flank_pair(aa, nt, samples, groups, n, other, left, right))
             ]
             if not matches:
                 return []
@@ -94,15 +94,15 @@ def _links(aa, nt, taxa, groups, carriers, left, right):
     return edges
 
 
-def _protect(aa, nt, taxa, blocks):
+def _protect(aa, nt, samples, blocks):
     """Veto cuts when flank-matched copies retain strong local similarity."""
-    groups = _by_taxon(taxa)
+    groups = _by_assembly(samples)
     for block in blocks:
         if block["status"] != "weak":
             continue
         left, right = block["start"] - 1, block["end"]
         for a, b in combinations(sorted(aa), 2):
-            pair = _flank_pair(aa, nt, taxa, groups, a, b, left, right)
+            pair = _flank_pair(aa, nt, samples, groups, a, b, left, right)
             if not pair:
                 continue
             sites = [

@@ -17,15 +17,15 @@ from twig.utils.provenance_schema import _atomic_json, digest_file
 def test_window_requires_same_copies_and_outgroup():
     policy = {
         "coverage_groups": {
-            "out": {"min_samples": 1, "taxa": ["O"]},
-            "ingroup": {"min_samples": 2, "taxa": ["A", "B"]},
+            "out": {"min_samples": 1, "samples": ["O"]},
+            "ingroup": {"min_samples": 2, "samples": ["A", "B"]},
         }
     }
-    taxa = {"o": "O", "a": "A", "b": "B", "a2": "A"}
-    seq = {n: "V" * 30 + "-" * 30 for n in taxa}
-    assert _assess_core(seq, taxa, set(seq), policy)["status"] == "pass"
+    samples = {"o": "O", "a": "A", "b": "B", "a2": "A"}
+    seq = {n: "V" * 30 + "-" * 30 for n in samples}
+    assert _assess_core(seq, samples, set(seq), policy)["status"] == "pass"
     seq["o"] = "-" * 30 + "V" * 30
-    obs = _assess_core(seq, taxa, set(seq), policy)
+    obs = _assess_core(seq, samples, set(seq), policy)
     assert (
         obs["status"] == "warning"
         and obs["failed_groups"] == ["out"]
@@ -33,7 +33,7 @@ def test_window_requires_same_copies_and_outgroup():
     )
     seq["o"] = seq["a"]
     seq["b"] = "X" * 60
-    assert _assess_core(seq, taxa, set(seq), policy)["failed_groups"] == ["ingroup"]
+    assert _assess_core(seq, samples, set(seq), policy)["failed_groups"] == ["ingroup"]
     assert (
         _assess_core({"s": "V" * 24}, {"s": "S"}, {"s"}, {"min_samples": 1})["status"]
         == "warning"

@@ -176,7 +176,7 @@ def _search(query, db, output, external, cache=None, db_pin=None, *, fixed_seeds
     capture_artifact(output, "external_hsps" if external else "family_hsps")
 
 
-def _hit_reader(stream, targets, ref_taxon, minimum, ends, size):
+def _hit_reader(stream, targets, ref_assembly, minimum, ends, size):
     """Index contiguous query runs, expanding only the current query's HSPs."""
     # A large family can emit millions of HSPs. Keep offsets into the
     # original file so even non-contiguous hits and repeated CDS queries
@@ -214,20 +214,20 @@ def _hit_reader(stream, targets, ref_taxon, minimum, ends, size):
                 blocks = _blocks(qstart, sstart, cigar, minimum)
                 if not blocks:
                     continue
-                subjects = [(ref_taxon, sid)] if ref_taxon else targets[int(sid)]
+                subjects = [(ref_assembly, sid)] if ref_assembly else targets[int(sid)]
                 trace = _trace(
                     frame, qstart, int(qend), sstart, int(send), int(slen), btop, blocks
                 )
-                for taxon, name in subjects:
-                    hits[taxon].setdefault((frame, name), []).append(
+                for assembly, name in subjects:
+                    hits[assembly].setdefault((frame, name), []).append(
                         (float(score), blocks)
                     )
                     traces.append(
                         (
-                            taxon,
+                            assembly,
                             name,
-                            bool(ref_taxon),
-                            ends.get((taxon, name), (False, False)),
+                            bool(ref_assembly),
+                            ends.get((assembly, name), (False, False)),
                             trace,
                         )
                     )
@@ -241,22 +241,24 @@ def _ranges(mask):
     return list(zip(indices[::2].tolist(), indices[1::2].tolist(), strict=True))
 
 
-def _evidence(length, by_taxon, own, panel_limit):
-    """Accumulate one vote per independent taxon, including competing frame evidence."""
+def _evidence(length, by_assembly, own, panel_limit):
+    """Accumulate one vote per independent assembly, including competing frame evidence."""
     coverage = np.zeros(length, dtype=np.int32)
     bridges = np.zeros_like(coverage)
     other_frame = np.zeros(length, dtype=bool)
     sources = []
     # Self hits and alternative isoforms of the query cannot corroborate the locus.
     candidates = [
-        (taxon, subjects) for taxon, subjects in by_taxon.items() if taxon != own
+        (assembly, subjects)
+        for assembly, subjects in by_assembly.items()
+        if assembly != own
     ]
 
     def strength(subjects):
         return max(score for hsps in subjects.values() for score, _ in hsps)
 
     candidates.sort(key=lambda item: (-strength(item[1]), item[0]))
-    for taxon, subjects in candidates[:panel_limit]:
+    for assembly, subjects in candidates[:panel_limit]:
         supported = np.zeros(length, dtype=bool)
         bridged = np.zeros(length, dtype=bool)
         ranked = sorted(subjects, key=lambda k: (-max(s for s, _ in subjects[k]), k))
@@ -285,28 +287,28 @@ def _evidence(length, by_taxon, own, panel_limit):
                     if b[0] > a[1] and 0 <= b[2] - a[3] <= 2:
                         bridged[3 * a[1] : 3 * b[0]] = True
             sources.append(
-                [taxon, name, frame, max(s for s, _ in subjects[(frame, name)])]
+                [assembly, name, frame, max(s for s, _ in subjects[(frame, name)])]
             )
         coverage += supported
         bridges += bridged
     return coverage, bridges, other_frame, sources
 
 
-def _classify(seq, peers, reference, taxon, args, available):
+def _classify(seq, peers, reference, assembly, args, available):
     length = len(seq)
     quorum = args.min_homology_coverage
-    counts, bridges, shifted, hits = _evidence(length, peers, taxon, max(8, quorum))
-    ref, _, ref_shift, ref_hits = _evidence(length, reference, taxon, 1)
+    counts, bridges, shifted, hits = _evidence(length, peers, assembly, max(8, quorum))
+    ref, _, ref_shift, ref_hits = _evidence(length, reference, assembly, 1)
     supported = counts >= quorum
     protected = (counts > 0) | (ref > 0)
     possible = (bridges >= quorum) & ~protected
     vetoes = set()
     if possible.any():
-        # A minority exon in a distant taxon or third paralog may lie outside
+        # A minority exon in a distant assembly or third paralog may lie outside
         # the scoring panel. Give every significant hit a veto over trimming.
         for collection in (peers, reference):
             for other, subjects in collection.items():
-                if other != taxon:
+                if other != assembly:
                     for (frame, subject), matches in subjects.items():
                         for _, spans in matches:
                             for q0, q1, _, _ in spans:
@@ -356,10 +358,10 @@ def _classify(seq, peers, reference, taxon, args, available):
     assessed = available >= quorum
     passed = full >= args.min_homology_full and internal >= args.min_homology_internal
     if not assessed:
-        flags.append("insufficient_peer_taxa")
+        flags.append("insufficient_peer_samples")
     if not passed:
         flags.append("low_independent_coverage")
-    # Rare transfer or paralog lineages may genuinely occur in only two taxa.
+    # Rare transfer or paralog lineages may genuinely occur in only two samples.
     # A substantial local match is enough to preserve such a copy for review.
     peer_blocks = _ranges(counts > 0)
     restricted = not passed and any(b - a >= min(75, length) for a, b in peer_blocks)
@@ -393,7 +395,7 @@ def _classify(seq, peers, reference, taxon, args, available):
 def _reference_context(prepared, root=None):
     """Keep genome-coordinate sources distinct from transcript-coordinate annotations."""
     context = {}
-    code_by_taxon = {}
+    code_by_assembly = {}
     if manifest := prepared.get("sample_manifest"):
         path = Path(manifest)
         # A relocated alignment may only have the frozen coverage copy.
@@ -408,14 +410,14 @@ def _reference_context(prepared, root=None):
         if digest_file(path) != prepared["sample_manifest_sha256"]:
             raise TwigError("Prepared sample manifest checksum changed")
         for row in _sample_rows(path, set()):
-            code_by_taxon[row["taxon"]] = row.get("genetic_code") or "1"
-    for taxon, files in prepared.get("samples", {}).items():
-        kind = prepared.get("source_kind", {}).get(taxon, "unspecified")
+            code_by_assembly[row["assembly"]] = row.get("genetic_code") or "1"
+    for assembly, files in prepared.get("samples", {}).items():
+        kind = prepared.get("source_kind", {}).get(assembly, "unspecified")
         if kind == "unspecified" and "genome" in files and "gff" in files:
             kind = "genome"
-        context[taxon] = {
+        context[assembly] = {
             "source_kind": kind,
-            "genetic_code": code_by_taxon.get(taxon, "1"),
+            "genetic_code": code_by_assembly.get(assembly, "1"),
             "genome": files.get("genome") if kind == "genome" else None,
             "gff": files.get("gff"),
         }
@@ -423,7 +425,7 @@ def _reference_context(prepared, root=None):
 
 
 def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
-    """Mask supported query insertions and score CDS alternatives independently by taxon.
+    """Mask supported query insertions and score CDS alternatives independently by assembly.
 
     Args
     ----
@@ -440,7 +442,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     Raises
     ------
     TwigError
-        If a taxon or reference cannot be verified, inputs are invalid or DIAMOND fails.
+        If a assembly or reference cannot be verified, inputs are invalid or DIAMOND fails.
     OSError
         If evidence or sequence files cannot be accessed.
     """
@@ -462,33 +464,33 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     parents = (
         _read_parent_map(args.isoform_parent_map) if args.isoform_parent_map else {}
     )
-    taxa, targets, ends = {}, defaultdict(list), {}
+    samples, targets, ends = {}, defaultdict(list), {}
     prepared = (
         json.loads((args.prepared / "prepare.json").read_text())
         if args.prepared
         else {}
     )
     context = _reference_context(prepared, getattr(args, "prepared", None))
-    mapping = {
-        s: m["biological_taxon"] for s, m in prepared.get("assemblies", {}).items()
-    }
+    mapping = {s: m["sample"] for s, m in prepared.get("assemblies", {}).items()}
     policy = getattr(args, "fragment_policy", "original")
     reviewed = policy in {"reviewed", "reviewed-short"}
     cache = getattr(args, "hit_cache", None)
     for name, seq in seqs.items():
         token = name.split()[0]
-        taxon = parents[token][0] if token in parents else None
-        if not taxon and "__" in token:
-            taxon = token.partition("__")[0]
-        if not taxon and args.assembly_delim:
+        assembly = parents[token][0] if token in parents else None
+        if not assembly and "__" in token:
+            assembly = token.partition("__")[0]
+        if not assembly and args.assembly_delim:
             try:
-                taxon = args.assembly_delim_join.join(
+                assembly = args.assembly_delim_join.join(
                     token.split(args.assembly_delim)[i]
                     for i in args.assembly_delim_idxs
                 )
             except IndexError as exc:
-                raise TwigError(f"Cannot extract a taxon label from {token}") from exc
-        if not taxon or (prepared and taxon not in prepared.get("samples", {})):
+                raise TwigError(
+                    f"Cannot extract a assembly label from {token}"
+                ) from exc
+        if not assembly or (prepared and assembly not in prepared.get("samples", {})):
             raise TwigError(
                 f"{token}: supply sample-scoped IDs, --assembly-delim or a matching parent map"
             )
@@ -496,20 +498,20 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             raise TwigError(
                 f"{token}: homolog-blocks requires nonempty unaligned nucleotide CDSs"
             )
-        taxa[name] = taxon
-        if context.get(taxon, {}).get("genetic_code", "1") != "1":
+        samples[name] = assembly
+        if context.get(assembly, {}).get("genetic_code", "1") != "1":
             raise TwigError(
-                f"{taxon}: homolog-blocks currently supports nuclear genetic code 1"
+                f"{assembly}: homolog-blocks currently supports nuclear genetic code 1"
             )
         translation = _translate(seq.upper().replace("U", "T"))
         intact = len(seq) % 3 == 0 and "*" not in translation[:-1]
-        ends[(mapping.get(taxon, taxon), token)] = (
+        ends[(mapping.get(assembly, assembly), token)] = (
             intact and translation.startswith("M"),
             intact and translation.endswith("*"),
         )
         protein = translation.replace("*", "X")
         if protein.strip("X"):
-            targets[protein].append((mapping.get(taxon, taxon), token))
+            targets[protein].append((mapping.get(assembly, assembly), token))
     out = Path(f"{prefix}.tmp.trimmed.nt.fa")
     evidence = dict(
         method="homolog-blocks",
@@ -606,19 +608,19 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             ref_hits = _hit_reader(
                 handles.enter_context(hitfile.open("rb")),
                 None,
-                external["taxon"],
+                external["assembly"],
                 args.mem_length,
                 {},
                 len(keys),
             )
-            evidence["external_reference"] = {"taxon": external["taxon"], **pin}
+            evidence["external_reference"] = {"assembly": external["assembly"], **pin}
         evidence["query_ids"] = {
             name: indices[s.upper().replace("U", "T")] for name, s in seqs.items()
         }
         evidence["subject_ids"] = list(targets.values())
         evidence["diamond_version"] = _command("version")
         ranking = {}
-        all_taxa = {mapping.get(t, t) for t in taxa.values()}
+        all_samples = {mapping.get(t, t) for t in samples.values()}
         with (
             out.open("w") as f,
             Path(f"{prefix}.trim_info").open("w", newline="") as info,
@@ -627,8 +629,8 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
             writer.writerow(_INFO)
             for name, sequence in seqs.items():
                 seq = sequence.upper().replace("U", "T")
-                i, taxon = indices[seq], taxa[name]
-                biological = mapping.get(taxon, taxon)
+                i, assembly = indices[seq], samples[name]
+                biological = mapping.get(assembly, assembly)
                 peers, peer_traces = peer_hits(i) if peer_hits else ({}, ())
                 refs, ref_traces = ref_hits(i) if ref_hits else ({}, ())
                 report = _classify(
@@ -637,9 +639,9 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     refs,
                     biological,
                     args,
-                    len(all_taxa) - 1,
+                    len(all_samples) - 1,
                 )
-                kind = context.get(taxon, {}).get("source_kind", "unspecified")
+                kind = context.get(assembly, {}).get("source_kind", "unspecified")
                 traces = [*peer_traces, *ref_traces]
                 report["fragment_review"] = _review_fragments(
                     seq,
@@ -647,18 +649,22 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     traces,
                     biological,
                     args.min_homology_coverage,
-                    bool(kind == "genome" and context[taxon]["genome"]),
+                    bool(kind == "genome" and context[assembly]["genome"]),
                     args.min_trim_length_homology_internal,
                     args.min_trim_length_homology_external,
                 )
-                if index is not None and taxon in coords["validation_runs"]:
+                if index is not None and assembly in coords["validation_runs"]:
                     _project_fragments(
-                        index, taxon, name, seq, report["fragment_review"]
+                        index, assembly, name, seq, report["fragment_review"]
                     )
                 parent = parents.get(name.split()[0])
                 # Comparative absence alone cannot invalidate an exon in the
                 # query's own genome. Leave the bases for coordinate/splice review.
-                if kind == "genome" and context[taxon]["genome"] and report["masked"]:
+                if (
+                    kind == "genome"
+                    and context[assembly]["genome"]
+                    and report["masked"]
+                ):
                     report["genome_review_intervals"] = report["masked"]
                     report["masked"] = []
                     report["flags"].append("check_own_genome_and_splice_junctions")
@@ -672,7 +678,9 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                         biological,
                         args.min_homology_coverage,
                         native=kind == "genome"
-                        or (index is not None and taxon in coords["validation_runs"]),
+                        or (
+                            index is not None and assembly in coords["validation_runs"]
+                        ),
                     )
                 if core_first and report["alternate_frame"]:
                     from twig.seqlab.core_frames import _peer_blocks
@@ -715,8 +723,8 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     report["full_coverage"],
                 )
                 report.update(
-                    taxon=taxon,
-                    **({"biological_taxon": biological} if mapping else {}),
+                    assembly=assembly,
+                    **({"sample": biological} if mapping else {}),
                     source_kind=kind,
                     parent=parent,
                 )
@@ -739,7 +747,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     review_table = Path(f"{prefix}.fragment-review.tsv")
     fields = (
         "sequence_id",
-        "taxon",
+        "assembly",
         "kind",
         "start0",
         "end0",
@@ -748,7 +756,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
         "proposed_start0",
         "proposed_end0",
         "already_masked_nt",
-        "concordant_taxa",
+        "concordant_samples",
         "supporting_subjects",
         "partial_or_domain_hits",
         "alternate_frame_hits",
@@ -769,7 +777,7 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                     writer.writerow(
                         [
                             name,
-                            row["taxon"],
+                            row["assembly"],
                             decision["kind"],
                             a,
                             b,
@@ -820,7 +828,7 @@ def _protect_mapped_codons(report, row, length, minimum):
     report["reference_nt"] = int(support.sum())
     report["reference"] = _ranges(support)
     # Match the existing isolated-homolog policy without treating projected
-    # positions as peer taxa or increasing the independent coverage fraction.
+    # positions as peer samples or increasing the independent coverage fraction.
     report["retained"] = True
     # Keep the complete proposed interval if the hit crosses its boundary.
     # Subtracting individual codons could manufacture short unsupported masks.

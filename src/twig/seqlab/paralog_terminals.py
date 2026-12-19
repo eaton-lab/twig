@@ -1,4 +1,4 @@
-"""Advisory terminal recovery anchored by reciprocal cross-taxon copy matches."""
+"""Advisory terminal recovery anchored by reciprocal cross-assembly copy matches."""
 
 from collections import defaultdict
 from math import ceil
@@ -16,25 +16,25 @@ _MIN_SAMPLES = 4
 _ANCHOR = 32
 
 
-def _cohorts(rows, taxa):
+def _cohorts(rows, samples):
     """Find conservative cliques without using residues from the proposed edit."""
     names = sorted(rows)
     width = len(rows[names[0]])
     values = np.frombuffer(
         "".join(rows[n] for n in names).encode("ascii"), dtype=np.uint8
     ).reshape(len(names), width)
-    by_taxon = defaultdict(list)
+    by_assembly = defaultdict(list)
     for i, n in enumerate(names):
-        by_taxon[taxa[n]].append(i)
+        by_assembly[samples[n]].append(i)
 
     # Count identical callable residues over a fixed window. Never give a
     # short match the same weight as a complete one. Compare every rival
-    # within each taxon before testing reciprocal best matches.
+    # within each assembly before testing reciprocal best matches.
     scores = np.empty((len(names), len(names)), dtype=np.int16)
     for i, row in enumerate(values):
         scores[i] = ((values == row) & (row != ord("-"))).sum(axis=1)
     top = np.zeros_like(scores, dtype=bool)
-    for indices in by_taxon.values():
+    for indices in by_assembly.values():
         block = scores[:, indices]
         best = block.argmax(axis=1)
         maximum = block.max(axis=1)
@@ -54,7 +54,7 @@ def _cohorts(rows, taxa):
     return [g for g in groups.values() if len(g) >= _MIN_SAMPLES]
 
 
-def _assess_end(core, expanded, taxa, side, positions, record):
+def _assess_end(core, expanded, samples, side, positions, record):
     """Choose at most one supported cohort per boundary, abstaining on conflict."""
     if len(positions) < _MIN_WINDOW:
         record["reason"] = "too_short" if positions else "no_loss"
@@ -65,7 +65,7 @@ def _assess_end(core, expanded, taxa, side, positions, record):
         return {}
     anchor = range(width)[:_ANCHOR] if side == "left" else range(width)[-_ANCHOR:]
     record["anchor_columns"] = [anchor[0] + 1, anchor[-1] + 1]
-    groups = _cohorts(_window(*core, anchor, taxa), taxa)
+    groups = _cohorts(_window(*core, anchor, samples), samples)
     record["cohorts"] = []
     proposals = []
     for group in groups:
@@ -83,7 +83,7 @@ def _assess_end(core, expanded, taxa, side, positions, record):
         accepted = _walk(
             core,
             expanded,
-            {n: taxa[n] for n in group},
+            {n: samples[n] for n in group},
             side,
             cols,
             evidence,
@@ -106,7 +106,7 @@ def _assess_end(core, expanded, taxa, side, positions, record):
     return {}
 
 
-def _paralog_terminals(core, expanded, taxa, audit):
+def _paralog_terminals(core, expanded, samples, audit):
     """Project boundaries on shared tips and preserve every primary sequence."""
     nt, aa = core
     raw, proteins = expanded
@@ -126,14 +126,14 @@ def _paralog_terminals(core, expanded, taxa, audit):
         audit["reason"] = "terminal_resource_limit"
         return None
     # Losing a rival in either export could manufacture a best hit. Use
-    # shared rows for coordinate checks, but only complete taxa as voters.
-    excluded = {taxa[n] for n in nt.keys() ^ raw.keys()}
-    voters = {n: taxa[n] for n in shared if taxa[n] not in excluded}
+    # shared rows for coordinate checks, but only complete samples as voters.
+    excluded = {samples[n] for n in nt.keys() ^ raw.keys()}
+    voters = {n: samples[n] for n in shared if samples[n] not in excluded}
     audit["roster"].update(
-        excluded_taxa=sorted(excluded), voting_taxa=len(set(voters.values()))
+        excluded_samples=sorted(excluded), voting_samples=len(set(voters.values()))
     )
     if len(set(voters.values())) < _MIN_SAMPLES:
-        audit["reason"] = "insufficient_complete_taxa"
+        audit["reason"] = "insufficient_complete_samples"
         return None
     mapping = _projection(_columns(raw, shared), _columns(nt, shared))
     # An ambiguous internal repeat does not prevent us from locating a

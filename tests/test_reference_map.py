@@ -48,14 +48,14 @@ def _fixture(root):
     (root / "R").write_text(">chr\n" + bases + "\n")
     (root / "S").write_text(">chr\n" + bases + "CC\n")
     (root / "refs.tsv").write_text(
-        "taxon\tgenome\tgff\tcds\tpep\treference_role\nR\tR\tgff\tcds\tpep\tanchor\nS\tS\tgff\tcds\tpep\tanchor\n"
+        "assembly\tgenome\tgff\tcds\tpep\treference_role\nR\tR\tgff\tcds\tpep\tanchor\nS\tS\tgff\tcds\tpep\tanchor\n"
     )
     (root / "samples.tsv").write_text(
-        "taxon\tcds\tpep\tassembler_parent_map\tsource_kind\n"
+        "assembly\tcds\tpep\tassembler_parent_map\tsource_kind\n"
         + "".join(f"{t}\tcds\tpep\tparents\ttranscriptome\n" for t in "ABCDE")
     )
     (root / "groups.tsv").write_text(
-        "orthogroup\ttaxon\tprotein_id\n"
+        "orthogroup\tassembly\tprotein_id\n"
         + "".join(
             f"OG{i // 2 + 1}\t{t}\t{t}__t{i}\n" for t in "ABCDE" for i in range(4)
         )
@@ -171,7 +171,7 @@ def test_reference_phase_order_and_failure(tmp_path, monkeypatch, phase_messages
         "chr\t.\tCDS\t70\t73\t.\t+\t1\tParent=t3\n"
     )
     Path("samples.tsv").write_text(
-        "taxon\tcds\tpep\tgenome\tgff\treference_role\nA\tcds\tpep\tR\tgff\tanchor\n"
+        "assembly\tcds\tpep\tgenome\tgff\treference_role\nA\tcds\tpep\tR\tgff\tanchor\n"
     )
     assert twig("prepare -i samples.tsv -o PREP") == 0
     with Path("PREP/reference-id-links.tsv").open() as f:
@@ -218,7 +218,7 @@ def test_targets_and_invalid_manifests(tmp_path, monkeypatch):
     assert twig("prepare -i samples.tsv -e refs.tsv -o repeated") == 1
     refs.write_text(original)
     samples.write_text(
-        "taxon\tgenome\tgff\tcds\tpep\treference_role\tsource_kind\nR\tR\tgff\tcds\tpep\tanchor\tgenome\nA\t\t\tcds\tpep\t\ttranscriptome\n"
+        "assembly\tgenome\tgff\tcds\tpep\treference_role\tsource_kind\nR\tR\tgff\tcds\tpep\tanchor\tgenome\nA\t\t\tcds\tpep\t\ttranscriptome\n"
     )
     assert twig("prepare -i samples.tsv -e refs.tsv -o duplicate") == 1
     assert twig("prepare -i samples.tsv -o mixed") == 0
@@ -260,11 +260,7 @@ def test_conservative_calls_and_flanks():
         == "supplemented"
     )
     for t in "AB":
-        targets[t]["metadata"] = {
-            "assembly_identity": dict(
-                biological_taxon="R", individual="one", haplotype=t
-            )
-        }
+        targets[t]["metadata"] = {"assembly_identity": dict(sample="R", haplotype=t)}
     assert call(c="no_eligible_protein")["copy"] == ""
     links["A", "a", "B"] = ("x", 0)
     assert call()["support"] == "review"
@@ -277,7 +273,7 @@ def test_conservative_calls_and_flanks():
 def test_protect_without_merging_or_weakening_masks():
     def row(parent, gene):
         return dict(
-            taxon="A",
+            assembly="A",
             parent_type="assembler",
             contig="",
             parent=parent,
@@ -321,7 +317,7 @@ def test_native_only_splitting(tmp_path):
     names = [f"{t}__g{i}" for i in (1, 2) for t in "ABC"] + ["D__g1"]
     fasta.write_text("".join(f">{p}\nATG\n" for p in names))
     with gzip.open(root / "loci.tsv.gz", "wt") as stream:
-        stream.write("taxon\tfamily\tproteins\n")
+        stream.write("assembly\tfamily\tproteins\n")
         for pid in names:
             stream.write(f"{pid[0]}\tOG1\t{pid}\n")
     for file, pairs in [
@@ -442,12 +438,12 @@ def test_mixed_targets_calibration_and_integrity(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _fixture(tmp_path)
     Path("samples.tsv").write_text(
-        "taxon\tcds\tpep\tgenome\tgff\treference_role\tsource_kind\tassembler_parent_map\n"
+        "assembly\tcds\tpep\tgenome\tgff\treference_role\tsource_kind\tassembler_parent_map\n"
         "A\tcds\tpep\tR\tgff\tanchor\tgenome\t\n"
         + "".join(f"{s}\tcds\tpep\t\t\t\ttranscriptome\tparents\n" for s in "BCDE")
     )
     Path("refs.tsv").write_text(
-        "taxon\tcds\tpep\tgenome\tgff\treference_role\nZ\tcds\tpep\tS\tgff\tanchor\n"
+        "assembly\tcds\tpep\tgenome\tgff\treference_role\nZ\tcds\tpep\tS\tgff\tanchor\n"
     )
     assert (
         twig(
@@ -503,7 +499,7 @@ def test_core_first_project(tmp_path, monkeypatch):
     for g in ("OG1.1", "OG1.2"):
         folder = Path("TEST/twig-align") / g
         report = json.loads((folder / "aligned.nt.fa.engine.json").read_text())
-        assert report["core_taxa"] == 4
+        assert report["core_samples"] == 4
         assert report["used"] == "core-first"
         assert [
             v["placed_by"]
@@ -517,7 +513,7 @@ def test_core_first_project(tmp_path, monkeypatch):
         rejected = list(csv.DictReader(fh, delimiter="\t"))
     assert len(rejected) == 10
     assert all(
-        r["placement_reason"] == "too_few_independent_core_taxa"
+        r["placement_reason"] == "too_few_independent_core_samples"
         and r["post_status"] == "family_rejected"
         and not r["post_coverage"]
         for r in rejected
@@ -778,7 +774,7 @@ def test_independent_placement_controls(tmp_path, seed):
     src.write_text("".join(f">{k}\n{v}\n" for k, v in sequences.items()))
     parents = tmp_path / "parents.tsv"
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\tparent_type\n"
+        "protein_id\tassembly\tcontig\tgene_id\tparent_type\n"
         + "".join(f"{p}\tA\t\tshared\tassembler\n" for p in sequences)
     )
     for protected, ranked, expected in (
@@ -789,7 +785,7 @@ def test_independent_placement_controls(tmp_path, seed):
     ):
         records = {
             key: dict(
-                taxon="A",
+                assembly="A",
                 parent_type="assembler",
                 parent="shared",
                 contig="",

@@ -40,8 +40,8 @@ def _exclusions(pre_path, manifest_path, original_path):
     return reasons
 
 
-def _overlap(sequence, other_taxa):
-    """Count called codons shared by at least two distinct other taxa."""
+def _overlap(sequence, other_samples):
+    """Count called codons shared by at least two distinct other samples."""
     called = []
     shared = []
     for i in range(0, len(sequence), 3):
@@ -50,7 +50,7 @@ def _overlap(sequence, other_taxa):
             if (
                 sum(
                     any(set(s[i : i + 3]) <= set("ACGT") for s in seqs)
-                    for seqs in other_taxa.values()
+                    for seqs in other_samples.values()
                 )
                 >= 2
             ):
@@ -73,20 +73,23 @@ def _review_loci(
     sources = original | supplemental
     groups, _ = groups_from_parent_map(list(sources), args.isoform_parent_map)
     with args.isoform_parent_map.open() as stream:
-        taxa = {
-            r["protein_id"]: r["taxon"] for r in csv.DictReader(stream, delimiter="\t")
+        samples = {
+            r["protein_id"]: r["assembly"]
+            for r in csv.DictReader(stream, delimiter="\t")
         }
     for n in sources:
-        taxa.setdefault(n, n.partition("__")[0] if "__" in n else "")
+        samples.setdefault(n, n.partition("__")[0] if "__" in n else "")
     reasons = _exclusions(args.pre, manifest_path, args.input)
-    counts = {taxon: Counter() for taxon in sorted(set(taxa[n] for n in sources))}
+    counts = {
+        assembly: Counter() for assembly in sorted(set(samples[n] for n in sources))
+    }
     loci = []
     members_out = []
     for key, members in sorted(groups.items()):
         excluded = sorted(set(members) - baseline.keys())
         if not excluded:
             continue
-        tax = taxa[members[0]]
+        tax = samples[members[0]]
         kept = sorted(set(members) & baseline.keys())
         known = key.startswith("parent:")
         supported = [
@@ -109,7 +112,7 @@ def _review_loci(
             members_out.append(
                 dict(
                     protein_id=n,
-                    taxon=tax,
+                    assembly=tax,
                     locus=key,
                     exclusion=reason,
                     events=json.dumps(reasons[n]),
@@ -117,14 +120,14 @@ def _review_loci(
                 )
             )
         row = dict(
-            taxon=tax,
+            assembly=tax,
             locus=key,
             excluded=json.dumps(excluded),
             retained_same_parent=json.dumps(kept),
             trial="",
             placement="",
             called_codons="",
-            overlap_two_taxa="",
+            overlap_two_samples="",
             overlap_columns_1based="",
             changed_retained_rows="",
             lost_retained_rows="",
@@ -148,12 +151,12 @@ def _review_loci(
                 n = added[0]
                 others = defaultdict(list)
                 for other in baseline.keys() & final.keys():
-                    if taxa[other] and taxa[other] != tax:
-                        others[taxa[other]].append(final[other])
+                    if samples[other] and samples[other] != tax:
+                        others[samples[other]].append(final[other])
                 calls, shared = _overlap(final[n], others)
                 row.update(
                     called_codons=calls,
-                    overlap_two_taxa=len(shared),
+                    overlap_two_samples=len(shared),
                     overlap_columns_1based=json.dumps(shared),
                 )
                 if (
@@ -180,17 +183,20 @@ def _review_loci(
             c["rescued" if status == "rescued_for_review" else "held"] += 1
     _table(
         out / "loci.tsv",
-        "taxon locus excluded retained_same_parent disposition trial placement called_codons overlap_two_taxa overlap_columns_1based changed_retained_rows lost_retained_rows",
+        "assembly locus excluded retained_same_parent disposition trial placement called_codons overlap_two_samples overlap_columns_1based changed_retained_rows lost_retained_rows",
         loci,
     )
     _table(
         out / "excluded.tsv",
-        "protein_id taxon locus exclusion events evidence",
+        "protein_id assembly locus exclusion events evidence",
         members_out,
     )
     fields = "reviewed rescued held represented_by_isoform unresolved_parent"
     _table(
-        out / "taxa.tsv",
-        "taxon " + fields,
-        [dict(taxon=t, **{k: c[k] for k in fields.split()}) for t, c in counts.items()],
+        out / "samples.tsv",
+        "assembly " + fields,
+        [
+            dict(assembly=t, **{k: c[k] for k in fields.split()})
+            for t, c in counts.items()
+        ],
     )

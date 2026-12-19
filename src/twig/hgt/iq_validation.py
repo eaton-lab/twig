@@ -21,7 +21,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 _FIELDS = (
-    "query taxon gene tips taxa aligned_aa_columns split_tips shared_aa_columns "
+    "query assembly gene tips samples aligned_aa_columns split_tips shared_aa_columns "
     "FastTree_SH_like IQTREE_same_split IQTREE_SH_aLRT IQTREE_UFBoot"
 )
 
@@ -179,10 +179,10 @@ def _comparison(root, row, treefile):
     )
     return dict(
         query=q,
-        taxon=row["taxon"],
+        assembly=row["assembly"],
         gene=row["gene"],
         tips=len(tips),
-        taxa=len({r["taxon"] for r in tips.values()}),
+        samples=len({r["assembly"] for r in tips.values()}),
         aligned_aa_columns=len(next(iter(aa.values()))),
         split_tips=",".join(sorted(members)),
         shared_aa_columns=shared,

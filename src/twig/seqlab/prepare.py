@@ -46,14 +46,14 @@ def _read_samples(path):
     """Read the existing sample schema, including its annotation column alias."""
     samples = {}
     for row in _sample_rows(path, set()):
-        taxon = row["taxon"]
+        assembly = row["assembly"]
         gff, annotation = row.get("gff"), row.get("annotation")
         if (
             gff
             and annotation
             and (path.parent / gff).resolve() != (path.parent / annotation).resolve()
         ):
-            raise TwigError(f"{taxon}: gff and annotation paths disagree")
+            raise TwigError(f"{assembly}: gff and annotation paths disagree")
         row["gff"] = gff or annotation or ""
         files = {
             key: (path.parent / row[key]).resolve()
@@ -61,10 +61,10 @@ def _read_samples(path):
             if row.get(key)
         }
         if not set(files).intersection(_INPUTS):
-            raise TwigError(f"{taxon}: supply a GFF, CDS, PEP or genome path")
+            raise TwigError(f"{assembly}: supply a GFF, CDS, PEP or genome path")
         for key, source in files.items():
             if not source.is_file():
-                raise TwigError(f"{taxon}: {key} file is unavailable at {source}")
+                raise TwigError(f"{assembly}: {key} file is unavailable at {source}")
         metadata = {
             key: row[key]
             for key in (
@@ -77,26 +77,26 @@ def _read_samples(path):
             if row.get(key)
         }
         if metadata.get("source_kind", "genome") not in {"genome", "transcriptome"}:
-            raise TwigError(f"{taxon}: source_kind must be genome or transcriptome")
+            raise TwigError(f"{assembly}: source_kind must be genome or transcriptome")
         if "validation_manifest" in files and (
             metadata.get("source_kind") == "transcriptome"
             or not {"genome", "gff"} <= files.keys()
         ):
             raise TwigError(
-                f"{taxon}: validation_manifest requires the sample's genome and genomic GFF"
+                f"{assembly}: validation_manifest requires the sample's genome and genomic GFF"
             )
         if "transcripts" in files and (
             metadata.get("source_kind") != "transcriptome"
             or not {"cds", "gff"} <= files.keys()
         ):
             raise TwigError(
-                f"{taxon}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
+                f"{assembly}: transcripts requires source_kind=transcriptome, CDS and transcript-coordinate GFF"
             )
-        if "sample" in row:
+        if "id" in row:
             from twig.seqlab.phases import _identity
 
             metadata["assembly_identity"] = _identity(row)
-        samples[taxon] = (files, metadata)
+        samples[assembly] = (files, metadata)
     return samples
 
 
@@ -106,24 +106,24 @@ def _protein_links(samples, crosswalk):
     check_namespace = _namespace_check(samples)
     with _open_text(crosswalk) as stream:
         rows = _reader(
-            stream, crosswalk, {"sample", "exported_protein_id", "source_protein_id"}
+            stream, crosswalk, {"assembly", "exported_protein_id", "source_protein_id"}
         )
         for row in rows:
-            taxon, protein = row["sample"], row["exported_protein_id"]
-            if taxon not in samples:
+            assembly, protein = row["assembly"], row["exported_protein_id"]
+            if assembly not in samples:
                 continue
             if (
                 None in row
                 or None in row.values()
                 or not protein
                 or not row["source_protein_id"]
-                or protein in links[taxon]
+                or protein in links[assembly]
             ):
                 raise TwigError(
                     f"{crosswalk}:{rows.line_num}: invalid or duplicate protein link"
                 )
-            check_namespace(taxon, protein)
-            links[taxon][protein] = (
+            check_namespace(assembly, protein)
+            links[assembly][protein] = (
                 row["source_protein_id"],
                 row.get("source_cds_id", ""),
             )
@@ -150,7 +150,7 @@ def _check_proteins(path, expected, links, require_complete=False):
         )
 
 
-def _assembler_parents(root, taxon, path, links):
+def _assembler_parents(root, assembly, path, links):
     """Resolve explicitly supplied source protein IDs to within-sample assembler groups."""
     assignments = {}
     sources = {value[0] for value in links.values()}
@@ -171,7 +171,7 @@ def _assembler_parents(root, taxon, path, links):
             assignments[protein] = parent
     target = root / "assembler-parents"
     target.mkdir(exist_ok=True)
-    destination = target / f"{taxon}.tsv.gz"
+    destination = target / f"{assembly}.tsv.gz"
     with destination.open("xb") as raw, gzip.GzipFile(
         filename="", fileobj=raw, mode="wb", mtime=0
     ) as compressed, io.TextIOWrapper(compressed, newline="") as stream:
@@ -194,37 +194,39 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         rows = csv.reader(stream, delimiter="\t")
         if next(rows, None) != MAP:
             raise TwigError(f"{mapping}: expected {' '.join(MAP)} columns")
-        for taxon, protein, cds in rows:
-            if taxon not in samples or protein in expected[taxon]:
+        for assembly, protein, cds in rows:
+            if assembly not in samples or protein in expected[assembly]:
                 raise TwigError(
                     f"{mapping}:{rows.line_num}: unexpected sample or repeated protein"
                 )
-            crosswalk_cds = links.get(taxon, {}).get(protein, ("", ""))[1]
+            crosswalk_cds = links.get(assembly, {}).get(protein, ("", ""))[1]
             if crosswalk_cds and crosswalk_cds != cds:
                 raise TwigError(
                     f"{mapping}:{rows.line_num}: CDS mapping disagrees with the crosswalk for {protein}"
                 )
-            expected[taxon].add(protein)
-    taxa, validations = {}, []
-    for taxon, (files, metadata) in samples.items():
-        if "cds" not in files or not expected[taxon]:
+            expected[assembly].add(protein)
+    exports, validations = {}, []
+    for assembly, (files, metadata) in samples.items():
+        if "cds" not in files or not expected[assembly]:
             raise TwigError(
-                f"{taxon}: groups require a CDS FASTA and exact protein-to-CDS links"
+                f"{assembly}: groups require a CDS FASTA and exact protein-to-CDS links"
             )
         if "pep" in files:
-            validations.append((files["pep"], expected[taxon], links.get(taxon, {})))
+            validations.append(
+                (files["pep"], expected[assembly], links.get(assembly, {}))
+            )
         elif args.infer_unassigned:
             raise TwigError(
-                f"{taxon}: --infer-unassigned requires the submitted PEP FASTA"
+                f"{assembly}: --infer-unassigned requires the submitted PEP FASTA"
             )
         count = int(metadata["proteins"]) if "proteins" in metadata else None
-        taxa[taxon] = (files["cds"], count, pins[taxon]["cds"]["sha256"])
+        exports[assembly] = (files["cds"], count, pins[assembly]["cds"]["sha256"])
     if validations:
         check = partial(_check_proteins, require_complete=args.infer_unassigned)
         for _ in execute(check, *zip(*validations, strict=True)):
             pass
     return _export(
-        taxa,
+        exports,
         args.groups.resolve(strict=True),
         mapping,
         map_pin,
@@ -243,8 +245,8 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
         else None,
         execute=execute,
         source_links=links,
-        taxon_map={
-            s: m["assembly_identity"]["biological_taxon"]
+        assembly_map={
+            s: m["assembly_identity"]["sample"]
             for s, (_, m) in samples.items()
             if "assembly_identity" in m
         },
@@ -264,7 +266,7 @@ def _group_inputs(args, samples, links, root, pins, parent_paths, generated, exe
 def _locus_references(root, samples):
     """Write reference availability and a validator manifest for fully specified bundles."""
     references, validator = {}, []
-    for taxon, (files, metadata) in samples.items():
+    for assembly, (files, metadata) in samples.items():
         missing = [role for role in _INPUTS if role not in files]
         missing.extend(
             key
@@ -272,18 +274,18 @@ def _locus_references(root, samples):
             if key not in metadata
         )
         if "genetic_code" in metadata and int(metadata["genetic_code"]) < 1:
-            raise TwigError(f"{taxon}: genetic_code must be a positive integer")
+            raise TwigError(f"{assembly}: genetic_code must be a positive integer")
         if "compartment" in metadata and metadata["compartment"] not in {
             "nuclear",
             "plastid",
             "mitochondrial",
         }:
-            raise TwigError(f"{taxon}: unrecognized compartment")
+            raise TwigError(f"{assembly}: unrecognized compartment")
         genome, gff = (
             str(files[role]) if role in files else "" for role in ("genome", "gff")
         )
         transcriptome = metadata.get("source_kind") == "transcriptome"
-        references[taxon] = (
+        references[assembly] = (
             genome,
             gff,
             "transcript_coordinates"
@@ -293,7 +295,7 @@ def _locus_references(root, samples):
         )
         if not missing and not transcriptome:
             entry = {
-                "taxon_id": taxon,
+                "sample_id": assembly,
                 **{
                     key: str(path)
                     for key, path in files.items()
@@ -312,17 +314,17 @@ def _locus_references(root, samples):
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(
             (
-                "taxon",
+                "assembly",
                 "genome",
                 "gff",
                 "reference_status",
                 "missing_for_baseline_validation",
             )
         )
-        writer.writerows((taxon, *values) for taxon, values in references.items())
+        writer.writerows((assembly, *values) for assembly, values in references.items())
     if validator:
         _write_json(
-            root / "locus-validate.json", {"schema_version": 1, "taxa": validator}
+            root / "locus-validate.json", {"schema_version": 1, "samples": validator}
         )
     return len(validator)
 
@@ -398,7 +400,7 @@ def _register(targets, references, samples, sample_path, reference_path, source_
             )
         assemblies[genome] = name
         references[name] = dict(
-            taxon=name,
+            assembly=name,
             role=role,
             study=study,
             metadata=metadata,
@@ -478,9 +480,9 @@ def _prepare(args):
     samples = _read_samples(sample_path)
     if args.groups is not None and ingested:
         # Ingest counted every protein; the export must account for each one.
-        for taxon, count in ingested.get("checks", {}).get("proteins", {}).items():
-            if taxon in samples:
-                samples[taxon][1]["proteins"] = str(count)
+        for assembly, count in ingested.get("checks", {}).get("proteins", {}).items():
+            if assembly in samples:
+                samples[assembly][1]["proteins"] = str(count)
     logger.info(f"Checking sequence identities for {len(samples)} samples.")
     source_states = {
         path: _file_state(path)
@@ -554,8 +556,8 @@ def _prepare(args):
             )
             if args.groups is not None:
                 unresolved = {
-                    taxon: sum(statuses.values()) - statuses.get("matched", 0)
-                    for taxon, statuses in inferred.items()
+                    assembly: sum(statuses.values()) - statuses.get("matched", 0)
+                    for assembly, statuses in inferred.items()
                     if sum(statuses.values()) != statuses.get("matched", 0)
                 }
                 if unresolved:
@@ -570,9 +572,9 @@ def _prepare(args):
                 "Protein crosswalk contains no records for the samples in this run"
             )
         annotations = {
-            taxon: files["gff"]
-            for taxon, (files, _) in samples.items()
-            if "gff" in files and links.get(taxon)
+            assembly: files["gff"]
+            for assembly, (files, _) in samples.items()
+            if "gff" in files and links.get(assembly)
         }
         parents = (
             _build_maps(
@@ -592,14 +594,14 @@ def _prepare(args):
                 execute(
                     _pin_sample,
                     (files for files, _ in samples.values()),
-                    (parent_info.get(taxon, {}) for taxon in samples),
+                    (parent_info.get(assembly, {}) for assembly in samples),
                 ),
                 strict=True,
             )
         )
         parent_paths = {
-            taxon: root / "isoform-parents" / entry["map"]
-            for taxon, entry in parent_info.items()
+            assembly: root / "isoform-parents" / entry["map"]
+            for assembly, entry in parent_info.items()
         }
         for name, reference in references.items():
             if reference["study"]:
@@ -613,16 +615,16 @@ def _prepare(args):
                         f"{name} duplicates study genome {sample}. Set reference_role on the study row."
                     )
 
-        for taxon, (files, metadata) in samples.items():
+        for assembly, (files, metadata) in samples.items():
             if "assembler_parent_map" in files:
                 if metadata.get("source_kind") != "transcriptome" or not links.get(
-                    taxon
+                    assembly
                 ):
                     raise TwigError(
-                        f"{taxon}: assembler parents require transcriptome protein identities"
+                        f"{assembly}: assembler parents require transcriptome protein identities"
                     )
-                parent_paths[taxon] = _assembler_parents(
-                    root, taxon, files["assembler_parent_map"], links[taxon]
+                parent_paths[assembly] = _assembler_parents(
+                    root, assembly, files["assembler_parent_map"], links[assembly]
                 )
         receipt = {
             "effective_parent_maps": {
@@ -686,7 +688,7 @@ def _prepare(args):
                 f"Parent maps available for {len(parent_paths)}/{len(samples)} samples."
             )
         if args.groups is not None:
-            logger.info("Exporting family CDS and checking taxon coverage.")
+            logger.info("Exporting family CDS and checking sample coverage.")
             receipt["orthogroups"] = _group_inputs(
                 args, samples, links, root, pins, parent_paths, generated, execute
             )

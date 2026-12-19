@@ -94,7 +94,7 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
         "family\tstatus\tinflation\tproteins\tchildren\teligible\tlargest\nOG1\tcandidate\t1.6\t4\t2\t4\t2\n"
     )
     members.write_text(
-        "family\tprotein_id\ttaxon\tinflation\tchild\teligible\n"
+        "family\tprotein_id\tassembly\tinflation\tchild\teligible\n"
         + "".join(f"OG1\t{n}__x\t{n}\t1.6\t{c}__x\t1\n" for n, c in zip("ABCD", "AACC"))
     )
     for path in (groups, members):
@@ -107,7 +107,7 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
     pin, guides = _load_guides(*args, {})
     assert guides["OG1"]["eligible"] == ["A__x", "C__x"]
     with pytest.raises(TwigError, match="inconsistent"):
-        _load_guides(*args, {"taxon_map": {"B": "A"}})
+        _load_guides(*args, {"assembly_map": {"B": "A"}})
     meta["inputs"]["prepared"] = digest_file(tmp_path / "prepare.json")
     receipt.write_text(json.dumps(meta, indent=2))
     with pytest.raises(TwigError, match="changed"):
@@ -131,13 +131,13 @@ def test_guides_require_exact_prepared_inventory(tmp_path):
 def test_native_stars_are_disjoint_and_respect_negative_links():
     from twig.seqlab.neighborhood_guides import _cores
 
-    taxa = dict(enumerate("ABCDCEFGH"))
+    samples = dict(enumerate("ABCDCEFGH"))
     edges = [(0, 1), (0, 2), (1, 2), (0, 3), (0, 4), (3, 5), (5, 6), (5, 7), (6, 7)]
     # Do not swallow another paralog by walking a path across families.
-    cores = _cores(taxa, edges, [(2, 3)])
+    cores = _cores(samples, edges, [(2, 3)])
     assert cores == [(0, [0, 1, 2]), (5, [3, 5, 6, 7])]
-    assert _cores(taxa, list(reversed(edges)), [(2, 3)]) == cores
-    assert not _cores(taxa, [(0, 2), (0, 4)], [])
+    assert _cores(samples, list(reversed(edges)), [(2, 3)]) == cores
+    assert not _cores(samples, [(0, 2), (0, 4)], [])
 
 
 def test_native_guide_replay_and_integrity(tmp_path):
@@ -149,7 +149,7 @@ def test_native_guide_replay_and_integrity(tmp_path):
     names = [t + "__a" for t in "ABCDEFG"]
     fasta.write_text("".join(f">{k}\nATG\n" for k in names))
     with gzip.open(root / "loci.tsv.gz", "wt") as stream:
-        stream.write("taxon\tfamily\tproteins\n")
+        stream.write("assembly\tfamily\tproteins\n")
         for name in names:
             stream.write(f"{name[0]}\tOG1,OG2\t{name},{name[0]}__b\n")
     for file, data in [
@@ -171,7 +171,7 @@ def test_native_guide_replay_and_integrity(tmp_path):
     assert g["OG1"]["child"]["G__a"] == ""
     assert g["OG1"]["eligible"] == ["locus-1", "locus-4"]
     assert _load_guides(root, tmp_path, panel, {}, pin) == (pin, g)
-    assert not _load_guides(root, tmp_path, panel, {"taxon_map": {"B": "A"}}, pin)[1]
+    assert not _load_guides(root, tmp_path, panel, {"assembly_map": {"B": "A"}}, pin)[1]
     (root / "loci.tsv.gz").write_bytes(b"bad")
     with pytest.raises(TwigError, match="checksum"):
         _load_guides(root, tmp_path, panel, {}, pin)

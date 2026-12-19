@@ -1,4 +1,4 @@
-"""Controls for independent taxon voting, frame preservation and the public trim CLI."""
+"""Controls for independent assembly voting, frame preservation and the public trim CLI."""
 
 import json
 import random
@@ -34,7 +34,7 @@ def family_peers(cigar):
     }
 
 
-def test_insertion_requires_independent_taxa_and_conserved_flanks(tmp_path):
+def test_insertion_requires_independent_samples_and_conserved_flanks(tmp_path):
     args = options(tmp_path)
     peers = family_peers("35M20I40M")
     report = hb._classify("GCT" * 95, peers, {}, "A", args, 3)
@@ -92,7 +92,7 @@ def test_cli_and_profile_validation(tmp_path):
 def test_real_diamond_parent_selection_reference_and_source_crosswalk(
     tmp_path, monkeypatch
 ):
-    # Identical across taxa except for a known internal insertion in one isoform.
+    # Identical across samples except for a known internal insertion in one isoform.
     rng = random.Random(164)
     codons = "GCT CGT AAC GAT TGT CAA GAA GGT CAT ATT CTG AAA ATG TTT CCT TCT ACT TGG TAT GTT".split()
     left, right = ("".join(rng.choices(codons, k=65)) for _ in range(2))
@@ -109,7 +109,7 @@ def test_real_diamond_parent_selection_reference_and_source_crosswalk(
     source.write_text("".join(f">{n}\n{s}\n" for n, s in sequences.items()))
     parents = tmp_path / "parents.tsv"
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\tparent_type\n"
+        "protein_id\tassembly\tcontig\tgene_id\tparent_type\n"
         + "".join(
             f"{n}\t{n[0]}\t\t{'p' if n in ('A__short','A__long') else n}\tassembler\n"
             for n in sequences
@@ -127,7 +127,7 @@ def test_real_diamond_parent_selection_reference_and_source_crosswalk(
                     A="transcriptome", B="genome", C="genome", D="transcriptome"
                 ),
                 "external_reference": {
-                    "taxon": "Ref",
+                    "assembly": "Ref",
                     "files": {
                         "pep": {"path": str(external), "sha256": digest_file(external)}
                     },
@@ -202,7 +202,7 @@ def test_reversed_flanks_or_subject_deletion_cannot_mask(tmp_path):
         hb._blocks(1, 1, "2MXYZ3M", 6)
 
 
-def test_lower_ranked_taxon_can_veto_a_private_exon_mask(tmp_path):
+def test_lower_ranked_assembly_can_veto_a_private_exon_mask(tmp_path):
     seq = "GCT" * 95
     peers = {
         str(i): {(0, "main"): [(150, hb._blocks(1, 1, "35M20I40M", 6))]}
@@ -219,7 +219,7 @@ def test_nonstandard_code_and_input_output_collision(tmp_path):
     (tmp_path / "cds.fa").write_text(">A__x\nATGCCC\n")
     args = options(tmp_path, "--prepared", tmp_path)
     source = tmp_path / "samples.tsv"
-    source.write_text("taxon\tgenetic_code\nA\t4\n")
+    source.write_text("assembly\tgenetic_code\nA\t4\n")
     (tmp_path / "prepare.json").write_text(
         json.dumps(
             dict(

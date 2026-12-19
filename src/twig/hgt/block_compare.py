@@ -53,7 +53,7 @@ def _load(args, samples, root):
         for r in _rows(check("intervals.tsv"))
         if r["neighborhood"] == args.neighborhood
     ]
-    if not rows or len({r["taxon"] for r in rows}) != len(rows):
+    if not rows or len({r["assembly"] for r in rows}) != len(rows):
         raise TwigError("Missing or ambiguous neighborhood label")
     genes = [
         r for r in _rows(check("genes.tsv")) if r["neighborhood"] == args.neighborhood
@@ -62,7 +62,7 @@ def _load(args, samples, root):
     for r in rows:
         if r["anchor_status"] != "resolved":
             continue
-        t = r["taxon"]
+        t = r["assembly"]
         if t not in samples or "genome" not in samples[t][0]:
             raise TwigError(f"{t}: missing resolved sample or genome")
         lo, hi = int(r["start1"]), int(r["end1"])
@@ -92,7 +92,7 @@ def _load(args, samples, root):
         fasta = root / (t + ".fa")
         fasta.write_text(f">{t}\n{seq}\n")
         windows[t] = dict(
-            taxon=t,
+            assembly=t,
             contig=r["contig"],
             lo=start,
             hi=end,
@@ -103,7 +103,7 @@ def _load(args, samples, root):
         )
         focal = set(r["annotated_focal_genes"].split(","))
         for g in genes:
-            if g["taxon"] == t:
+            if g["assembly"] == t:
                 g["role"] = "focal" if g["gene"] in focal else "neighbor"
         for flank in ("left", "right"):
             gene = r[flank + "_gene"]
@@ -113,7 +113,7 @@ def _load(args, samples, root):
             genes.append(
                 dict(
                     neighborhood=args.neighborhood,
-                    taxon=t,
+                    assembly=t,
                     gene=gene,
                     role=flank + "_anchor",
                     feature="gene",
@@ -126,18 +126,21 @@ def _load(args, samples, root):
         raise TwigError("At least two resolved neighborhood windows are required")
     _table(
         root / "windows.tsv",
-        "taxon contig lo hi orientation inner_start1 inner_end1 fasta",
+        "assembly contig lo hi orientation inner_start1 inner_end1 fasta",
         windows.values(),
     )
     _table(
         root / "models.tsv",
-        "neighborhood taxon contig start1 end1 strand gene feature name overlaps_boundary role",
+        "neighborhood assembly contig start1 end1 strand gene feature name overlaps_boundary role",
         genes,
     )
     _table(
         root / "brackets.tsv",
-        "taxon anchor_status focal_evidence",
-        [{k: r[k] for k in ("taxon", "anchor_status", "focal_evidence")} for r in rows],
+        "assembly anchor_status focal_evidence",
+        [
+            {k: r[k] for k in ("assembly", "anchor_status", "focal_evidence")}
+            for r in rows
+        ],
     )
     return windows, genes
 
@@ -159,7 +162,7 @@ def _compare_block(args):
         _binary(args)  # Fail before starting genomic searches.
     samples = _read_samples(args.samples)
     if args.affinity_assembly not in samples:
-        raise TwigError("Affinity taxon is absent from the samples manifest")
+        raise TwigError("Affinity assembly is absent from the samples manifest")
     for t, (files, _) in samples.items():
         if "pep" not in files or not _maps(args.parent_maps, t):
             raise TwigError(

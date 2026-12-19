@@ -56,10 +56,12 @@ def check_inputs(root: Path, manifest: Path, workers: int = 1) -> dict:
 
     samples = _read_samples(manifest)
     proteins = {
-        taxon: files["pep"] for taxon, (files, _) in samples.items() if "pep" in files
+        assembly: files["pep"]
+        for assembly, (files, _) in samples.items()
+        if "pep" in files
     }
     logger.info("Checking protein IDs for {} samples", len(proteins))
-    counts = {row["taxon"]: row["count"] for row in _inventory(proteins)}
+    counts = {row["assembly"]: row["count"] for row in _inventory(proteins)}
 
     review = root / "review"
     review.mkdir(exist_ok=True)
@@ -89,8 +91,8 @@ def check_inputs(root: Path, manifest: Path, workers: int = 1) -> dict:
                 shutil.copyfile(Path(work) / name, review / name)
         # A link is resolved only when its status is "matched".
         unresolved = {
-            taxon: sum(statuses.values()) - statuses.get("matched", 0)
-            for taxon, statuses in inferred.items()
+            assembly: sum(statuses.values()) - statuses.get("matched", 0)
+            for assembly, statuses in inferred.items()
             if sum(statuses.values()) != statuses.get("matched", 0)
         }
     return dict(
@@ -122,7 +124,7 @@ def sheet_files(manifest: Path, columns, known: dict | None = None) -> dict:
     files = {}
     with manifest.open(newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t"):
-            name = row.get("sample") or row["taxon"]
+            name = row["assembly"]
             entry = files.setdefault(name, {})
             for column in columns:
                 if not row.get(column):

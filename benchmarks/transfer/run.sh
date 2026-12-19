@@ -18,8 +18,8 @@ python -m benchmarks.transfer.check "$out/data" | tee "$out/check.json"
   twig diamond-pw -i data/inputs/samples.tsv -o search/ -j 4 -t 1
   twig families -i search/ -o families/ --threads 4
   twig prepare -i data/inputs/samples.tsv -g families/memberships.tsv \
-    --min-taxa 6 -o prepared/ --workers 3
+    --min-samples 6 -o prepared/ --workers 3
   twig families-refine -i search/ -f families/ -p prepared/ -o calibration/ \
-    --min-taxa 6 --large 22 --hgt-group R1,R2,R3,R4=S1,S2,S3,S4 --threads 3
+    --min-samples 6 --large 22 --hgt-group R1,R2,R3,R4=S1,S2,S3,S4 --threads 3
 )
 python -m benchmarks.transfer.score "$out"

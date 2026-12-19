@@ -58,7 +58,7 @@ def _build(root):
     copies = {}
     for g, _, _, arms, tips in _cases(root):
         seen = {}
-        copies.update({n: {"taxon": n.split("__")[0]} for n in tips})
+        copies.update({n: {"assembly": n.split("__")[0]} for n in tips})
         for arm, msa in arms.items():
             seqs = {n: msa[n] for n in tips}
             ref = seen.setdefault(tuple(seqs.values()), arm)

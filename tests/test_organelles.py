@@ -83,7 +83,7 @@ def _contigs(out):
 def test_derived_samples_drop_organelle_models(tmp_path):
     genome, gff = _genome(tmp_path)
     samples = tmp_path / "samples.tsv"
-    samples.write_text(f"taxon\tgenome\tgff\nA\t{genome.name}\t{gff.name}\n")
+    samples.write_text(f"id\tgenome\tgff\nA\t{genome.name}\t{gff.name}\n")
     out = tmp_path / "out"
     run_extract(_args(samples, out))
     assert list(_read(out / "derived" / "A.pep.fa.gz")) == ["nuc.t1"]
@@ -120,7 +120,7 @@ def test_supplied_files_are_filtered_not_rederived(tmp_path):
     )
     samples = tmp_path / "samples.tsv"
     samples.write_text(
-        "taxon\tgenome\tgff\tcds\tpep\n"
+        "id\tgenome\tgff\tcds\tpep\n"
         f"A\t{genome.name}\t{gff.name}\t{cds.name}\t{pep.name}\n"
     )
     out = tmp_path / "out"

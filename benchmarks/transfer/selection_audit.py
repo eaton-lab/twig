@@ -15,12 +15,12 @@ from .placement import _column_map, _fasta
 from .score import _read
 from .selection_comparison import _project
 from .simulate import _digest, _tsv
-from .taxon_scale import _metrics, _tips
+from .assembly_scale import _metrics, _tips
 
 
 def _support(root, row):
     """Decompose a fitted LRT without treating components as individual tests."""
-    folder = root / row["group"] / row["taxa"] / "fits" / row["fit"] / "busted"
+    folder = root / row["group"] / row["samples"] / "fits" / row["fit"] / "busted"
     receipt = json.loads((folder / "receipt.json").read_bytes())
     path = folder / receipt["path"]
     if (receipt["sha"], receipt["tree_sha"], receipt["digest"]) != (
@@ -76,7 +76,7 @@ def _audit(data, fits, final, out):
     out.mkdir(parents=True, exist_ok=True)
     stages = []
     next_oracle = {
-        (r["group"], r["taxa"]): r["sha"]
+        (r["group"], r["samples"]): r["sha"]
         for r in _read(final / "alignments.tsv")
         if r["arm"] == "oracle"
     }
@@ -86,7 +86,7 @@ def _audit(data, fits, final, out):
         for r in _read(final / "calls.tsv")
         if r["method"] == "busted" and r["arm"] in ("phylogeny", "selection")
     ]
-    index = {(r["group"], r["taxa"], r["arm"]): r for r in calls}
+    index = {(r["group"], r["samples"], r["arm"]): r for r in calls}
     if len(calls) != len(index) or len(index) != 3200:
         raise ValueError("Incomplete fit table")
     with gzip.open(out / "sites.tsv.gz", "wt") as stream:
@@ -105,7 +105,7 @@ def _audit(data, fits, final, out):
                 raise ValueError("Altered raw CDS")
             key = dict(
                 group=group,
-                taxa=size,
+                samples=size,
                 regime=r["regime"],
                 foreground=r["foreground"],
                 length=r["length"],

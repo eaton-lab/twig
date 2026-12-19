@@ -8,7 +8,7 @@ from .scale_fits import _validate_panel
 from .selection_calls import _wilson
 from .simulate import _tsv
 from .score import _read
-from .taxon_scale import SIZES, ARMS
+from .assembly_scale import SIZES, ARMS
 
 
 def _summarize(root, *, partial=False, align_only=False):
@@ -47,7 +47,9 @@ def _summarize(root, *, partial=False, align_only=False):
     results = []
     for size in SIZES:
         for arm in ARMS:
-            subset = [r for r in aligned if int(r["taxa"]) == size and r["arm"] == arm]
+            subset = [
+                r for r in aligned if int(r["samples"]) == size and r["arm"] == arm
+            ]
             diff = [
                 d[size] - d[8]
                 for (_, a), d in matched.items()
@@ -57,7 +59,7 @@ def _summarize(root, *, partial=False, align_only=False):
                 continue
             results.append(
                 dict(
-                    taxa=size,
+                    samples=size,
                     arm=arm,
                     n=len(diff),
                     **{
@@ -85,7 +87,7 @@ def _summarize(root, *, partial=False, align_only=False):
             expected = r["regime"] == ("relaxed" if m == "relax" else "positive")
             for dim in ("all", "foreground", "length", "regime"):
                 bins[
-                    r["taxa"],
+                    r["samples"],
                     r["arm"],
                     m,
                     "power" if expected else "false_positive",
@@ -99,7 +101,7 @@ def _summarize(root, *, partial=False, align_only=False):
             low, high = _wilson(x, n)
             summary.append(
                 dict(
-                    zip(("taxa", "arm", "method", "metric", "by", "level"), key),
+                    zip(("samples", "arm", "method", "metric", "by", "level"), key),
                     n=n,
                     calls=x,
                     rate=x / n,

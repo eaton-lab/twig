@@ -6,7 +6,7 @@ from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 
-def _species_context(path, taxa):
+def _species_context(path, samples):
     """Represent unrooted species splits as masks, ignoring lengths and tip order."""
     import toytree
 
@@ -20,11 +20,11 @@ def _species_context(path, taxa):
     if len(tips) < 4 or len(set(tips)) != len(tips) or not all(tips):
         raise TwigError("Supply a species tree with at least four unique named tips")
     bits = {t: 1 << i for i, t in enumerate(sorted(tips))}
-    known = set(taxa.values()) & bits.keys()
-    if taxa and not known:
-        raise TwigError("No species-tree tips match the biological taxon labels")
+    known = set(samples.values()) & bits.keys()
+    if samples and not known:
+        raise TwigError("No species-tree tips match the sample labels")
     # The species tree never determines a protein's assignment. It scores only
-    # existing protein-guide cuts, with one vote per biological taxon per side.
+    # existing protein-guide cuts, with one vote per sample per side.
     edges = [
         (sum(bits[t] for t in a), sum(bits[t] for t in b))
         for a, b in tree.iter_bipartitions()
@@ -32,12 +32,12 @@ def _species_context(path, taxa):
     return dict(
         bits=bits,
         edges=edges,
-        taxa=taxa,
+        samples=samples,
         report=dict(
             path=str(path),
             sha256=pin,
-            matched_taxa=sorted(known),
-            unmapped_taxa=sorted(set(taxa.values()) - known),
+            matched_samples=sorted(known),
+            unmapped_samples=sorted(set(samples.values()) - known),
             cuts=[],
             weight=0.2,
             method="shared_unrooted_splits_v1",
@@ -53,7 +53,7 @@ def _landmark_masks(context, names, matrix, overlaps):
         dist = matrix[i, best]
         if overlaps[i, best] < 3 or dist > 0.95 or sorted(matrix[i])[1] - dist < 0.02:
             continue
-        masks[best] |= context["bits"].get(context["taxa"][n], 0)
+        masks[best] |= context["bits"].get(context["samples"][n], 0)
     return masks
 
 
@@ -74,7 +74,7 @@ def _choose_cut(group, cuts, weights, context, masks):
             result |= masks[i]
         return result
 
-    # Project each branch onto the current group's represented taxa. Suppress
+    # Project each branch onto the current group's represented samples. Suppress
     # redundant splits after projection, including those caused by missing tips.
     seen = mask(group)
     edges = set()
@@ -86,7 +86,7 @@ def _choose_cut(group, cuts, weights, context, masks):
     def evaluate(cut):
         left, right = mask(cut), mask(group - cut)
         # Both proposed blocks must independently span the same internal
-        # split with at least two distinct taxa on each side in each block.
+        # split with at least two distinct samples on each side in each block.
         repeated = sum(
             min((side & half).bit_count() for side in (left, right) for half in edge)
             >= 2
@@ -96,7 +96,7 @@ def _choose_cut(group, cuts, weights, context, masks):
             landmarks=sorted(cut),
             imbalance=balance(cut) / total,
             repeated_splits=repeated,
-            shared_taxa=(left & right).bit_count(),
+            shared_samples=(left & right).bit_count(),
         )
 
     report = context["report"]

@@ -9,7 +9,7 @@ from pathlib import Path
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
@@ -85,7 +85,7 @@ def _load_guides(directory, prepared, panel, policy, expected=None, *, native=Fa
                 group not in guides
                 or name in guides[group]["child"]
                 or not row["child"]
-                or row["taxon"] != name.partition("__")[0]
+                or row["assembly"] != name.partition("__")[0]
                 or row["inflation"] != selected[group]["inflation"]
                 or row["eligible"] not in {"0", "1"}
                 or eligibility.setdefault((group, row["child"]), row["eligible"])
@@ -107,7 +107,7 @@ def _load_guides(directory, prepared, panel, policy, expected=None, *, native=Fa
             eligible = {
                 c
                 for c, members in children.items()
-                if len({_sample_taxon(n, policy) for n in members})
+                if len({_sample_assembly(n, policy) for n in members})
                 >= meta["min_samples"]
             }
             if (
@@ -145,7 +145,7 @@ def _guided_msa(proteins, work, guide, report):
         selected = [
             c
             for c in selected
-            if len({_sample_taxon(n, guide) for n in groups[c]}) >= 2
+            if len({_sample_assembly(n, guide) for n in groups[c]}) >= 2
         ]
         report["method"] = guide["method"]
     report["profiles"] = {c: len(groups[c]) for c in selected}

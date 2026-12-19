@@ -13,7 +13,7 @@ _MAX_COPIES = 256
 _MAX_CELLS = 4_000_000
 
 
-def _flank_pairs(rows, taxa, start, end):
+def _flank_pairs(rows, samples, start, end):
     """Match copies only from callable flanks outside the proposed cut."""
     scores = defaultdict(list)
     flank = {
@@ -22,7 +22,7 @@ def _flank_pairs(rows, taxa, start, end):
     # Evaluate all competing copies, including those with a gap in the
     # proposed block. A paralog cannot win merely by filling that gap.
     for a, b in combinations(sorted(rows), 2):
-        if taxa[a] == taxa[b]:
+        if samples[a] == samples[b]:
             continue
         comparable = [
             (x, y)
@@ -31,8 +31,8 @@ def _flank_pairs(rows, taxa, start, end):
         ]
         identical = sum(x == y for x, y in comparable)
         if len(comparable) >= 16 and identical >= 0.4 * len(comparable):
-            scores[a, taxa[b]].append((identical, b))
-            scores[b, taxa[a]].append((identical, a))
+            scores[a, samples[b]].append((identical, b))
+            scores[b, samples[a]].append((identical, a))
     best = {}
     for k, options in scores.items():
         ranked = sorted(options, reverse=True)
@@ -40,16 +40,16 @@ def _flank_pairs(rows, taxa, start, end):
             best[k] = ranked[0]
     pairs = []
     for (a, _), (score, b) in best.items():
-        if a < b and best.get((b, taxa[a])) == (score, a):
+        if a < b and best.get((b, samples[a])) == (score, a):
             pairs.append((-score, a, b))
     return sorted(pairs)
 
 
-def _assess(rows, taxa, start, end):
+def _assess(rows, samples, start, end):
     """Protect lineage-specific signal and abstain if comparisons are scarce."""
     used = set()
     tests = 0
-    for _, a, b in _flank_pairs(rows, taxa, start, end):
+    for _, a, b in _flank_pairs(rows, samples, start, end):
         pairs = [
             (x, y)
             for x, y in zip(rows[a][start:end], rows[b][start:end], strict=True)
@@ -68,8 +68,8 @@ def _assess(rows, taxa, start, end):
                 pair=[a, b],
                 pair_excess=excess,
             )
-        if not {taxa[a], taxa[b]} & used:
-            used.update((taxa[a], taxa[b]))
+        if not {samples[a], samples[b]} & used:
+            used.update((samples[a], samples[b]))
     if len(used) < 4:
         return dict(
             status="unassessed", reason="insufficient_flanks", comparisons=tests
@@ -93,7 +93,7 @@ def _screen(nt, roster):
     if len(widths) != 1 or 0 in widths or next(iter(widths)) % 3:
         raise TwigError("Local post-filter requires equal, complete codon columns")
     size = widths.pop() // 3
-    taxa = {
+    samples = {
         n: roster.get(n.split()[0].partition("__")[0], n.split()[0].partition("__")[0])
         for n in nt
     }
@@ -101,26 +101,26 @@ def _screen(nt, roster):
         schema=1,
         coordinates="1-based inclusive codons after edge trimming",
         width=size * 3,
-        taxa=taxa,
+        samples=samples,
         blocks=[],
         intervals=[],
         status="unassessed",
     )
     if len(nt) > _MAX_COPIES or size * len(nt) > _MAX_CELLS:
         return dict(report, reason="size_limit")
-    if len(set(taxa.values())) < 4:
-        return dict(report, reason="insufficient_taxa")
+    if len(set(samples.values())) < 4:
+        return dict(report, reason="insufficient_samples")
     aa = {
         n: "".join(_TABLE.get(s[i : i + 3].upper(), "X") for i in range(0, len(s), 3))
         for n, s in nt.items()
     }
-    # Scan the columns with at least three biological taxa, then translate
+    # Scan the columns with at least three samples, then translate
     # decisions back onto the original columns. Sparse insertions and sites
     # with disruption markers are never implicitly deleted between windows.
     spine = [
         i
         for i in range(size)
-        if len({taxa[n] for n, s in aa.items() if s[i] in _AA}) >= 3
+        if len({samples[n] for n, s in aa.items() if s[i] in _AA}) >= 3
     ]
     if len(spine) < _WIDTH:
         return dict(report, reason="short_alignment")
@@ -129,7 +129,7 @@ def _screen(nt, roster):
     last = len(spine) - _WIDTH
     for start in sorted(set(range(0, last + 1, _STEP)) | {last}):
         end = start + _WIDTH
-        record = _block(compact, taxa, start + 1, end)
+        record = _block(compact, samples, start + 1, end)
         if record["status"] != "weak":
             continue
         if spans and spans[-1][1] >= start:
@@ -153,13 +153,13 @@ def _screen(nt, roster):
             end -= 1
         if start == end:
             continue
-        block = _block(compact, taxa, start + 1, end)
+        block = _block(compact, samples, start + 1, end)
         first, last = spine[start], spine[end - 1]
         block.update(start=first + 1, end=last + 1)
         report["blocks"].append(block)
         if block["status"] != "weak":
             continue
-        block.update(_assess(aa, taxa, first, last + 1))
+        block.update(_assess(aa, samples, first, last + 1))
         if block["status"] == "remove":
             for i in spine[start:end]:
                 # Retain disruptive codons and preserve their original rows.

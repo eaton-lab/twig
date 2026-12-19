@@ -30,12 +30,12 @@ def _evaluate(tree, species, mapping, weights):
     tips, support = _edges(tree)
     if tree.is_rooted():
         raise TwigError("Expected an unrooted tree-infer gene tree")
-    taxa = species.get_tip_labels()
-    if not species.is_rooted() or len(set(taxa)) != len(taxa) or "" in taxa:
+    samples = species.get_tip_labels()
+    if not species.is_rooted() or len(set(samples)) != len(samples) or "" in samples:
         raise TwigError("A rooted species tree with unique named tips is required")
     _check_tip_map(tips, mapping)
-    if not set(mapping.values()) <= set(taxa):
-        raise TwigError("Missing or inconsistent per-copy taxon mapping")
+    if not set(mapping.values()) <= set(samples):
+        raise TwigError("Missing or inconsistent per-copy assembly mapping")
     if len(weights) != 3 or any(not math.isfinite(w) or w < 0 for w in weights):
         raise TwigError("Supply three finite nonnegative reconciliation weights")
     method = getattr(tree.mod, "root_on_minimal_dlc", None)
@@ -87,13 +87,15 @@ def _evaluate(tree, species, mapping, weights):
 
 
 def _inferred_ledgers(trees_path, copies_path):
-    """Bind retained protein IDs to the exact inferred tree and source taxon."""
+    """Bind retained protein IDs to the exact inferred tree and source assembly."""
     trees = _index(
         _rows(trees_path, "orthogroup status tree tree_sha256 tips"), "orthogroup"
     )
     mapping = defaultdict(dict)
     copies = list(
-        _rows(copies_path, "orthogroup protein_id taxon in_inferred_tree tree_sha256")
+        _rows(
+            copies_path, "orthogroup protein_id assembly in_inferred_tree tree_sha256"
+        )
     )
     seen = set()
     for r in copies:
@@ -108,7 +110,7 @@ def _inferred_ledgers(trees_path, copies_path):
             raise TwigError(f"Inconsistent copy record for {g}/{n}")
         seen.add((g, n))
         if r["in_inferred_tree"] == "True":
-            mapping[g][n] = r["taxon"]
+            mapping[g][n] = r["assembly"]
     return trees, copies, mapping
 
 

@@ -309,7 +309,7 @@ def _family(g, archive, review, copies, align, review_dir, annotations, root, wr
             [
                 g,
                 n,
-                c.get("taxon") or n.split("__")[0].split("|")[0],
+                c.get("assembly") or n.split("__")[0].split("|")[0],
                 c.get("pretrim_status", "unassessed"),
                 c.get("baseline_status", "unassessed"),
                 c.get("candidate_role", ""),
@@ -423,7 +423,7 @@ def _export_review(args):
                 ),
                 (
                     "copies.tsv",
-                    "orthogroup protein_id taxon pretrim_status baseline_status candidate_role placement_status candidate_included decision tree_included alignment_sha256 model_status disruption_status selection_eligibility model_evidence review_evidence retained_copy_status retained_copy_decision retained_copy_reason",
+                    "orthogroup protein_id assembly pretrim_status baseline_status candidate_role placement_status candidate_included decision tree_included alignment_sha256 model_status disruption_status selection_eligibility model_evidence review_evidence retained_copy_status retained_copy_decision retained_copy_reason",
                 ),
             ]
             writers = []

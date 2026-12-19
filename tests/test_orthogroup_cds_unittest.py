@@ -26,7 +26,7 @@ class TestGroupCDS(TestCase):
         self.handoff = self.root / "inputs"
         (self.handoff / "cds").mkdir(parents=True)
         files = {
-            "inventory.tsv": "taxon\tcds\tproteins\nPlant_A\tcds/Plant_A.fa\t3\nPlant_B\tcds/Plant_B.fa\t2\n",
+            "inventory.tsv": "assembly\tcds\tproteins\nPlant_A\tcds/Plant_A.fa\t3\nPlant_B\tcds/Plant_B.fa\t2\n",
             "protein_to_cds_mapping.tsv": (
                 "species\tprotein_id\tcds_id\n"
                 "Plant_A\tPlant_A__gene.t1\tcds1\n"
@@ -103,15 +103,15 @@ class TestGroupCDS(TestCase):
             "Plant_A": "Plant_A__gene.t1\tt1\tctg1\tg1\nPlant_A__gene.t2\tt2\tctg1\tg1\n",
             "Plant_B": "Plant_B__gene.t1\tt1\tctg1\tg1\nPlant_B__gene.t2\tt2\t\t\n",
         }
-        for taxon, rows in sources.items():
-            with gzip.open(directory / f"{taxon}.tsv.gz", "wt") as stream:
+        for assembly, rows in sources.items():
+            with gzip.open(directory / f"{assembly}.tsv.gz", "wt") as stream:
                 stream.write(header + rows)
         receipt = _build(self.handoff, self.results, self.output, 2, directory, 2)
         path = "OG0000010/isoform-parents.tsv"
         sidecar = self.output / path
         self.assertEqual(
             sidecar.read_text(),
-            "protein_id\ttaxon\tcontig\tgene_id\n"
+            "protein_id\tassembly\tcontig\tgene_id\n"
             "Plant_A__gene.t1\tPlant_A\tctg1\tg1\n"
             "Plant_A__gene.t2\tPlant_A\tctg1\tg1\n"
             "Plant_B__gene.t1\tPlant_B\tctg1\tg1\n",
@@ -179,7 +179,7 @@ class TestGroupCDS(TestCase):
     def _sequence_inputs(self, include_pep=True):
         manifest = self.handoff / ("submitted.tsv" if include_pep else "cds-only.tsv")
         manifest.write_text(
-            "taxon\tcds\tpep\nPlant_A\tA.cds.fa\t"
+            "assembly\tcds\tpep\nPlant_A\tA.cds.fa\t"
             + ("A.pep.fa" if include_pep else "")
             + "\nPlant_B\tB.cds.fa\t"
             + ("B.pep.fa" if include_pep else "")
@@ -198,7 +198,7 @@ class TestGroupCDS(TestCase):
             )
         return manifest
 
-    def test_occupancy_counts_taxa_instead_of_copies(self):
+    def test_occupancy_counts_samples_instead_of_copies(self):
         self.assertEqual(
             twig(
                 f"prepare --samples {self._sequence_inputs(include_pep=False)} "
@@ -325,7 +325,7 @@ class TestGroupCDS(TestCase):
         self.assertEqual(twig(f"{command} --infer-unassigned -o {ambiguous}"), 1)
         self.assertFalse(ambiguous.exists())
 
-    def test_minimum_coverage_applies_every_rule_to_distinct_taxa(self):
+    def test_minimum_coverage_applies_every_rule_to_distinct_samples(self):
         samples = self._sequence_inputs()
         coverage = self.root / "coverage.tsv"
         coverage.write_text(
@@ -341,7 +341,7 @@ class TestGroupCDS(TestCase):
         self.assertEqual(report["below_min_samples"], 1)
         self.assertEqual(
             report["coverage_groups"]["background"],
-            {"min_samples": 1, "taxa": ["Plant_B"]},
+            {"min_samples": 1, "samples": ["Plant_B"]},
         )
         with (plan / "below-min-samples.tsv").open() as stream:
             rejected = next(csv.DictReader(stream, delimiter="\t"))
@@ -385,7 +385,7 @@ class TestGroupCDS(TestCase):
     def test_prepare_generates_ids_and_reuses_them_for_grouping(self):
         samples = self.root / "raw.tsv"
         samples.write_text(
-            "taxon\tgff\tcds\tpep\n"
+            "assembly\tgff\tcds\tpep\n"
             "Plant_A\tA.gff\tA.cds.fa\tA.pep.fa\n"
             "Plant_B\t\tB.cds.fa\tB.pep.fa\n"
         )
@@ -425,7 +425,7 @@ class TestGroupCDS(TestCase):
 
         groups = self.root / "new-groups.tsv"
         groups.write_text(
-            "orthogroup\ttaxon\tprotein_id\n"
+            "orthogroup\tassembly\tprotein_id\n"
             "Twig_1\tPlant_A\tPlant_A__P1\n"
             "Twig_1\tPlant_B\tPlant_B__P1\n"
             "Twig_2\tPlant_B\tPlant_B__P2\n"
@@ -497,7 +497,7 @@ class TestGroupCDS(TestCase):
     def test_provider_header_conventions_use_annotation_or_embedded_accession(self):
         manifest = self.root / "provider.tsv"
         manifest.write_text(
-            "taxon\tcds\tpep\tgff\nPlant\tprovider.cds.fa\tprovider.pep.fa\tprovider.gff\n"
+            "assembly\tcds\tpep\tgff\nPlant\tprovider.cds.fa\tprovider.pep.fa\tprovider.gff\n"
         )
         (self.root / "provider.cds.fa").write_text(
             ">A.1\nATGTAA\n>Z_T001\nATGTAA\n>lcl|chr_cds_XP_1.1_1\nATGTAA\n>bad\nATGTAA\n"
@@ -531,7 +531,7 @@ def test_coverage_map_accepts_old_column_names(tmp_path):
     from twig.seqlab.orthogroup_cds import _coverage_rules
 
     rule = tmp_path / "rules.tsv"
-    rule.write_text("group\tmin_taxa\ttaxa\nfocal\t1\tA\n")
+    rule.write_text("group\tmin_samples\tsamples\nfocal\t1\tA\n")
     new = tmp_path / "new.tsv"
     new.write_text("group\tmin_samples\tsamples\nfocal\t1\tA\n")
     assert _coverage_rules(rule, ["A", "B"])[0] == _coverage_rules(new, ["A", "B"])[0]

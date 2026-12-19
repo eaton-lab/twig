@@ -29,12 +29,12 @@ def _shift(monkeypatch, start, count):
     monkeypatch.setattr(mask, "_reversed_msa", alternate)
 
 
-def test_same_taxon_paralogs_do_not_outvote_peers():
+def test_same_assembly_paralogs_do_not_outvote_peers():
     placements = {"A1": 1, "A2": 1, "A3": 1, "B": 2, "C": 2}
-    taxa = {k: k[0] for k in placements}
-    assert mask._votes(placements, taxa) == (2, 2, 3)
+    samples = {k: k[0] for k in placements}
+    assert mask._votes(placements, samples) == (2, 2, 3)
     placements["A1"] = 2
-    assert mask._votes(placements, taxa) is None
+    assert mask._votes(placements, samples) is None
     assert mask._votes(dict(A=1, B=1, C=2, D=2), dict(zip("ABCD", "ABCD"))) is None
 
 
@@ -71,10 +71,10 @@ def test_short_terminal_mask_preserves_full_headers_and_phylogeny(
 def test_indels_only_rejects_end_only_disagreement(monkeypatch, width):
     rows = {n: "GCT" * width for n in "ABCD"}
     _shift(monkeypatch, 1, 1)
-    taxa = {k: k for k in rows}
+    samples = {k: k for k in rows}
     if width >= 4:
-        assert mask._screen(rows, taxa)["masked"] == 1
-    result = mask._screen(rows, taxa, indels_only=True)
+        assert mask._screen(rows, samples)["masked"] == 1
+    result = mask._screen(rows, samples, indels_only=True)
     assert result["indels_only"] and result["status"] == "unchanged"
     assert result["abstentions"] == {"outside_context_cells": 1}
 
@@ -82,7 +82,7 @@ def test_indels_only_rejects_end_only_disagreement(monkeypatch, width):
 def test_partial_end_is_not_an_indel(monkeypatch):
     rows = _rows()
     rows["E"] = "---" * 3 + "GCT" * 17
-    taxa = {k: k for k in rows}
+    samples = {k: k for k in rows}
     monkeypatch.setattr(
         mask,
         "_reversed_msa",
@@ -92,7 +92,7 @@ def test_partial_end_is_not_an_indel(monkeypatch):
             **{n: "A-" + "A" * 19 for n in "BCD"},
         },
     )
-    assert mask._screen(rows, taxa, indels_only=True)["changes"] == []
+    assert mask._screen(rows, samples, indels_only=True)["changes"] == []
     # A terminal codon can still disagree next to a genuine internal gap.
     rows["E"] = "GCT" + "---" * 3 + "GCT" * 16
     monkeypatch.setattr(
@@ -104,18 +104,18 @@ def test_partial_end_is_not_an_indel(monkeypatch):
             **{n: "A-" + "A" * 19 for n in "BCD"},
         },
     )
-    (change,) = mask._screen(rows, taxa, indels_only=True)["changes"]
+    (change,) = mask._screen(rows, samples, indels_only=True)["changes"]
     assert change["near_end"] and change["near_gap"] and change["copy"] == "A"
 
 
 def test_internal_indel_and_abstention(monkeypatch):
     _shift(monkeypatch, 9, 2)
     rows = _rows()
-    taxa = {k: k for k in rows}
-    assert mask._screen(rows, taxa)["status"] == "unchanged"
+    samples = {k: k for k in rows}
+    assert mask._screen(rows, samples)["status"] == "unchanged"
     # Add a fifth row with an internal deletion. It must remain a gap.
     rows["E"] = "GCT" * 9 + "---" * 2 + "GCT" * 9
-    taxa["E"] = "E"
+    samples["E"] = "E"
     monkeypatch.setattr(
         mask,
         "_reversed_msa",
@@ -125,26 +125,26 @@ def test_internal_indel_and_abstention(monkeypatch):
             **{n: "A" * 11 + "-" + "A" * 9 for n in "BCD"},
         },
     )
-    result = mask._screen(rows, taxa)
+    result = mask._screen(rows, samples)
     assert [(r["copy"], r["codon"]) for r in result["changes"]] == [
         ("A", 10),
         ("A", 11),
     ]
     assert all(r["near_gap"] and not r["near_end"] for r in result["changes"])
-    assert mask._screen(rows, taxa, indels_only=True)["changes"] == result["changes"]
+    assert mask._screen(rows, samples, indels_only=True)["changes"] == result["changes"]
 
 
 def test_indels_only_applies_radius_before_copy_limit(monkeypatch):
     rows = _rows()
-    taxa = {n: n for n in rows}
+    samples = {n: n for n in rows}
     # A six-codon disagreement would exceed the 25% limit. Only four
     # proposals are within range of the internal deletion at column 7.
     _shift(monkeypatch, 0, 6)
     monkeypatch.setattr(
         mask, "_gap_distance", lambda _: {j: abs(j - 7) for j in range(1, 21)}
     )
-    assert mask._screen(rows, taxa)["abstentions"] == {"extensive_cells": 6}
-    audit = mask._screen(rows, taxa, indels_only=True)
+    assert mask._screen(rows, samples)["abstentions"] == {"extensive_cells": 6}
+    audit = mask._screen(rows, samples, indels_only=True)
     assert [r["codon"] for r in audit["changes"]] == [3, 4, 5, 6]
     assert audit["abstentions"] == {"outside_context_cells": 2}
 
@@ -163,14 +163,14 @@ def test_stop_unknown_and_frameshift_cannot_vote_or_be_masked(monkeypatch):
 
 def test_long_runs_and_excessive_mask_are_withheld(monkeypatch):
     rows = {n: "GCT" * 60 for n in "ABCD"}
-    taxa = {k: k for k in rows}
+    samples = {k: k for k in rows}
     monkeypatch.setattr(
         mask, "_gap_distance", lambda clean: dict.fromkeys(range(1, 61), 1)
     )
     _shift(monkeypatch, 5, 12)
-    assert mask._screen(rows, taxa)["abstentions"] == {"long_run_cells": 12}
+    assert mask._screen(rows, samples)["abstentions"] == {"long_run_cells": 12}
     _shift(monkeypatch, 5, 16)
-    assert mask._screen(rows, taxa)["abstentions"] == {"extensive_cells": 16}
+    assert mask._screen(rows, samples)["abstentions"] == {"extensive_cells": 16}
 
 
 def test_invalid_and_undersampled(monkeypatch):
@@ -179,7 +179,9 @@ def test_invalid_and_undersampled(monkeypatch):
         mask._screen(rows, {})
     with pytest.raises(TwigError):
         mask._screen({"a": "AAA", "b": "A"}, {"a": "a", "b": "b"})
-    assert mask._screen(rows, dict.fromkeys(rows, "A"))["reason"] == "insufficient_taxa"
+    assert (
+        mask._screen(rows, dict.fromkeys(rows, "A"))["reason"] == "insufficient_samples"
+    )
     monkeypatch.setattr(mask, "_MAX_CELLS", 12)
     assert mask._screen(rows, dict.fromkeys(rows, "A"))["reason"] == "size_limit"
 
@@ -218,7 +220,7 @@ def test_worker_gates_copy_mask(tmp_path, monkeypatch, outcome):
                 cds="test.fa",
                 parents=None,
                 post_options=[],
-                mask_policy={"taxon_map": {"A": "t"}},
+                mask_policy={"assembly_map": {"A": "t"}},
             )
         )
     )
@@ -230,7 +232,7 @@ def test_worker_gates_copy_mask(tmp_path, monkeypatch, outcome):
     monkeypatch.setattr(mask, "_write_copy_mask", lambda *a: calls.append(a))
     align._worker(spec)
     assert calls == (
-        [(tmp_path / "twig-post/OG1/filtered", {"taxon_map": {"A": "t"}})]
+        [(tmp_path / "twig-post/OG1/filtered", {"assembly_map": {"A": "t"}})]
         if outcome == "completed"
         else []
     )

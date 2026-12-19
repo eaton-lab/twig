@@ -150,7 +150,7 @@ def _handler(args, data, version, token, live=None):
                             outgroup=data["outgroup"],
                             species=data["species"],
                             coverage=data["policy"],
-                            reference=data["reference"].get("taxon"),
+                            reference=data["reference"].get("assembly"),
                             reference_meta=data["reference"].get("metadata", {}),
                         ),
                     )
@@ -224,15 +224,15 @@ def _handler(args, data, version, token, live=None):
                     if route == "/api/preview":
                         f = family_groups[body["family"]]
                         root = body.get("root")
-                        if root and f["copies"][root]["taxon"] != data["outgroup"]:
-                            raise TwigError("Choose the specified outgroup taxon")
+                        if root and f["copies"][root]["assembly"] != data["outgroup"]:
+                            raise TwigError("Choose the specified outgroup assembly")
                         if not f["tree"]:
                             raise TwigError("Tree evidence unassessed")
                         projected = None
                         if data.get("species_newick"):
                             species = _tree(data["species_newick"])
                             present = {
-                                f["copies"][p]["taxon"] for p in body["members"]
+                                f["copies"][p]["assembly"] for p in body["members"]
                             } & set(species.get_tip_labels())
                             if present:
                                 projected = _preview(

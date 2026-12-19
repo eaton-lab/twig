@@ -30,10 +30,10 @@ def test_reference_registration_and_physical_strand(tmp_path):
     files = {k: tmp_path / k for k in ("gff", "genome", "pep", "cds", "id_map")}
     reference = tmp_path / "ref.tsv"
     reference.write_text(
-        "taxon\t" + "\t".join(files) + "\nReference\t" + "\t".join(files) + "\n"
+        "assembly\t" + "\t".join(files) + "\nReference\t" + "\t".join(files) + "\n"
     )
     samples = tmp_path / "sample.tsv"
-    samples.write_text("taxon\tcds\nFocal\tcds\n")
+    samples.write_text("assembly\tcds\nFocal\tcds\n")
     output = tmp_path / "prepared"
     assert (
         twig(
@@ -120,12 +120,16 @@ def test_prepare_links_reference_prefixes_with_sequence_support(tmp_path):
     files = {k: tmp_path / k for k in ("gff", "genome", "pep", "cds")}
     samples = tmp_path / "samples.tsv"
     (tmp_path / "sample.fa").write_text(">transcript\nATGTAA\n")
-    samples.write_text("taxon\tcds\nFocal\tsample.fa\n")
+    samples.write_text("assembly\tcds\nFocal\tsample.fa\n")
     reference = tmp_path / "ref.tsv"
 
     def prepare(output, inputs):
         reference.write_text(
-            "taxon\t" + "\t".join(inputs) + "\nReference\t" + "\t".join(inputs) + "\n"
+            "assembly\t"
+            + "\t".join(inputs)
+            + "\nReference\t"
+            + "\t".join(inputs)
+            + "\n"
         )
         assert twig(f"prepare -i {samples} -e {reference} -o {output}") == 0
         with (output / "reference-id-links.tsv").open(newline="") as stream:
@@ -165,7 +169,7 @@ def test_review_recovers_only_documented_same_voucher_parent_conflict():
         pre="retained",
         gene="A",
         protein="A.1",
-        taxon="V",
+        assembly="V",
         protein_scov=0.9,
         aa_start=0,
         aa_end=90,
@@ -194,7 +198,7 @@ def test_review_recovers_only_documented_same_voucher_parent_conflict():
     assert _propose([winner, alt, peer], {"V"}) == [
         (0, "a", "p", "w", "test_existing_parent")
     ]
-    assert _propose([winner, alt, dict(peer, taxon="W")], {"V"}) == [
+    assert _propose([winner, alt, dict(peer, assembly="W")], {"V"}) == [
         (1, "a", "", "w", "test_distinct_parent")
     ]
     assert not _propose([winner, alt, dict(peer, protein="B.2")], {"V"})
@@ -233,7 +237,7 @@ def test_complementary_fragments_must_be_on_distinct_assembled_transcripts():
     first = dict(
         pid="orf1",
         family="OG1",
-        taxon="A",
+        assembly="A",
         parent="cluster1",
         protein="ref",
         disposition="concordant_unique",
@@ -255,7 +259,7 @@ def test_complementary_fragments_must_be_on_distinct_assembled_transcripts():
     for override in (
         dict(source_contig="tx1"),
         dict(source_contig=""),
-        dict(taxon="B"),
+        dict(assembly="B"),
         dict(aa_start=32),
         dict(disposition="competing_protein_loci"),
     ):
@@ -275,9 +279,9 @@ def test_reference_partial_aliases_and_explicit_override(tmp_path):
     files["cds"].write_text(">p2\nATGTAA\n>c1\nATGTAA\n")
     files["pep"].write_text(">p1\nM\n>p2\nM\n")
     samples = tmp_path / "samples.tsv"
-    samples.write_text("taxon\tcds\nStudy\tcds\n")
+    samples.write_text("assembly\tcds\nStudy\tcds\n")
     ref = tmp_path / "reference.tsv"
-    ref.write_text("taxon\tgff\tgenome\tcds\tpep\nR\tgff\tgenome\tcds\tpep\n")
+    ref.write_text("assembly\tgff\tgenome\tcds\tpep\nR\tgff\tgenome\tcds\tpep\n")
     out = tmp_path / "partial"
     assert twig(f"prepare --samples {samples} --external-reference {ref} -o {out}") == 0
     summary = json.loads((out / "prepare.json").read_text())["external_reference"][

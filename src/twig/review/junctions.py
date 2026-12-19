@@ -21,36 +21,36 @@ def _junction_index(manifest, directory, pins, *, read_only=False):
     paths = set()
     with manifest.open() as stream:
         rows = csv.DictReader(stream, delimiter="\t")
-        fields = {"taxon", "genome_sha256", "library", "star_junctions"}
+        fields = {"assembly", "genome_sha256", "library", "star_junctions"}
         if not fields <= set(rows.fieldnames or []):
             raise TwigError("Splice manifest requires " + ", ".join(sorted(fields)))
         for row in rows:
-            taxon, genome, lib = (
-                (row[k] or "").strip() for k in ("taxon", "genome_sha256", "library")
+            assembly, genome, lib = (
+                (row[k] or "").strip() for k in ("assembly", "genome_sha256", "library")
             )
             path = (manifest.parent / (row["star_junctions"] or "").strip()).resolve()
             if (
-                not taxon
+                not assembly
                 or not lib
                 or len(genome) != 64
                 or any(c not in "0123456789abcdef" for c in genome)
-                or (taxon, genome, lib) in seen
+                or (assembly, genome, lib) in seen
                 or path in paths
                 or not path.is_file()
             ):
                 raise TwigError(
                     f"Invalid or repeated splice library at {manifest}:{rows.line_num}"
                 )
-            seen.add((taxon, genome, lib))
+            seen.add((assembly, genome, lib))
             paths.add(path)
             _pin(path, pins)
-            sources.append((taxon, genome, lib, path, pins[str(path)]))
+            sources.append((assembly, genome, lib, path, pins[str(path)]))
     if not sources:
         raise TwigError("Empty splice library manifest")
     signature = _digest(
         [
-            [taxon, genome, lib, str(path), sha]
-            for taxon, genome, lib, path, sha in sources
+            [assembly, genome, lib, str(path), sha]
+            for assembly, genome, lib, path, sha in sources
         ]
     )
     target = directory / ("junctions-v1-" + signature + ".sqlite")
@@ -63,15 +63,15 @@ def _junction_index(manifest, directory, pins, *, read_only=False):
             tmp = Path(temporary) / "index.sqlite"
             with closing(sqlite3.connect(tmp)) as db, db:
                 db.execute(
-                    "CREATE TABLE libraries (id INTEGER PRIMARY KEY, taxon, genome, library)"
+                    "CREATE TABLE libraries (id INTEGER PRIMARY KEY, assembly, genome, library)"
                 )
                 db.execute(
                     "CREATE TABLE counts (lib INTEGER, contig TEXT, start INTEGER, end INTEGER, strand TEXT, uniq INTEGER, multi INTEGER, overhang INTEGER)"
                 )
-                for taxon, genome, lib, path, sha in sources:
+                for assembly, genome, lib, path, sha in sources:
                     key = db.execute(
-                        "INSERT INTO libraries(taxon,genome,library) VALUES(?,?,?)",
-                        (taxon, genome, lib),
+                        "INSERT INTO libraries(assembly,genome,library) VALUES(?,?,?)",
+                        (assembly, genome, lib),
                     ).lastrowid
                     db.executemany(
                         "INSERT INTO counts VALUES (?,?,?,?,?,?,?,?)",
@@ -129,7 +129,7 @@ def _star_records(key, path):
                 )
 
 
-def _splice_counts(db, taxon, genome, own):
+def _splice_counts(db, assembly, genome, own):
     if not own or own.get("status") != "verified_genomic_sequence":
         return {
             "status": "unassessed",
@@ -147,18 +147,18 @@ def _splice_counts(db, taxon, genome, own):
             **result, status="unassessed", reason="no matching RNA evidence supplied"
         )
     # A left join distinguishes a surveyed library with zero observations from
-    # a taxon or assembly for which the reviewer supplied no RNA evidence.
+    # a assembly or assembly for which the reviewer supplied no RNA evidence.
     rows = db.execute(
         """SELECT library, coalesce(uniq,0),coalesce(multi,0),coalesce(overhang,0)
       FROM libraries LEFT JOIN counts ON lib=libraries.id AND contig=? AND strand=? AND start=? AND end=?
-      WHERE taxon=? AND genome=? ORDER BY library""",
-        (own["contig"], own["strand"], *intron, taxon, genome),
+      WHERE assembly=? AND genome=? ORDER BY library""",
+        (own["contig"], own["strand"], *intron, assembly, genome),
     ).fetchall()
     if not rows:
         return dict(
             **result,
             status="unassessed",
-            reason="no libraries for this taxon and assembly",
+            reason="no libraries for this assembly and assembly",
         )
     return dict(
         **result,

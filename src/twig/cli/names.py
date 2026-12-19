@@ -111,6 +111,7 @@ RENAMED_OPTIONS = {
     "--affinity-taxon": "--affinity-assembly",
     "--copies-per-taxon": "--copies-per-assembly",
     "--rescue-taxa": "--rescue-assemblies",
+    "--taxa": "--samples",
 }
 
 

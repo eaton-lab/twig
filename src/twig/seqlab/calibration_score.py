@@ -27,15 +27,15 @@ def _fold(g):
     )
 
 
-def _sizes(labels, taxa):
-    """Count biological taxa per cluster regardless of the number of copies."""
-    # Intersected groups can lack taxa, leaving gaps in the numeric codes.
-    stride = int(taxa.max()) + 1
-    keys = np.unique(labels.astype(np.int64) * stride + taxa)
+def _sizes(labels, sample_index):
+    """Count samples per cluster regardless of the number of copies."""
+    # Intersected groups can lack samples, leaving gaps in the numeric codes.
+    stride = int(sample_index.max()) + 1
+    keys = np.unique(labels.astype(np.int64) * stride + sample_index)
     return np.bincount(keys // stride, minlength=len(labels))
 
 
-def _signal(block, taxon_counts, idx, minimum):
+def _signal(block, assembly_counts, idx, minimum):
     """Keep the focal copy with its distant match, native alternative and related hit."""
     q, d, n, r = block[idx].T
     linked = q == d
@@ -45,7 +45,7 @@ def _signal(block, taxon_counts, idx, minimum):
         pair=linked,
         trio=native,
         complete=complete,
-        eligible=complete & (taxon_counts[q] >= minimum),
+        eligible=complete & (assembly_counts[q] >= minimum),
     )
 
 
@@ -103,9 +103,9 @@ def _score(
 ):
     minimum = args.min_samples
     names = [p for _, p in ids]
-    taxa = np.unique(samples, return_inverse=True)[1]
+    sample_index = np.unique(samples, return_inverse=True)[1]
     sizes = np.bincount(base, minlength=len(names))
-    eligible = _sizes(base, taxa) >= minimum
+    eligible = _sizes(base, sample_index) >= minimum
     chosen = np.flatnonzero(eligible)
     if not len(chosen):
         raise TwigError("No baseline families meet --min-samples")
@@ -124,13 +124,13 @@ def _score(
         for row in controls
     ]
     folds = np.array([_fold(families[i]) for i in idx[:, 0]])
-    baseline = _signal(base, _sizes(base, taxa), idx, minimum)["eligible"]
+    baseline = _signal(base, _sizes(base, sample_index), idx, minimum)["eligible"]
     strata = defaultdict(list)
     for j, i in enumerate(idx[:, 0]):
         for tag in (
             "all",
             _bin(sizes[base[i]], minimum) if eligible[base[i]] else "ineligible",
-            "taxon:" + samples[i],
+            "assembly:" + samples[i],
         ):
             for split in ("full", folds[j]):
                 strata[tag, split].append(j)
@@ -144,8 +144,8 @@ def _score(
         labels = np.load(
             _checked(out / f"{value}.npy", r["sha256"]), allow_pickle=False
         )
-        ntaxa = _sizes(labels, taxa)
-        ok = ntaxa[labels] >= minimum
+        nsamples = _sizes(labels, sample_index)
+        ok = nsamples[labels] >= minimum
         orig = eligible[base]
         merged = np.zeros(len(names), dtype=bool)
         split = np.zeros(len(names), dtype=bool)
@@ -155,12 +155,12 @@ def _score(
         global_stats.append(
             dict(
                 **r,
-                eligible=int((ntaxa >= minimum).sum()),
+                eligible=int((nsamples >= minimum).sum()),
                 eligible_proteins=int(ok.sum()),
                 lost=int((orig & ~ok).sum()),
                 gained=int((ok & ~orig).sum()),
                 split=int(split[chosen].sum()),
-                mixed=int(merged[ntaxa >= minimum].sum()),
+                mixed=int(merged[nsamples >= minimum].sum()),
             )
         )
         ratios = []
@@ -177,7 +177,7 @@ def _score(
         retained = np.bincount(base[ok], minlength=len(names))
         mixed = np.bincount(base[merged[labels]], minlength=len(names))
         for (tag, fold), which in strata.items():
-            measures = _signal(labels, ntaxa, idx[which], minimum)
+            measures = _signal(labels, nsamples, idx[which], minimum)
             kept = measures["eligible"]
             was = baseline[which]
             signals.append(
@@ -209,7 +209,15 @@ def _score(
         if value > original:
             splits.extend(
                 _children(
-                    base, labels, taxa, sizes, chosen, families, value, ratios[0], args
+                    base,
+                    labels,
+                    sample_index,
+                    sizes,
+                    chosen,
+                    families,
+                    value,
+                    ratios[0],
+                    args,
                 )
             )
         for i in chosen:
@@ -226,7 +234,7 @@ def _score(
                     split=int(split[i]),
                 )
             )
-        for j, v in enumerate(_signal(labels, ntaxa, idx, minimum)["eligible"]):
+        for j, v in enumerate(_signal(labels, nsamples, idx, minimum)["eligible"]):
             cases[j][str(value)] = int(v)
     for j, c in enumerate(cases):
         c["fold"] = folds[j]
@@ -275,7 +283,17 @@ def _score(
         "inflation panel fold n pair trio complete eligible gain loss rate".split(),
     )
     _split_report(
-        out, splits, chosen, sizes, families, args, base, ids, taxa, cases, original
+        out,
+        splits,
+        chosen,
+        sizes,
+        families,
+        args,
+        base,
+        ids,
+        sample_index,
+        cases,
+        original,
     )
     _table(
         out / "case-history.tsv",
@@ -303,8 +321,8 @@ def _score(
     return picks
 
 
-def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
-    """Intersect new clusters with each parent before counting usable child taxa."""
+def _children(base, labels, sample_index, sizes, chosen, families, value, links, args):
+    """Intersect new clusters with each parent before counting usable child samples."""
     # Do not let members pulled in from other parents prop up a small child.
     subset = np.flatnonzero(sizes[base] >= args.large)
     if not len(subset):
@@ -313,7 +331,7 @@ def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
     unique, parts, counts = np.unique(keys, return_inverse=True, return_counts=True)
     parts = parts.ravel()
     parents = unique // len(base)
-    good = _sizes(parts, taxa[subset])[: len(counts)] >= args.min_samples
+    good = _sizes(parts, sample_index[subset])[: len(counts)] >= args.min_samples
     largest = np.zeros(len(base), dtype=int)
     np.maximum.at(largest, parents, counts)
     count = np.bincount(parents[good], minlength=len(base))
@@ -343,7 +361,7 @@ def _children(base, labels, taxa, sizes, chosen, families, value, links, args):
 
 
 def _split_report(
-    out, splits, chosen, sizes, families, args, base, ids, taxa, cases, original
+    out, splits, chosen, sizes, families, args, base, ids, sample_index, cases, original
 ):
     """Record suggested working groups without creating replacement memberships."""
     best = {}
@@ -384,7 +402,7 @@ def _split_report(
             "family",
             "inflation",
             "child",
-            "taxon",
+            "assembly",
             "protein_id",
             "eligible",
             sep="\t",
@@ -400,7 +418,7 @@ def _split_report(
             for i in np.flatnonzero(selected[base]):
                 children[base[i], labels[i]].append(i)
             for (parent, _), members in children.items():
-                ok = len({taxa[i] for i in members}) >= args.min_samples
+                ok = len({sample_index[i] for i in members}) >= args.min_samples
                 for i in members:
                     if ids[i][1] in tracked:
                         tracked[ids[i][1]] = (members[0], ok)

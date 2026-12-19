@@ -72,7 +72,7 @@ def _build(root, stage):
                     arms[mode] = arms["adaptive"]
         seen = {}
         tips = sorted(truth["sites"])
-        copies.update({n: {"taxon": n.split("__")[0]} for n in tips})
+        copies.update({n: {"assembly": n.split("__")[0]} for n in tips})
         for arm, msa in arms.items():
             if set(msa) != set(tips):
                 raise ValueError(f"{g}: changed membership")

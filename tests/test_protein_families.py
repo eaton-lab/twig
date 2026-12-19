@@ -20,10 +20,10 @@ from twig.utils.exceptions import TwigError
 
 
 def _samples(tmp_path, second="Gene\nMAK", first="Gene kinase\nMAK"):
-    for taxon, contents in (("A", first), ("B", second)):
-        (tmp_path / f"{taxon}.fa").write_text(">" + contents + "\n")
+    for assembly, contents in (("A", first), ("B", second)):
+        (tmp_path / f"{assembly}.fa").write_text(">" + contents + "\n")
     manifest = tmp_path / "samples.tsv"
-    manifest.write_text("taxon\tpep\nA\tA.fa\nB\t" + str(tmp_path / "B.fa") + "\n")
+    manifest.write_text("assembly\tpep\nA\tA.fa\nB\t" + str(tmp_path / "B.fa") + "\n")
     return manifest
 
 
@@ -62,17 +62,17 @@ def test_shared_names_and_diagnostics(tmp_path):
     (tmp_path / "A.fa").write_text(">empty\n")
     with pytest.raises(TwigError, match="empty sequence"):
         _preflight(manifest)
-    manifest.write_text("taxon\tpep\nBad__name\tA.fa\n")
+    manifest.write_text("assembly\tpep\nBad__name\tA.fa\n")
     with pytest.raises(TwigError, match="samples.tsv:2.*Bad_name"):
         _preflight(manifest)
     for rows, message in [
         ("\tA.fa\n", "samples.tsv:2.*Sample"),
         ("A\tA.fa\nA\tB.fa\n", "samples.tsv:3.*A_2"),
     ]:
-        manifest.write_text("taxon\tpep\n" + rows)
+        manifest.write_text("assembly\tpep\n" + rows)
         with pytest.raises(TwigError, match=message):
             _preflight(manifest)
-    manifest.write_text("taxon\tpep\nA\tA.fa\nA_\tB.fa\n")
+    manifest.write_text("assembly\tpep\nA\tA.fa\nA_\tB.fa\n")
     (tmp_path / "A.fa").write_text(">_x\nM\n")
     (tmp_path / "B.fa").write_text(">5fx\nM\n")
     with pytest.raises(TwigError, match="same ID A___5fx"):
@@ -103,12 +103,12 @@ def test_hsps_and_reciprocal_thresholds(tmp_path):
     assert family_graph._length_fit(np.array([20.0]), np.array([40.0])) is None
 
 
-def test_geometric_cutoff_transfers_distance_between_taxa(tmp_path):
+def test_geometric_cutoff_transfers_distance_between_samples(tmp_path):
     from scipy import sparse
 
-    # The first query has RBHs in both taxa and establishes a score ratio
-    # of 1:5. The second has only a close-taxon RBH, so only its geometric
-    # cutoff is relaxed from 100 to 20 by the additional taxon.
+    # The first query has RBHs in both samples and establishes a score ratio
+    # of 1:5. The second has only a close-assembly RBH, so only its geometric
+    # cutoff is relaxed from 100 to 20 by the additional assembly.
     for j, scores in [(1, [100.0, 100.0]), (2, [20.0, 0.0])]:
         score = sparse.diags(scores, format="csr")
         mask = score.sign()
@@ -188,13 +188,13 @@ def test_search_cluster_prepare_real_tools(tmp_path, capsys, monkeypatch):
         for n in (88, 130, 169, 201, 102)
     ]
     manifest = tmp_path / "samples.tsv"
-    manifest.write_text("taxon\tpep\tcds\nA\tA.fa\tA.cds\nB\tB.fa\tB.cds\n")
-    for taxon in ("A", "B"):
-        seqs = proteins if taxon == "A" else proteins[:-1]
-        (tmp_path / f"{taxon}.fa").write_text(
+    manifest.write_text("assembly\tpep\tcds\nA\tA.fa\tA.cds\nB\tB.fa\tB.cds\n")
+    for assembly in ("A", "B"):
+        seqs = proteins if assembly == "A" else proteins[:-1]
+        (tmp_path / f"{assembly}.fa").write_text(
             "".join(f">id{j} note\n{p}\n" for j, p in enumerate(seqs))
         )
-        (tmp_path / f"{taxon}.cds").write_text(
+        (tmp_path / f"{assembly}.cds").write_text(
             "".join(
                 f">id{j}\n{''.join(codons[c] for c in p)}\n"
                 for j, p in reversed(list(enumerate(seqs)))
@@ -299,11 +299,11 @@ def test_search_cluster_prepare_real_tools(tmp_path, capsys, monkeypatch):
 
 def test_all_unassigned_handoff(tmp_path):
     manifest = _samples(tmp_path)
-    manifest.write_text("taxon\tpep\tcds\nA\tA.fa\tA.cds\nB\tB.fa\tB.cds\n")
-    for taxon in ("A", "B"):
-        (tmp_path / f"{taxon}.cds").write_text(">Gene\nATGGCTAAA\n")
+    manifest.write_text("assembly\tpep\tcds\nA\tA.fa\tA.cds\nB\tB.fa\tB.cds\n")
+    for assembly in ("A", "B"):
+        (tmp_path / f"{assembly}.cds").write_text(">Gene\nATGGCTAAA\n")
     groups = tmp_path / "memberships.tsv"
-    groups.write_text("orthogroup\ttaxon\tprotein_id\n\tA\tA__Gene\n\tB\tB__Gene\n")
+    groups.write_text("orthogroup\tassembly\tprotein_id\n\tA\tA__Gene\n\tB\tB__Gene\n")
     prepared = tmp_path / "prepared"
     assert (
         main(

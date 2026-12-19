@@ -16,18 +16,18 @@ from twig.utils import TwigError
 def _block(root):
     root.mkdir()
     files = {
-        "windows.tsv": "taxon\tcontig\tlo\thi\torientation\tinner_start1\tinner_end1\tfasta\nA\tc\t1\t8\t+\t2\t7\t/private/dna\n",
-        "search-inputs.tsv": "taxon\tpep\tpep_sha256\tparent_map\tparent_sha256\nA\t/private/pep\tabc\t/private/map\tdef\n",
-        "neighbor-trees.tsv": "query\ttaxon\tgene\trole\ttips\ttaxa\tdonor_tips\tfinding\tsh_local\tprotein\tsplit_tips\ttree\nq01\tA\tx\tfocal\t4\t3\t1\tsupported_affinity\t0.98\tp1\ta,b\ttrees/q01/tree.nwk\nq02\tA\ty\tneighbor\t0\t0\t0\tno_linked_protein\t\t\t\t\n",
-        "models.tsv": "taxon\tgene\trole\tstart1\tend1\n",
+        "windows.tsv": "assembly\tcontig\tlo\thi\torientation\tinner_start1\tinner_end1\tfasta\nA\tc\t1\t8\t+\t2\t7\t/private/dna\n",
+        "search-inputs.tsv": "assembly\tpep\tpep_sha256\tparent_map\tparent_sha256\nA\t/private/pep\tabc\t/private/map\tdef\n",
+        "neighbor-trees.tsv": "query\tassembly\tgene\trole\ttips\tsamples\tdonor_tips\tfinding\tsh_local\tprotein\tsplit_tips\ttree\nq01\tA\tx\tfocal\t4\t3\t1\tsupported_affinity\t0.98\tp1\ta,b\ttrees/q01/tree.nwk\nq02\tA\ty\tneighbor\t0\t0\t0\tno_linked_protein\t\t\t\t\n",
+        "models.tsv": "assembly\tgene\trole\tstart1\tend1\n",
         "chain-gaps.tsv": "query\ttarget\n",
         "dna-segments.tsv": "query\ttarget\n",
         "boundaries.tsv": "query\ttarget\n",
-        "brackets.tsv": "taxon\n",
+        "brackets.tsv": "assembly\n",
         "trees/q01/tree.nwk": "((a:.1,b:.1)0.98:.1,c:.1,d:.1);\n",
         "trees/q01/aligned.fa": ">a\nMEL\n>b\nM-L\n>c\nMAS\n>d\nIAS\n",
-        "trees/q01/tips.tsv": "tip\ttaxon\tgene\tprotein\na\tA\tx\tp1\nb\tB\ty\tp2\nc\tC\tz\tp3\nd\tD\tw\tp4\n",
-        "trees/q02/tips.tsv": "tip\ttaxon\n",
+        "trees/q01/tips.tsv": "tip\tassembly\tgene\tprotein\na\tA\tx\tp1\nb\tB\ty\tp2\nc\tC\tz\tp3\nd\tD\tw\tp4\n",
+        "trees/q02/tips.tsv": "tip\tassembly\n",
         "commands.jsonl": '["/private/exe"]\n',
     }
     for k, v in files.items():

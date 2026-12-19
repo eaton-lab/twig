@@ -1,4 +1,4 @@
-"""Assess terminal codons against independent taxa without changing either source."""
+"""Assess terminal codons against independent samples without changing either source."""
 
 from collections import Counter, defaultdict
 from math import ceil
@@ -11,24 +11,26 @@ _MIN_WINDOW = 8
 _ANCHOR = 12
 
 
-def _profile(rows, taxa, active):
-    """Give each taxon at most one unambiguous vote per residue position."""
+def _profile(rows, samples, active):
+    """Give each assembly at most one unambiguous vote per residue position."""
     profile = []
     for i in range(len(next(iter(rows.values())))):
         votes = defaultdict(set)
         for name in active:
             if rows[name][i] in _AA:
-                votes[taxa[name]].add(rows[name][i])
+                votes[samples[name]].add(rows[name][i])
         # Paralogs can disagree. Neither copy can then establish a consensus
-        # for another taxon, and no copy can contribute to its own evidence.
-        unique = {taxon: next(iter(s)) for taxon, s in votes.items() if len(s) == 1}
+        # for another assembly, and no copy can contribute to its own evidence.
+        unique = {
+            assembly: next(iter(s)) for assembly, s in votes.items() if len(s) == 1
+        }
         profile.append((Counter(unique.values()), unique))
     return profile
 
 
-def _support(rows, taxa, active):
-    """Compare each copy with other taxa, controlling for local composition."""
-    profile = _profile(rows, taxa, active)
+def _support(rows, samples, active):
+    """Compare each copy with other samples, controlling for local composition."""
+    profile = _profile(rows, samples, active)
     kept = set()
     evidence = {}
     for name in sorted(active):
@@ -39,11 +41,11 @@ def _support(rows, taxa, active):
             if query[i] not in _AA:
                 continue
             others = counts.copy()
-            own = votes.get(taxa[name])
+            own = votes.get(samples[name])
             if own:
                 others[own] -= 1
             top = others.most_common(2)
-            # A tie or one other taxon is insufficient independent support.
+            # A tie or one other assembly is insufficient independent support.
             if not top or top[0][1] < 2 or (len(top) == 2 and top[0][1] == top[1][1]):
                 continue
             residue = top[0][0]
@@ -92,12 +94,12 @@ def _window(nt, aa, cols, active):
     }
 
 
-def _weak_run(rows, taxa, active):
+def _weak_run(rows, samples, active):
     """Find a short interruption even when it straddles two extension windows."""
     # Long, strong segments can hide a short nonhomologous strip. Scan only
-    # the proposed extension, counting pairs of distinct unambiguous taxa.
+    # the proposed extension, counting pairs of distinct unambiguous samples.
     scores = []
-    for i, (counts, _) in enumerate(_profile(rows, taxa, active)):
+    for i, (counts, _) in enumerate(_profile(rows, samples, active)):
         n = sum(counts.values())
         identical = sum(c * (c - 1) for c in counts.values())
         scores.append(identical / (n * (n - 1)) if n >= 3 else 0.0)
@@ -106,24 +108,24 @@ def _weak_run(rows, taxa, active):
     return None
 
 
-def _walk(core, expanded, taxa, side, positions, record, *, min_samples=3):
+def _walk(core, expanded, samples, side, positions, record, *, min_samples=3):
     """Walk outward in windows without bridging a rejected stretch or copy."""
     if len(positions) < _MIN_WINDOW:
         record["reason"] = "too_short" if positions else "no_loss"
         return {}
-    names = set(taxa)
-    quorum = max(min_samples, ceil(0.6 * len(set(taxa.values()))))
+    names = set(samples)
+    quorum = max(min_samples, ceil(0.6 * len(set(samples.values()))))
     width = len(next(iter(core[1].values())))
     if width < _MIN_WINDOW:
         record["reason"] = "short_anchor"
         return {}
     anchor = range(width)[:_ANCHOR] if side == "left" else range(width)[-_ANCHOR:]
-    active, record["anchor"] = _support(_window(*core, anchor, names), taxa, names)
-    if len({taxa[n] for n in active}) < quorum:
+    active, record["anchor"] = _support(_window(*core, anchor, names), samples, names)
+    if len({samples[n] for n in active}) < quorum:
         record["reason"] = "weak_anchor"
         return {}
 
-    weak = _weak_run(_window(*expanded, positions, active), taxa, active)
+    weak = _weak_run(_window(*expanded, positions, active), samples, active)
     if weak is not None:
         record["weak_run"] = sorted([positions[weak] + 1, positions[weak + 3] + 1])
         positions = positions[:weak]
@@ -140,9 +142,9 @@ def _walk(core, expanded, taxa, side, positions, record, *, min_samples=3):
             k * len(positions) // count : (k + 1) * len(positions) // count
         ]
         rows = _window(*expanded, cols, active)
-        active, evidence = _support(rows, taxa, active)
+        active, evidence = _support(rows, samples, active)
         supported = [{n for n in active if rows[n][i] in _AA} for i in range(len(cols))]
-        low = min(len({taxa[n] for n in carriers}) for carriers in supported)
+        low = min(len({samples[n] for n in carriers}) for carriers in supported)
         record["windows"].append(
             dict(
                 start=min(cols) + 1,
@@ -162,7 +164,7 @@ def _walk(core, expanded, taxa, side, positions, record, *, min_samples=3):
     return accepted
 
 
-def _terminals(core, expanded, taxa, audit):
+def _terminals(core, expanded, samples, audit):
     """Project the configured alignment and extend only its two outer boundaries."""
     nt, aa = core
     raw, proteins = expanded
@@ -186,7 +188,7 @@ def _terminals(core, expanded, taxa, audit):
         ("right", range(max(mapping), width)),
     ):
         record = ends[side] = dict(omitted=len(positions), windows=[])
-        accepted = _walk(core, expanded, taxa, side, positions, record)
+        accepted = _walk(core, expanded, samples, side, positions, record)
         record["restored"] = len(accepted)
         extensions.update(accepted)
     if not extensions:

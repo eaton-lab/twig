@@ -27,7 +27,7 @@ class TestLocusSummary(unittest.TestCase):
         self.context = self._context()
         self.data = {
             "schema_version": 1,
-            "universe": [{"family_id": "family", "taxon_id": "target"}],
+            "universe": [{"family_id": "family", "sample_id": "target"}],
             "subjects": [self._subject()],
             "attempts": [],
             "sequences": [],
@@ -41,7 +41,7 @@ class TestLocusSummary(unittest.TestCase):
         return {
             "subject_id": sid,
             "family_id": "family",
-            "taxon_id": "target",
+            "sample_id": "target",
             "copy_id": copy_id,
             "context_run": str(self.context),
             "case_id": model,
@@ -55,7 +55,7 @@ class TestLocusSummary(unittest.TestCase):
         for model in models:
             entity = {
                 "model_id": model,
-                "taxon_id": "target",
+                "sample_id": "target",
                 "assembly_id": "assembly",
                 "annotation_id": "annotation",
             }
@@ -322,7 +322,7 @@ class TestLocusSummary(unittest.TestCase):
             self._run()
 
     def test_missing_subject_and_not_supplied_are_not_absence(self):
-        self.data["universe"].append({"family_id": "missing", "taxon_id": "target"})
+        self.data["universe"].append({"family_id": "missing", "sample_id": "target"})
         self._attempt([self._stage(source=">other\nATG\n")])
         result = self._run()
         rows = self._rows(result, "locus-sample")

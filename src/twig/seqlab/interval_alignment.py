@@ -80,7 +80,7 @@ def _local_evidence(protein, interval, peers, own, proteins):
         )
         rows.append(
             dict(
-                taxon=t,
+                assembly=t,
                 subject=name,
                 subject_aa=[left, right],
                 query_aa=[lo, hi],
@@ -170,8 +170,8 @@ def _short_masks(report, seq, traces, own, quorum, *, native):
         }
         voters = set()
         conflict = False
-        for taxon, name, ref, _, trace in traces:
-            if taxon == own:
+        for assembly, name, ref, _, trace in traces:
+            if assembly == own:
                 continue
             paired, _ = trace.counts(a, b)
             if paired and (
@@ -179,7 +179,7 @@ def _short_masks(report, seq, traces, own, quorum, *, native):
             ):
                 conflict = True
                 break
-            if ref or trace.frame or (taxon, name) not in required or paired:
+            if ref or trace.frame or (assembly, name) not in required or paired:
                 continue
             if inner and (a, b) not in trace.skipped:
                 continue
@@ -190,8 +190,8 @@ def _short_masks(report, seq, traces, own, quorum, *, native):
                 0 <= lo < hi <= len(seq) and trace.counts(lo, hi)[1] >= 7
                 for lo, hi in flanks
             ):
-                voters.add(taxon)
-        check["taxa"] = sorted(voters)
+                voters.add(assembly)
+        check["samples"] = sorted(voters)
         if conflict or len(voters) < max(3, quorum):
             check["reason"] = (
                 "competing_match" if conflict else "insufficient_strong_flanks"

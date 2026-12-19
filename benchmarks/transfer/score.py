@@ -46,17 +46,17 @@ def _coverage(h, rows, labels, eligible):
     donor = {
         labels[n]
         for n, c in rows.items()
-        if c["taxon"] == h["donor"] and c["locus"] == "A"
+        if c["assembly"] == h["donor"] and c["locus"] == "A"
     }
     native = {
         labels[n]
         for n, c in rows.items()
-        if c["locus"] == "A" and c["taxon"] == h["focal"]
+        if c["locus"] == "A" and c["assembly"] == h["focal"]
     }
     relative = {
         labels[n]
         for n, c in rows.items()
-        if c["taxon"] == h["sister"] and c["locus"] == "A"
+        if c["assembly"] == h["sister"] and c["locus"] == "A"
     }
     # Require the primary transcript at every surviving recipient locus.
     pair = len(acquired) == 1 and acquired <= donor and acquired <= eligible
@@ -176,12 +176,12 @@ def _graph(root, output):
                 expected = first.setdefault(g, i) if g else i
                 if arr[i] != expected:
                     raise ValueError("Baseline order mismatch")
-        taxa = defaultdict(set)
+        samples = defaultdict(set)
         family = defaultdict(set)
         for name, c in copies.items():
-            taxa[labels[name]].add(c["taxon"])
+            samples[labels[name]].add(c["assembly"])
             family[labels[name]].add(c["family"])
-        eligible = {g for g, x in taxa.items() if len(x) >= rec["min_taxa"]}
+        eligible = {g for g, x in samples.items() if len(x) >= rec["min_samples"]}
         batch = []
         for fid, h in histories.items():
             rows = primary[fid]

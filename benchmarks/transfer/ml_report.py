@@ -83,7 +83,7 @@ def _render(root):
     table{{border-collapse:collapse;width:100%;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}}td,th{{padding:9px;border-bottom:1px solid #e0e8e6;white-space:nowrap}}th{{background:#e1ebea;position:sticky;top:0}}td:first-child,th:first-child{{text-align:left}}
     tr:hover{{background:#eef3ef}}summary{{cursor:pointer}}</style><main>
     <small>TWIG &nbsp; / &nbsp; SIMULATED GENE FAMILIES</small><h1>How much signal survives filtering?</h1>
-    <p>225 groups from 198 simulated histories in 16 taxa. For each group we know the ancestry of every codon and the true gene tree. The benchmark scores branches on the same tips in every comparison.</p>
+    <p>225 groups from 198 simulated histories in 16 samples. For each group we know the ancestry of every codon and the true gene tree. The benchmark scores branches on the same tips in every comparison.</p>
     <h2>Families losing at least half their callable bases</h2>
     <p>Skipping internal trimAl filtering improved {n_better} of {len(pairs)} trees. The average change was {mean_gain:+.1f} percentage points in the fraction of true internal splits recovered. The current calibration score preferred this alternative for {selected} of these groups when evaluated individually.</p>
     <p><strong style="color:#be502a">● Standard</strong> &nbsp; <b>● Skip trimAl</b> &nbsp; Hover over a row for values. Three alternative trees were fitted with extra tips and then restricted to shared tips.</p>

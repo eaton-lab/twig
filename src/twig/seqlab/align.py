@@ -26,7 +26,7 @@ from twig.seqlab.align_settings import (
     _read_settings,
 )
 from twig.seqlab.alignment_checkpoint import _Checkpoints
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.alignment_publication import _publish
 from twig.seqlab.enrichment_options import TERMINAL_MODES, _validate_trim
 from twig.seqlab.family_workflow import _PROJECT_HIT_CACHE, _align_steps, _load_panel
@@ -90,7 +90,7 @@ def _worker(path):
         settings=spec.get("settings"),
         core_policy=spec.get("core_policy"),
         adaptive_policy=spec.get("adaptive_policy"),
-        taxon_map=spec.get("local_taxa"),
+        assembly_map=spec.get("local_samples"),
         limits=spec.get("limits"),
         hit_cache=hit_cache,
         guide=spec.get("guide"),
@@ -194,7 +194,7 @@ def _family(
 
             guide = _guide(options, evidence["records"], policy)
     spec = work / "inputs.json"
-    mask_policy = {"taxon_map": policy.get("taxon_map") or {}}
+    mask_policy = {"assembly_map": policy.get("assembly_map") or {}}
     if selection_copy_mask == "indels":
         mask_policy["indels_only"] = True
     _atomic_json(
@@ -222,7 +222,7 @@ def _family(
             **(
                 {
                     "insertion_policy": {
-                        "taxon_map": mask_policy["taxon_map"],
+                        "assembly_map": mask_policy["assembly_map"],
                         "boundaries": selection_insertions
                         in ("boundaries", "discontinuous"),
                         "discontinuous": selection_insertions == "discontinuous",
@@ -239,7 +239,7 @@ def _family(
                 else {}
             ),
             **(
-                {"local_taxa": policy.get("taxon_map")}
+                {"local_samples": policy.get("assembly_map")}
                 if (settings or {}).get("align-post", {}).get("local-post")
                 else {}
             ),
@@ -298,7 +298,7 @@ def _family(
         else:
             coverage = (
                 "eligible"
-                if len({_sample_taxon(k, policy) for k in retained})
+                if len({_sample_assembly(k, policy) for k in retained})
                 >= policy["min_samples"]
                 else "below_min_samples"
             )
@@ -901,7 +901,7 @@ def _run_align(args: Namespace) -> None:
             if getattr(args, "check_alignment_blocks", False):
                 signature["check_alignment_blocks"] = True
                 logger.info(
-                    "Checking the full selected alignment for weak blocks and close-taxon signal"
+                    "Checking the full selected alignment for weak blocks and close-assembly signal"
                 )
         if core_warning:
             signature["shared_core_warning"] = True
@@ -1050,7 +1050,13 @@ def _run_panel(
             )
         )
         cw.writerow(
-            ("orthogroup", "protein_id", "taxon", "pretrim_status", "baseline_status")
+            (
+                "orthogroup",
+                "protein_id",
+                "assembly",
+                "pretrim_status",
+                "baseline_status",
+            )
         )
         tw.writerow(("orthogroup", "alignment_from_project_root", "sha256", "decision"))
         # Submission order can follow the requested schedule. Publishing in family

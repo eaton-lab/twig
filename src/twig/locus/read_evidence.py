@@ -61,7 +61,7 @@ def _validate_review(review, source_ids):
     """Validate reviewed assertions and their explicit scope, not raw read quality."""
     _strings(review, ("review_id", "reviewed_by", "reviewed_at", "rationale"))
     _strings(
-        review.get("entity"), ("taxon_id", "model_id", "assembly_id", "annotation_id")
+        review.get("entity"), ("sample_id", "model_id", "assembly_id", "annotation_id")
     )
     _require(
         isinstance(review.get("limitations"), list)

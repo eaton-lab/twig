@@ -22,9 +22,9 @@ def _reference_locus_screen(family):
         if row.get("disposition") != "concordant_unique" or row.get("split_flag"):
             continue
         # The projection already tested protein uniqueness and genomic CDS overlap.
-        # The roster's taxon field is the sample key, including its voucher if supplied.
+        # The roster's assembly field is the sample key, including its voucher if supplied.
         locus = (row.get("chrom"), row.get("gene"))
-        sample = family["copies"][pid]["taxon"]
+        sample = family["copies"][pid]["assembly"]
         if not all(locus) or not sample:
             continue
         placed[pid] = (locus, sample)
@@ -77,7 +77,7 @@ def _corset_placements(family):
     comparisons = defaultdict(list)
     for pid in family.get("seqs", {}):
         row = places.get(pid, {})
-        taxon = family["copies"][pid]["taxon"]
+        assembly = family["copies"][pid]["assembly"]
         locus = (row.get("chrom"), row.get("gene"))
         confident = (
             row.get("disposition") == "concordant_unique"
@@ -85,17 +85,17 @@ def _corset_placements(family):
             and all(locus)
         )
         if confident:
-            support[locus].add(taxon)
+            support[locus].add(assembly)
         if pid not in nominated:
             continue
         match = re.fullmatch(
-            r"(TRINITY_DN\d+_c\d+_g\d+)_(i\d+)(?:\.p\d+)?", _source_id(taxon, pid)
+            r"(TRINITY_DN\d+_c\d+_g\d+)_(i\d+)(?:\.p\d+)?", _source_id(assembly, pid)
         )
         if match:
-            groups[taxon, match[1]].append(
+            groups[assembly, match[1]].append(
                 (pid, match[2], row.get("parent"), locus if confident else None)
             )
-    for (taxon, _), members in groups.items():
+    for (assembly, _), members in groups.items():
         for pid, iso, parent, locus in members:
             for other, other_iso, other_parent, second in members:
                 if (
@@ -114,8 +114,10 @@ def _corset_placements(family):
                         status=status,
                         gene=locus[1] if locus else None,
                         peer_gene=second[1] if second else None,
-                        other_taxa=len(support[locus] - {taxon}) if locus else 0,
-                        peer_other_taxa=len(support[second] - {taxon}) if second else 0,
+                        other_samples=len(support[locus] - {assembly}) if locus else 0,
+                        peer_other_samples=len(support[second] - {assembly})
+                        if second
+                        else 0,
                     )
                 )
     return comparisons

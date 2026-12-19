@@ -25,12 +25,14 @@ class Gene(NamedTuple):
     parts: tuple[tuple[int, int], ...] = ()
 
 
-def _maps(root, taxon):
+def _maps(root, assembly):
     choices = [
-        p for suffix in (".tsv", ".tsv.gz") if (p := root / (taxon + suffix)).is_file()
+        p
+        for suffix in (".tsv", ".tsv.gz")
+        if (p := root / (assembly + suffix)).is_file()
     ]
     if len(choices) > 1:
-        raise TwigError(f"{taxon}: two alternative parent maps in {root}")
+        raise TwigError(f"{assembly}: two alternative parent maps in {root}")
     return choices[0] if choices else None
 
 
@@ -249,7 +251,7 @@ def _walk_pairs(specs, annotation, map_path, genes, sequences, distance):
             trace.append(
                 dict(
                     neighborhood=spec["neighborhood"],
-                    taxon=spec["taxon"],
+                    assembly=spec["assembly"],
                     offset=off,
                     gene=gene.id if gene else "",
                     protein=choices.get(off, ""),

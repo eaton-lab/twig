@@ -1,4 +1,4 @@
-"""Project supported splits onto alternative representatives of the same taxa."""
+"""Project supported splits onto alternative representatives of the same samples."""
 
 from collections import Counter, defaultdict
 from itertools import combinations, islice, product
@@ -94,10 +94,10 @@ def _lineages(gene, roster, threshold=95):
         except ValueError:
             continue
         side, other = set(split), tips - set(split)
-        taxa = {roster[p] for p in side}
+        samples = {roster[p] for p in side}
         peers = {roster[p] for p in other}
-        shared = len(taxa & peers)
-        if uf >= threshold and shared >= 2 and min(len(taxa), len(peers)) >= 4:
+        shared = len(samples & peers)
+        if uf >= threshold and shared >= 2 and min(len(samples), len(peers)) >= 4:
             candidates.append(((shared, min(len(side), len(other)), uf), split))
     if not candidates:
         return [sorted(tips)]
@@ -130,24 +130,24 @@ def _screen(gene, species, roster, bootstrap, aliases, threshold):
         for pid in members:
             if roster[pid] in sbits:
                 options[roster[pid]].append(pid)
-        taxa = sorted(options)
+        samples = sorted(options)
         total = prod(len(v) for v in options.values())
         trials = []
         results.append(
             dict(
                 members=members,
-                taxa=taxa,
+                samples=samples,
                 total=total,
                 trials=trials,
                 incomplete=total > 64,
                 outside_species_tree=[p for p in members if roster[p] not in sbits],
             )
         )
-        if len(taxa) < 4 or total < 2:
+        if len(samples) < 4 or total < 2:
             continue
-        universe = sum(sbits[s] for s in taxa)
+        universe = sum(sbits[s] for s in samples)
         expected = _project(sedges, universe)
-        for picked in islice(product(*(options[s] for s in taxa)), 64):
+        for picked in islice(product(*(options[s] for s in samples)), 64):
             keep = sum(bits[p] for p in picked)
             freq = Counter()
             for replicate in reps:
@@ -184,11 +184,11 @@ def _screen(gene, species, roster, bootstrap, aliases, threshold):
                     for s, v in test["conflicts"].items()
                 ):
                     flags.add(pid)
-        # Publish split labels in taxon coordinates, independent of input tip numbering.
+        # Publish split labels in assembly coordinates, independent of input tip numbering.
         for trial in trials:
             del trial["observed"]
             trial["conflicts"] = [
-                dict(side=[s for s in taxa if sbits[s] & mask], ufboot=value)
+                dict(side=[s for s in samples if sbits[s] & mask], ufboot=value)
                 for mask, value in trial["conflicts"].items()
             ]
     return dict(

@@ -12,7 +12,7 @@ from loguru import logger
 
 from twig.locus.annotation import _translate, _unique_fasta
 from twig.seqlab.adaptive_enrichment import _place, _plan
-from twig.seqlab.alignment_identity import _taxon
+from twig.seqlab.alignment_identity import _assembly
 from twig.seqlab.calibration_reuse import _cached_operation
 from twig.seqlab.enrichment_options import _HYBRID_DEFAULTS, LOCAL_METHODS
 from twig.seqlab.local_frame import _check_paths, _local_plan, _merge_paths
@@ -143,7 +143,7 @@ def _screen(records, evidence, selectors, *, reports=None):
                 if f
                 in {
                     "alternative_frame_hit",
-                    "insufficient_peer_taxa",
+                    "insufficient_peer_samples",
                     "low_independent_coverage",
                     "unassessed_terminal_extension",
                     "internal_below_peer_quorum",
@@ -156,10 +156,10 @@ def _screen(records, evidence, selectors, *, reports=None):
     return out
 
 
-def _shared_backbone(msa, taxa, min_samples, min_sites):
-    """Count occupied positions supported by enough distinct taxa in every row."""
+def _shared_backbone(msa, samples, min_samples, min_sites):
+    """Count occupied positions supported by enough distinct samples in every row."""
     occupancy = [
-        len({taxa[n] for n in msa if taxa[n] and msa[n][i] != "-"})
+        len({samples[n] for n in msa if samples[n] and msa[n][i] != "-"})
         for i in range(len(next(iter(msa.values()))))
     ]
     return all(
@@ -198,7 +198,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
     fallback_limit = settings["fallback-max-refine-iter"]
     if min_samples < 2 or min_sites < 1 or fallback_limit < -1:
         raise TwigError(
-            "Hybrid requires at least two backbone taxa, one shared position, and fallback refinement >= -1"
+            "Hybrid requires at least two backbone samples, one shared position, and fallback refinement >= -1"
         )
     rows = _evidence_rows(evidence)
     flags = _screen(records, evidence, selectors, reports=rows)
@@ -230,13 +230,13 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
     with TemporaryDirectory(dir=args.outpath.parent, prefix=".twig-engine-") as temp:
         work = Path(temp)
         aligned = work / "result.fa"
-        # Tokens outside the prepared sample-scoped convention require a verified taxon map
+        # Tokens outside the prepared sample-scoped convention require a verified assembly map
         # before they can contribute an independent vote for a hybrid backbone.
-        taxa = {n: _taxon(n, rows) for n in clean}
+        samples = {n: _assembly(n, rows) for n in clean}
         insertion_blocks = []
         fallback = None
         if len(clean) < 2 or (
-            args.engine == "hybrid" and len(set(taxa.values()) - {""}) < min_samples
+            args.engine == "hybrid" and len(set(samples.values()) - {""}) < min_samples
         ):
             fallback = "too_few_independent_backbone_copies"
         else:
@@ -262,7 +262,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             timings["backbone"] = perf_counter() - step
             if args.engine == "hybrid":
                 step = perf_counter()
-                if not _shared_backbone(msa, taxa, min_samples, min_sites):
+                if not _shared_backbone(msa, samples, min_samples, min_sites):
                     fallback = "insufficient_shared_backbone"
                 timings["backbone_check"] = perf_counter() - step
         if fallback and args.engine == "mafft-protein":
@@ -278,7 +278,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
                     method,
                     traceback_mb=settings.get("traceback-mb", 0),
                     **(
-                        {"consensus_taxa": {n: _taxon(n, rows) for n in records}}
+                        {"consensus_samples": {n: _assembly(n, rows) for n in records}}
                         if multi_anchor
                         else {}
                     ),
@@ -457,7 +457,7 @@ def _align_experimental(args, *, multi_anchor=False, guide=None):
             seconds=timings,
             requested=args.engine,
             hybrid_settings=settings,
-            backbone_taxon_check=args.engine == "hybrid" and len(clean) >= 2,
+            backbone_assembly_check=args.engine == "hybrid" and len(clean) >= 2,
             backbone_site_check=args.engine == "hybrid"
             and fallback != "too_few_independent_backbone_copies",
             fallback_refinement=fallback_limit if fallback else None,

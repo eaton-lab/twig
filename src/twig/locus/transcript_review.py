@@ -122,14 +122,14 @@ def _queries(prepared, prep, panel, records, work):
             )
         )
         for row in copies:
-            _, pid, taxon, pre, post = row
+            _, pid, assembly, pre, post = row
             if pid in queries:
                 raise TwigError(f"Repeated family protein: {pid}")
             parent = parent_rows.get(pid, {})
             item = dict(
                 family=group,
                 pid=pid,
-                taxon=taxon,
+                assembly=assembly,
                 parent=parent.get("gene_id", ""),
                 parent_type=parent.get("parent_type", ""),
                 pre=pre,
@@ -152,17 +152,17 @@ def _queries(prepared, prep, panel, records, work):
     for row in _rows(source):
         pid = row["exported_protein_id"]
         if pid in queries:
-            by_tax[row["sample"]][pid] = row
+            by_tax[row["assembly"]][pid] = row
             queries[pid]["source_protein"] = row["source_protein_id"]
             queries[pid]["source_model"] = row["source_transcript_id"]
             queries[pid]["source_contig"] = ""
     pep, transcripts = {}, {}
-    for taxon, ids in by_tax.items():
-        pins = prep["samples"][taxon]
+    for assembly, ids in by_tax.items():
+        pins = prep["samples"][assembly]
         # Scoped peptides and CDS must still agree with the pinned source peptides.
         if "pep" not in pins:
             raise TwigError(
-                f"{taxon}: external review requires source PEP for protein placement"
+                f"{assembly}: external review requires source PEP for protein placement"
             )
         native = {r["source_protein_id"]: pid for pid, r in ids.items()}
         for h, s in _unique_fasta(
@@ -327,7 +327,7 @@ def _overlap(a, b):
     return max(0, min(a["aa_end"], b["aa_end"]) - max(a["aa_start"], b["aa_start"]))
 
 
-def _propose(rows, transcript_taxa):
+def _propose(rows, transcript_samples):
     """Test at most one hypothesis; peer vouchers remain independent for evaluation."""
     options = []
     for candidate in rows:
@@ -335,13 +335,13 @@ def _propose(rows, transcript_taxa):
             candidate["disposition"] != "concordant_unique"
             or candidate["pre"] != "excluded"
             or candidate["parent_type"] != "assembler"
-            or candidate["taxon"] not in transcript_taxa
+            or candidate["assembly"] not in transcript_samples
         ):
             continue
         kept = [
             r
             for r in rows
-            if r["taxon"] == candidate["taxon"]
+            if r["assembly"] == candidate["assembly"]
             and r["pre"] == "retained"
             and r["disposition"] == "concordant_unique"
         ]
@@ -405,7 +405,7 @@ def _fragment_pairs(rows):
     """Report complementary intervals as review observations without merging sequences."""
     for a, b in combinations(rows, 2):
         if (
-            a["taxon"] != b["taxon"]
+            a["assembly"] != b["assembly"]
             or not a["parent"]
             or not b["parent"]
             or a["parent"] == b["parent"]
@@ -426,7 +426,7 @@ def _fragment_pairs(rows):
         ):
             yield dict(
                 family=a["family"],
-                taxon=a["taxon"],
+                assembly=a["assembly"],
                 first=a["pid"],
                 second=b["pid"],
                 protein=a["protein"],
@@ -553,14 +553,14 @@ def _review(args):
             pid for pid, row in catalog.items() if row["status"] != "verified"
         }
         placements, proposals, fragments, results, copy_rows = [], [], [], [], []
-        transcript_taxa = {
+        transcript_samples = {
             t for t, k in prep["source_kind"].items() if k == "transcriptome"
         }
         for group, members in groups.items():
             for r in members:
                 r.update(_evaluate(r["pid"], hits, coding, trans, exons, exceptions))
                 if (
-                    r["taxon"] in transcript_taxa
+                    r["assembly"] in transcript_samples
                     and r["disposition"] == "concordant_unique"
                     and (
                         r["source_pair"]
@@ -576,7 +576,7 @@ def _review(args):
                     r["disposition"] = "source_model_qc_issue"
             placements.extend(members)
             fragments.extend(_fragment_pairs(members))
-            options = _propose(members, transcript_taxa)
+            options = _propose(members, transcript_samples)
             b = recs[group]["family"]
             for i, (_, p, peer, orig, kind) in enumerate(options):
                 proposals.append(
@@ -650,7 +650,7 @@ def _review(args):
                     dict(
                         family=group,
                         pid=r["pid"],
-                        taxon=r["taxon"],
+                        assembly=r["assembly"],
                         original_parent=r["parent"],
                         original_pre=r["pre"],
                         original_post=r["post"],
@@ -680,7 +680,7 @@ def _review(args):
         _write_table(
             root / "fragments.tsv",
             fragments,
-            ["family", "taxon", "first", "second", "protein"],
+            ["family", "assembly", "first", "second", "protein"],
         )
         _write_table(root / "comparison.tsv", results, results[0].keys())
         _write_table(root / "copy-review.tsv", copy_rows, copy_rows[0].keys())

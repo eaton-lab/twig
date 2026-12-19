@@ -27,7 +27,7 @@ def _edges(tree):
 
 def _check_tip_map(tips, mapping):
     if tips != set(mapping) or any(not t for t in mapping.values()):
-        raise TwigError("Missing or inconsistent per-copy taxon mapping")
+        raise TwigError("Missing or inconsistent per-copy assembly mapping")
 
 
 def _restore_support(rooted, tips, support):

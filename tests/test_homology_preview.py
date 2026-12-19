@@ -80,7 +80,7 @@ def test_insertion_coordinates_and_sources(tmp_path):
 
 def test_haplotypes_cannot_supply_independent_votes(tmp_path):
     trials = _inputs(tmp_path)
-    policy = {"homology_preview": "insertions", "taxon_map": {"B": "A"}}
+    policy = {"homology_preview": "insertions", "assembly_map": {"B": "A"}}
     audit, trial = preview._preview(
         tmp_path, trials, "configured", policy, _LIMITS, tmp_path / "local"
     )
@@ -163,7 +163,8 @@ def test_repeated_column_and_changed_tips_are_inconclusive(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "case", ["supported", "tie", "conflicting", "short", "same_taxon", "single_multi"]
+    "case",
+    ["supported", "tie", "conflicting", "short", "same_assembly", "single_multi"],
 )
 def test_paralog_insertion_requires_independent_bilateral_winners(tmp_path, case):
     # Two copies per voucher. The competing sequence must be assessed on
@@ -174,11 +175,11 @@ def test_paralog_insertion_requires_independent_bilateral_winners(tmp_path, case
         other_left = left
     if case == "short":
         other_left = "-" * 12 + "F" * 8
-    taxa = {"Ar": "A", "Br": "B"}
-    if case == "same_taxon":
-        taxa["B"] = "A"
+    samples = {"Ar": "A", "Br": "B"}
+    if case == "same_assembly":
+        samples["B"] = "A"
     if case == "single_multi":
-        taxa.pop("Br")
+        samples.pop("Br")
     parts = {n: (left, right) for n in "ABCDEF"}
     parts.update(
         Ar=(other_left, other_right),
@@ -192,7 +193,7 @@ def test_paralog_insertion_requires_independent_bilateral_winners(tmp_path, case
         "configured": _source(tmp_path, "configured", primary),
         "skip-trimal": _source(tmp_path, "skip-trimal", expanded),
     }
-    policy = {"homology_preview": "insertions", "taxon_map": taxa}
+    policy = {"homology_preview": "insertions", "assembly_map": samples}
     _, before = preview._preview(
         tmp_path, trials, "configured", policy, _LIMITS, tmp_path / "old"
     )
@@ -320,7 +321,7 @@ def test_selection_mask_omits_only_residual_conflicts(tmp_path):
     assert all(len(aa[n]) + 1 == len(before[n]) for n in aa)
 
 
-def test_confidence_requires_three_independent_peer_taxa():
+def test_confidence_requires_three_independent_peer_samples():
     from twig.seqlab.codon_confidence import _votes
 
     block = {n: [0] for n in "ABCD"}

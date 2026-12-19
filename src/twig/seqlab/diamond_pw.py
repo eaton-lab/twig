@@ -31,7 +31,7 @@ from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _now
 
 _INVENTORY = (
-    "taxon",
+    "assembly",
     "index",
     "protein_id",
     "source_id",
@@ -54,13 +54,15 @@ def _inputs(args):
     if not getattr(args, "check_only", False):
         require_ingested(args.samples, "search")
     rows = list(_sample_rows(args.samples, {"pep"}))
-    if missing := [row["taxon"] for row in rows if not row.get("pep")]:
+    if missing := [row["assembly"] for row in rows if not row.get("pep")]:
         raise TwigError(
             f"{args.samples}: no pep path for {', '.join(missing)}. "
             "Run twig ingest to derive proteins from the genome and gff."
         )
-    args._assemblies = {row["taxon"]: _identity(row) for row in rows if "sample" in row}
-    return {row["taxon"]: (args.samples.parent / row["pep"]).resolve() for row in rows}
+    args._assemblies = {row["assembly"]: _identity(row) for row in rows if "id" in row}
+    return {
+        row["assembly"]: (args.samples.parent / row["pep"]).resolve() for row in rows
+    }
 
 
 class _InventoryDigest:
@@ -88,33 +90,33 @@ def _inventory(paths, dest=None, *, ordered=None, digest_stream=None):
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
             writer.writerow(_INVENTORY)
         check_namespace = _namespace_check(paths)
-        for i, (taxon, path) in enumerate(paths.items()):
+        for i, (assembly, path) in enumerate(paths.items()):
             if not path.is_file():
-                raise TwigError(f"{taxon}: missing PEP FASTA {path}")
+                raise TwigError(f"{assembly}: missing PEP FASTA {path}")
             records = []
             total = 0
             order = hashlib.sha256()
             fasta_file = (dest / f"sample{i}.fa").open("w") if dest else nullcontext()
             with fasta_file as fasta:
                 for j, (protein, source, header, seq) in enumerate(
-                    _protein_records(taxon, path)
+                    _protein_records(assembly, path)
                 ):
-                    check_namespace(taxon, protein)
+                    check_namespace(assembly, protein)
                     digest = _seq_digest(seq)
                     records.append((protein, digest))
                     order.update(f"{protein}\t{digest}\n".encode())
                     total += len(seq)
                     if stream is not None:
                         writer.writerow(
-                            (taxon, j, protein, source, header, len(seq), digest)
+                            (assembly, j, protein, source, header, len(seq), digest)
                         )
                     if fasta is not None:
                         fasta.write(f">{j}\n{seq.upper()}\n")
             if ordered is not None:
-                ordered[taxon] = order.hexdigest()
+                ordered[assembly] = order.hexdigest()
             samples.append(
                 dict(
-                    taxon=taxon,
+                    assembly=assembly,
                     count=len(records),
                     residues=total,
                     digest=_digest_rows(records),
@@ -164,7 +166,7 @@ def _pair_key(query_order, target_order, settings):
 
 
 def _extension(parent, config, ordered):
-    """Match indices by taxon and prove each old numeric FASTA still has the same order."""
+    """Match indices by assembly and prove each old numeric FASTA still has the same order."""
     receipt = parent / "search.json"
     if not receipt.is_file():
         raise TwigError(f"{parent}: missing completed search.json")
@@ -175,8 +177,8 @@ def _extension(parent, config, ordered):
     inventory = parent / "inventory.tsv"
     if _sha256(inventory) != source["inventory_sha256"]:
         raise TwigError(f"{inventory}: parent inventory checksum mismatch")
-    old = [s["taxon"] for s in source["samples"]]
-    indices = {s["taxon"]: i for i, s in enumerate(config["samples"])}
+    old = [s["assembly"] for s in source["samples"]]
+    indices = {s["assembly"]: i for i, s in enumerate(config["samples"])}
     # A sequence digest cannot detect a reassigned phase or a different specimen.
     for sample, identity in source.get("assemblies", {}).items():
         if config.get("assemblies", {}).get(sample) != identity:
@@ -184,7 +186,7 @@ def _extension(parent, config, ordered):
     missing = set(old) - indices.keys()
     if missing or len(set(old)) != len(old):
         raise TwigError(
-            f"Extension requires every original taxon exactly once. Missing: {sorted(missing)}"
+            f"Extension requires every original assembly exactly once. Missing: {sorted(missing)}"
         )
     # Legacy v1 sample digests are sorted by ID. Read the pinned ordered inventory
     # as well: hit 0 must still address the same protein even after a FASTA reorder.
@@ -192,25 +194,25 @@ def _extension(parent, config, ordered):
     counts = dict.fromkeys(old, 0)
     with inventory.open(newline="") as handle:
         for row in csv.DictReader(handle, delimiter="\t"):
-            taxon = row["taxon"]
-            if taxon not in counts or int(row["index"]) != counts[taxon]:
-                raise TwigError(f"{inventory}: invalid protein index for {taxon}")
-            orders[taxon].update(
+            assembly = row["assembly"]
+            if assembly not in counts or int(row["index"]) != counts[assembly]:
+                raise TwigError(f"{inventory}: invalid protein index for {assembly}")
+            orders[assembly].update(
                 f"{row['protein_id']}\t{row['sequence_sha256']}\n".encode()
             )
-            counts[taxon] += 1
+            counts[assembly] += 1
     for s in source["samples"]:
-        taxon = s["taxon"]
+        assembly = s["assembly"]
         if (
-            orders[taxon].hexdigest() != ordered[taxon]
-            or counts[taxon] != s["count"]
-            or s["digest"] != config["samples"][indices[taxon]]["digest"]
+            orders[assembly].hexdigest() != ordered[assembly]
+            or counts[assembly] != s["count"]
+            or s["digest"] != config["samples"][indices[assembly]]["digest"]
         ):
             raise TwigError(
-                f"{taxon}: protein IDs, sequences or FASTA order changed; start a fresh search"
+                f"{assembly}: protein IDs, sequences or FASTA order changed; start a fresh search"
             )
     if len(old) == len(indices):
-        raise TwigError("--extend-from needs at least one additional taxon")
+        raise TwigError("--extend-from needs at least one additional assembly")
     inherited = {}
     for (i, j), record in _hit_index(source).items():
         if "search_key" in record and record["search_key"] != _pair_key(
@@ -415,7 +417,7 @@ def _run_pairs(run_pair, pairs, samples, jobs):
                     try:
                         results[pair] = future.result()
                     except (OSError, subprocess.CalledProcessError) as exc:
-                        query, target = samples[i]["taxon"], samples[j]["taxon"]
+                        query, target = samples[i]["assembly"], samples[j]["assembly"]
                         raise TwigError(
                             f"DIAMOND pair {query} -> {target} failed: {exc}"
                         ) from exc
@@ -498,7 +500,7 @@ def _search(
     settings = _settings(config)
     keys = {
         (i, j): _pair_key(
-            ordered[samples[i]["taxon"]], ordered[samples[j]["taxon"]], settings
+            ordered[samples[i]["assembly"]], ordered[samples[j]["assembly"]], settings
         )
         for i, j in pairs
     }
@@ -517,8 +519,10 @@ def _search(
             if _sha256(parent / rec["path"]) != rec["sha256"]:
                 raise TwigError(f"{parent / rec['path']}: parent hit checksum mismatch")
         existing = old if parent else list(paths) if spec.exists() else []
-        print("Existing taxa:", ", ".join(existing) or "(none)")
-        print("New taxa:", ", ".join(t for t in paths if t not in existing) or "(none)")
+        print("Existing samples:", ", ".join(existing) or "(none)")
+        print(
+            "New samples:", ", ".join(t for t in paths if t not in existing) or "(none)"
+        )
         print(
             f"Pairs: {len(pairs)} total; {len(done)} verified in output; {len(reuse)} from parent; {len(pending)} to search"
         )
@@ -795,7 +799,7 @@ def _run_search(args, started_at, started):
     if args.check_only:
         samples = _inventory(_inputs(args))
         for sample in samples:
-            print(sample["taxon"], sample["count"], sample["digest"], sep="\t")
+            print(sample["assembly"], sample["count"], sample["digest"], sep="\t")
         logger.info("Protein identity check complete: {} samples", len(samples))
         return
     if (

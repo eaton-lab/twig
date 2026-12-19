@@ -60,15 +60,15 @@ def _draw(root, row, affinity, local, *, validation=False):
     labels, colors = [], []
     for tip in names:
         r = tips[tip]
-        key = r["taxon"], r["protein"]
-        is_query = key == (row["taxon"], row["protein"])
+        key = r["assembly"], r["protein"]
+        is_query = key == (row["assembly"], row["protein"])
         labels.append(
-            escape(f"{r['taxon'].replace('_',' ')} | {r['gene'] or r['protein']}")
+            escape(f"{r['assembly'].replace('_',' ')} | {r['gene'] or r['protein']}")
             + (" [query]" if is_query else "")
         )
         colors.append(
             "#a13d19"
-            if r["taxon"] == affinity
+            if r["assembly"] == affinity
             else "#244e89"
             if key in local
             else "#344951"
@@ -100,7 +100,7 @@ def _draw(root, row, affinity, local, *, validation=False):
         if validation
         else "local SH-like support (0–1)"
     )
-    title = escape(f"{row['taxon'].replace('_',' ')} | {row['gene']}")
+    title = escape(f"{row['assembly'].replace('_',' ')} | {row['gene']}")
     file = "iqtree.html" if validation else "fasttree.html"
     (wd / file).write_text(
         f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{title} | {method}</title>'

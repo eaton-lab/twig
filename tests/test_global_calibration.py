@@ -24,7 +24,7 @@ def test_reordered_mcl_labels_and_singletons(modules, tmp_path):
     data = tmp_path / "m.tsv"
     ids = [("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")]
     data.write_text(
-        "orthogroup\ttaxon\tprotein_id\nOG2\tA\ta\n\tB\tb\nOG2\tC\tc\n\tD\td\n"
+        "orthogroup\tassembly\tprotein_id\nOG2\tA\ta\n\tB\tb\nOG2\tC\tc\n\tD\td\n"
     )
     assert np.array_equal(
         graph._partition([[3], [2, 0], [1]], 4), graph._baseline(data, ids)
@@ -47,8 +47,8 @@ def test_best_hits_exclude_tied_and_empty_rows(modules):
 def test_complete_and_eligible_are_separate(modules):
     _, _, s = modules
     labels = np.array([0, 0, 0, 0, 0, 0, 0, 7, 7, 7, 7])
-    taxa = np.array([0, 1, 0, 2, 3, 4, 5, 0, 0, 1, 2])
-    sizes = s._sizes(labels, taxa)
+    samples = np.array([0, 1, 0, 2, 3, 4, 5, 0, 0, 1, 2])
+    sizes = s._sizes(labels, samples)
     assert (sizes[0], sizes[7]) == (6, 3)
     idx = np.array([[0, 1, 2, 3], [7, 8, 9, 10], [0, 1, 7, 3], [0, 8, 2, 3]])
     signals = s._signal(labels, sizes, idx)

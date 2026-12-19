@@ -84,7 +84,7 @@ def _score(project, fresh, out):
             if h["fold"] == "test":
                 histories[h["family"]] = h
         for c in _read(p / "data/truth/copies.tsv"):
-            names[c["protein"]] = c["taxon"] + "__" + c["gene"]
+            names[c["protein"]] = c["assembly"] + "__" + c["gene"]
             if c["locus"] == "X":
                 targets[c["family"]].add(names[c["protein"]])
     keys = {r["group"]: r for r in _read(out / "key.tsv")}

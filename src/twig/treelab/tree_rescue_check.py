@@ -24,7 +24,7 @@ _IDENTITY_RATIO = 0.60
 _BRANCH_RATIO = 3.0
 _GC3_SHIFT = 0.15
 _FIELDS = (
-    "orthogroup protein_id taxon warning comparison_taxa comparison_taxon_pairs "
+    "orthogroup protein_id assembly warning comparison_samples comparison_assembly_pairs "
     "called_codons median_shared_codons focal_identity backbone_identity identity_ratio "
     "terminal_length backbone_terminal_length branch_ratio gc3_difference "
     "alignment_sha256 tree_sha256 copies_sha256"
@@ -43,20 +43,20 @@ def _profiles(seqs):
     return profiles, gc3
 
 
-def _taxon_median(groups):
+def _assembly_median(groups):
     return median(median(values) for values in groups.values()) if groups else None
 
 
-def _screen_copy(focal, anchors, taxa, lengths, aa, gc3):
-    """Compare the same callable region and give each comparator taxon equal weight."""
+def _screen_copy(focal, anchors, samples, lengths, aa, gc3):
+    """Compare the same callable region and give each comparator assembly equal weight."""
     identity, delta, shared, branches, background = (
         defaultdict(list) for _ in range(5)
     )
     query = aa[focal]
     comparable = []
     for other in anchors:
-        tax = taxa[other]
-        if tax == taxa[focal]:
+        tax = samples[other]
+        if tax == samples[focal]:
             continue
         mask = (query != 0) & (aa[other] != 0)
         overlap = int(mask.sum())
@@ -69,20 +69,20 @@ def _screen_copy(focal, anchors, taxa, lengths, aa, gc3):
         delta[tax].append(float(gc3[focal][mask].mean() - gc3[other][mask].mean()))
 
     for a, b in combinations(comparable, 2):
-        if taxa[a] == taxa[b]:
+        if samples[a] == samples[b]:
             continue
         # Compare background identity only at codons callable in the focal copy too.
         mask = (query != 0) & (aa[a] != 0) & (aa[b] != 0)
         if mask.sum() >= _MIN_CODONS:
-            background[tuple(sorted((taxa[a], taxa[b])))].append(
+            background[tuple(sorted((samples[a], samples[b])))].append(
                 float(np.mean(aa[a][mask] == aa[b][mask]))
             )
 
-    observed, expected = _taxon_median(identity), _taxon_median(background)
-    typical_branch = _taxon_median(branches)
+    observed, expected = _assembly_median(identity), _assembly_median(background)
+    typical_branch = _assembly_median(branches)
     identity_ratio = observed / expected if expected else None
     branch_ratio = lengths[focal] / typical_branch if typical_branch else None
-    gc3_difference = _taxon_median(delta)
+    gc3_difference = _assembly_median(delta)
     warning = "insufficient_evidence"
     if (
         len(identity) >= 3
@@ -98,10 +98,10 @@ def _screen_copy(focal, anchors, taxa, lengths, aa, gc3):
             )
     return dict(
         warning=warning,
-        comparison_taxa=len(identity),
-        comparison_taxon_pairs=len(background),
+        comparison_samples=len(identity),
+        comparison_assembly_pairs=len(background),
         called_codons=int(np.count_nonzero(query)),
-        median_shared_codons=_taxon_median(shared),
+        median_shared_codons=_assembly_median(shared),
         focal_identity=observed,
         backbone_identity=expected,
         identity_ratio=identity_ratio,
@@ -137,16 +137,16 @@ def _family_rows(src, family, included, copies_sha):
         raise TwigError(f"{g}: inconsistent tips or branch lengths")
     aa, gc3 = _profiles(seqs)
     anchors = [n for n, r in included.items() if r["baseline_status"] == "retained"]
-    taxa = {n: r["taxon"] for n, r in included.items()}
+    samples = {n: r["assembly"] for n, r in included.items()}
     return [
         dict(
             orthogroup=g,
             protein_id=n,
-            taxon=taxa[n],
+            assembly=samples[n],
             alignment_sha256=family["alignment_sha256"],
             tree_sha256=family["tree_sha256"],
             copies_sha256=copies_sha,
-            **_screen_copy(n, anchors, taxa, lengths, aa, gc3),
+            **_screen_copy(n, anchors, samples, lengths, aa, gc3),
         )
         for n in sorted(candidates)
     ]
@@ -168,7 +168,7 @@ def _rescue_fits(src, groups=None, review_copies=None):
     by_family = defaultdict(dict)
     for row in _rows(
         copies,
-        "orthogroup protein_id taxon decision baseline_status in_inferred_tree alignment_sha256 tree_sha256",
+        "orthogroup protein_id assembly decision baseline_status in_inferred_tree alignment_sha256 tree_sha256",
     ):
         g, n = row["orthogroup"], row["protein_id"]
         family = families.get(g)
@@ -184,7 +184,7 @@ def _rescue_fits(src, groups=None, review_copies=None):
         if row["in_inferred_tree"] == "True":
             if (
                 not n
-                or not row["taxon"]
+                or not row["assembly"]
                 or n in by_family[g]
                 or family["status"] != "completed"
             ):
@@ -200,7 +200,7 @@ def _rescue_fits(src, groups=None, review_copies=None):
                 for pid, record in by_family[g].items():
                     source = review_copies[g].get(pid)
                     if not source or any(
-                        source[k] != record[k] for k in ("taxon", "baseline_status")
+                        source[k] != record[k] for k in ("assembly", "baseline_status")
                     ):
                         raise TwigError(
                             f"{g}/{pid}: rescue fit differs from the original copy roster"

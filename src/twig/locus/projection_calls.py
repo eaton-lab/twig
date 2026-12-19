@@ -96,8 +96,8 @@ def _compatible(hit, gene):
 def _specimen(ref, target):
     metadata = ref.get("metadata", {})
     identity = metadata.get("assembly_identity", {})
-    individual = identity.get("individual") or metadata.get("specimen_id")
-    return (identity.get("biological_taxon", ""), individual) if individual else target
+    # Haplotypes of one sample share a specimen; other assemblies stand alone.
+    return identity["sample"] if identity.get("sample") else target
 
 
 def _direct(nodes, links):
@@ -275,11 +275,13 @@ def _protect(rows):
     for pid, r in rows.items():
         r["protect"] = ""
         if r["parent"] and r["parent_type"] in {"assembler", "transcript_gff"}:
-            parents[r["taxon"], r["parent_type"], r["contig"], r["parent"]].append(pid)
+            parents[r["assembly"], r["parent_type"], r["contig"], r["parent"]].append(
+                pid
+            )
             for target, gene in r["votes"].items():
-                by_gene[r["taxon"], target, gene].add((r["contig"], r["parent"]))
+                by_gene[r["assembly"], target, gene].add((r["contig"], r["parent"]))
     for r in rows.values():
-        if any(len(by_gene[r["taxon"], t, g]) > 1 for t, g in r["votes"].items()):
+        if any(len(by_gene[r["assembly"], t, g]) > 1 for t, g in r["votes"].items()):
             r["flags"].append("shared_target_across_parents")
     for members in parents.values():
         if len(members) < 2:

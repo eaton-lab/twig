@@ -10,7 +10,7 @@ Examples
 --------
 
 # blastp all samples to each other and to NR
-$ twig diamond-blastp PEP1 DB -k 5 --kwargs-blastp '--taxonlist 33090' > blast_1_nr.tsv
+$ twig diamond-blastp PEP1 DB -k 5 --kwargs-blastp '--assemblylist 33090' > blast_1_nr.tsv
 $ twig diamond-blastp PEP1 PEP2 > blast_1_2.tsv
 
 # get alien index for all genes in each
@@ -41,10 +41,10 @@ NAMES = [
 
 INDEX = [
     "query", "qlen", "alien", 
-    "taxon_o", "gene_o", "hit_pct_o", "bit_o",
-    "taxon_i", "gene_i", "hit_pct_i", "bit_i",
-    # "taxon_o", "gene_a", "hit_pcts_a", "bits_a",
-    # "og", "gene_o", "taxon_o",
+    "assembly_o", "gene_o", "hit_pct_o", "bit_o",
+    "assembly_i", "gene_i", "hit_pct_i", "bit_i",
+    # "assembly_o", "gene_a", "hit_pcts_a", "bits_a",
+    # "og", "gene_o", "assembly_o",
 ]
 
 
@@ -95,7 +95,7 @@ def get_parser_alien_index(parser: ArgumentParser | None = None) -> ArgumentPars
     parser.add_argument("-o", "--outgroup", type=Path, metavar="path", nargs="*", required=True, default=None, help="one or more TSV blastp results of query to an outgroup (gzip OK, regex OK)")
     parser.add_argument("-a", "--additional", type=Path, metavar="path", nargs="*", default=None, help="one or more TSV blastp results of query to other samples (gzip OK, regex OK)")
     parser.add_argument("-e", "--exclude-prefix", type=str, metavar="str", nargs="*", default=None, help="exclude hits to a genes that start with one or more listed prefixes")
-    # parser.add_argument("-e", "--efetch-nr-info", action="store_true", help="optional: efetch gene and taxon names for NR hits")
+    # parser.add_argument("-e", "--efetch-nr-info", action="store_true", help="optional: efetch gene and assembly names for NR hits")
     # parser.add_argument("-b", "--efetch-binary", type=Path, metavar="path", default=None, help="optional: efetch binary path (if not in PATH)")
     parser.add_argument("-p", "--positive", action="store_true", help="include positive AI values in output (otherwise excluded)")
     parser.add_argument("-c", "--compress", action="store_true", help="gzip compress output")
@@ -291,7 +291,7 @@ def run_alien_index(args):
         data = data.loc[~mask]
         logger.debug(f"{mask.sum()}/{data.shape[0]} rows removed")
 
-    # extract list of 'additional' taxa not used for alien metric
+    # extract list of 'additional' samples not used for alien metric
     adds = sorted(data.loc[data["group"] == "a", "name"].unique())
 
     # calculate alien metric using ingroup and outgroup groups

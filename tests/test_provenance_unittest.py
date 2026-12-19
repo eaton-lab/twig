@@ -91,7 +91,7 @@ class TestProvenance(unittest.TestCase):
         )
         rules = self.root / "naming.tsv"
         rules.write_text(
-            "taxon\tpattern\n"
+            "assembly\tpattern\n"
             + r"Plant_A\t(?P<gene>g[0-9]+)\.t[0-9]+".replace(r"\t", "\t")
             + "\n"
             + r"Plant_B\t(?P<gene>g[0-9]+)\.t[0-9]+".replace(r"\t", "\t")
@@ -131,7 +131,7 @@ class TestProvenance(unittest.TestCase):
         )
         parents = self.root / "parents.tsv"
         parents.write_text(
-            "protein_id\ttaxon\tcontig\tgene_id\n"
+            "protein_id\tassembly\tcontig\tgene_id\n"
             "Plant_A__XP.1\tPlant_A\tchr1\tgene\n"
             "Plant_A__XR.2\tPlant_A\tchr1\tgene\n"
             "Plant_A__YT.3\tPlant_A\tchr2\tgene\n"
@@ -182,7 +182,7 @@ class TestProvenance(unittest.TestCase):
 
     def test_parent_map_rejects_ambiguous_ids(self):
         parents = self.root / "parents.tsv"
-        header = "protein_id\ttaxon\tcontig\tgene_id\n"
+        header = "protein_id\tassembly\tcontig\tgene_id\n"
         row = "Plant_A__XP.1\tPlant_A\tchr1\tgene\n"
         with self.assertRaisesRegex(TwigError, "repeated protein entry"):
             parents.write_text(header + row * 2)
@@ -280,12 +280,12 @@ class TestProvenance(unittest.TestCase):
             )
         )
 
-    def test_post_coverage_reports_missing_outgroup_and_counts_taxa_once(self):
+    def test_post_coverage_reports_missing_outgroup_and_counts_samples_once(self):
         self.source.write_text(
             ">Focal__a\nATG\n>Outgroup__b\nATG\n>Other__c\nATG\n>Other__d\nATG\n"
         )
         roster = self.root / "samples.tsv"
-        roster.write_text("taxon\nFocal\nOutgroup\nOther\nMissing\n")
+        roster.write_text("assembly\nFocal\nOutgroup\nOther\nMissing\n")
         coverage = self.root / "coverage.tsv"
         coverage.write_text(
             "group\tmin_samples\tsamples\nbackground\t2\t@others\n"
@@ -331,10 +331,10 @@ class TestProvenance(unittest.TestCase):
         self.assertEqual(report["coverage_status"], "below_min_samples")
         self.assertEqual(report["failed_coverage_groups"], ["background", "outgroup"])
         self.assertEqual(
-            report["coverage_groups"]["background"]["taxa"], ["Missing", "Other"]
+            report["coverage_groups"]["background"]["samples"], ["Missing", "Other"]
         )
         self.assertEqual(report["coverage_groups"]["background"]["observed"], 1)
-        self.assertTrue(any(e["stage"] == "final_taxon_coverage" for e in events))
+        self.assertTrue(any(e["stage"] == "final_assembly_coverage" for e in events))
 
     def test_cds_split_and_aa_survive_temporary_cleanup(self):
         args = Namespace(

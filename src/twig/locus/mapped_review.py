@@ -29,7 +29,7 @@ def _report_map(args):
     signature = json.loads((baseline / "run.json").read_text())["signature"]
     prepared = Path(signature["prepared"])
     meta = json.loads((prepared / "prepare.json").read_text())
-    transcript_taxa = {
+    transcript_samples = {
         t for t, k in meta["source_kind"].items() if k == "transcriptome"
     }
     groups = args.groups or signature["groups"]
@@ -63,10 +63,11 @@ def _report_map(args):
                 parent = evidence["groups"][g]["parent"] if evidence else g
                 rows = _mapped(args.reference_map, files, parent)
                 outcomes = {
-                    p: (taxon, pre, post) for _, p, taxon, pre, post in record["copies"]
+                    p: (assembly, pre, post)
+                    for _, p, assembly, pre, post in record["copies"]
                 }
                 if not outcomes.keys() <= rows.keys() or any(
-                    rows[p]["taxon"] != r[0] for p, r in outcomes.items()
+                    rows[p]["assembly"] != r[0] for p, r in outcomes.items()
                 ):
                     raise TwigError(
                         f"{g}: reference placements differ from the aligned roster"
@@ -88,7 +89,7 @@ def _report_map(args):
                         members.append(row)
                         yield row
                     for _, p, peer, original, hypothesis in _propose(
-                        members, transcript_taxa
+                        members, transcript_samples
                     ):
                         proposals.append(
                             dict(
@@ -107,7 +108,7 @@ def _report_map(args):
         _write_table(
             dest / "projected-placements.tsv",
             placements(),
-            "family pid taxon parent_type contig parent reference pre post isoform_winner copy support flags disposition gene near_loci protein protein_qcov protein_scov chrom gstart gend strand mapq adjacent_genes intervals".split(),
+            "family pid assembly parent_type contig parent reference pre post isoform_winner copy support flags disposition gene near_loci protein protein_qcov protein_scov chrom gstart gend strand mapq adjacent_genes intervals".split(),
         )
         _write_table(
             dest / "proposals.tsv",
@@ -117,7 +118,7 @@ def _report_map(args):
         _write_table(
             dest / "fragments.tsv",
             fragments,
-            "family reference taxon first second protein".split(),
+            "family reference assembly first second protein".split(),
         )
         _atomic_json(
             dest / "review.json",

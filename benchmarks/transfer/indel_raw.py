@@ -19,7 +19,7 @@ def _build(root):
         shared = next((k for k, v in arms.items() if raw == v), None)
         if shared is None:
             variants[g, "raw"] = {n: raw[n] for n in tips}
-            copies.update({n: {"taxon": n.split("__")[0]} for n in tips})
+            copies.update({n: {"assembly": n.split("__")[0]} for n in tips})
         rows.append(dict(group=g, reuse=shared or ""))
     out = root / "raw"
     _handoff(variants, copies, out / "inputs", out / "design.tsv")

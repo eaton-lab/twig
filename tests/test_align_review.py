@@ -63,7 +63,7 @@ def prepare(root):
     )
     table(
         root / "copies.tsv",
-        "orthogroup protein_id baseline_status taxon",
+        "orthogroup protein_id baseline_status assembly",
         [
             ("OG1", "A__1", "retained", "A"),
             ("OG1", "B__1", "excluded", "B"),
@@ -435,7 +435,7 @@ def test_nominated_copy_works_without_reference_screen(tmp_path):
 
 
 def test_standard_screen_keeps_copies_and_preserves_independent_assessments(tmp_path):
-    # All IDs share one naming prefix. Peer votes must use the explicit taxon map.
+    # All IDs share one naming prefix. Peer votes must use the explicit assembly map.
     records = {f"copy{i}": "GCT" * 60 for i in range(4)}
     records.update(short="TGT" * 6 + "GCT" * 14 + "---" * 40, sister="GCT" * 60)
     fa = tmp_path / "base.fa"
@@ -448,7 +448,7 @@ def test_standard_screen_keeps_copies_and_preserves_independent_assessments(tmp_
     )
     table(
         tmp_path / "copies.tsv",
-        "orthogroup protein_id taxon baseline_status",
+        "orthogroup protein_id assembly baseline_status",
         [
             ("OG1", p, p if p.startswith("copy") else "voucher", "retained")
             for p in records
@@ -508,7 +508,7 @@ def test_standard_screen_keeps_copies_and_preserves_independent_assessments(tmp_
     }
 
 
-def test_alignment_screen_unassessed_codons_and_taxon_support():
+def test_alignment_screen_unassessed_codons_and_assembly_support():
     from twig.seqlab.worksheet_screen import _alignment_nominations
 
     records = {f"paralog{i}": "GCT" * 20 for i in range(8)}
@@ -517,9 +517,9 @@ def test_alignment_screen_unassessed_codons_and_taxon_support():
         marked="TAANNNGCT" + "---" * 17,
         terminal="GCT" * 18 + "TAGNNN",
     )
-    roster = {p: "one_taxon" for p in records}
+    roster = {p: "one_assembly" for p in records}
     roster.update(alternative="other", marked="third", terminal="fourth")
-    # Copies from a single taxon cannot establish a conserved window. A terminal
+    # Copies from a single assembly cannot establish a conserved window. A terminal
     # stop followed by masking is uninformative, while a stop before callable CDS is flagged.
     assert _alignment_nominations(records, roster) == {
         "marked": "Internal stop codon(s) at 1"
@@ -557,7 +557,7 @@ def test_trinity_corset_flags_bind_retained_isoforms_and_keep_membership(tmp_pat
     )
     table(
         tmp_path / "copies.tsv",
-        "orthogroup protein_id taxon baseline_status",
+        "orthogroup protein_id assembly baseline_status",
         [
             (
                 "OG1",
@@ -572,7 +572,7 @@ def test_trinity_corset_flags_bind_retained_isoforms_and_keep_membership(tmp_pat
     archive.mkdir(parents=True)
     parent = table(
         archive / "0009-parents.tsv",
-        "protein_id taxon contig gene_id parent_type",
+        "protein_id assembly contig gene_id parent_type",
         annotations,
     )
     receipt = tmp_path / "twig-post/OG1/family.json"

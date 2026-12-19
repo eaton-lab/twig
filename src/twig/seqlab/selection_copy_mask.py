@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 
 from twig.locus.annotation import _TABLE, _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.seqlab.local_post import _MAX_CELLS, _MAX_COPIES, _runs
 from twig.seqlab.selection_guard import _gap_distance, _ordinal_columns, _reversed_msa
 from twig.utils import TwigError
@@ -13,12 +13,12 @@ _RADIUS = 4
 _MAX_RUN = 11
 
 
-def _votes(placements, taxa):
-    """Give each taxon one vote and abstain when its callable copies disagree."""
-    by_taxon = defaultdict(set)
+def _votes(placements, samples):
+    """Give each assembly one vote and abstain when its callable copies disagree."""
+    by_assembly = defaultdict(set)
     for name, column in placements.items():
-        by_taxon[taxa[name]].add(column)
-    votes = Counter(next(iter(v)) for v in by_taxon.values() if len(v) == 1)
+        by_assembly[samples[name]].add(column)
+    votes = Counter(next(iter(v)) for v in by_assembly.values() if len(v) == 1)
     total = sum(votes.values())
     if total < 3:
         return None
@@ -28,17 +28,17 @@ def _votes(placements, taxa):
     return winner, count, total
 
 
-def _screen(rows, taxa, *, indels_only=False):
+def _screen(rows, samples, *, indels_only=False):
     """Restrict short, discordant placements to the requested alignment context."""
     widths = {len(row) for row in rows.values()}
     if (
         len(widths) != 1
         or 0 in widths
         or next(iter(widths)) % 3
-        or rows.keys() != taxa.keys()
+        or rows.keys() != samples.keys()
     ):
         raise TwigError(
-            "Expected a rectangular codon matrix with a taxon for each copy"
+            "Expected a rectangular codon matrix with a assembly for each copy"
         )
     width = widths.pop() // 3
     audit = dict(
@@ -69,8 +69,8 @@ def _screen(rows, taxa, *, indels_only=False):
             c if c == "---" or (c in _TABLE and _TABLE[c] != "*") else "NNN"
             for c in codons
         )
-    if len({taxa[n] for n in clean}) < 3:
-        return dict(audit, reason="insufficient_taxa")
+    if len({samples[n] for n in clean}) < 3:
+        return dict(audit, reason="insufficient_samples")
     gaps = _gap_distance(clean)
     alt = _reversed_msa(clean, fast=True)
     placements = _ordinal_columns(clean, alt)
@@ -82,7 +82,7 @@ def _screen(rows, taxa, *, indels_only=False):
         }
         if len(set(calls.values())) <= 1:
             continue
-        verdict = _votes(calls, taxa)
+        verdict = _votes(calls, samples)
         if verdict is None:
             skipped["no_consensus_columns"] += 1
             continue
@@ -138,14 +138,14 @@ def _write_copy_mask(post, policy):
     nt, aa = data["nt"], data["aa"]
     if nt.keys() != aa.keys() or any(len(nt[n]) != 3 * len(aa[n]) for n in nt):
         raise TwigError("Selection mask needs matching NT and AA products")
-    taxa = {n: _sample_taxon(n, policy) for n in nt}
-    audit = _screen(nt, taxa, indels_only=policy.get("indels_only", False))
+    samples = {n: _sample_assembly(n, policy) for n in nt}
+    audit = _screen(nt, samples, indels_only=policy.get("indels_only", False))
     masked = defaultdict(set)
     for item in audit["changes"]:
         masked[item["copy"]].add(item["codon"] - 1)
     audit.update(
         method="reverse-mafft-copy-mask-v1",
-        taxa=taxa,
+        samples=samples,
         coordinates="one-based phylogeny codons",
         source_sha256={k: digest_file(v) for k, v in files.items()},
         output_sha256={},

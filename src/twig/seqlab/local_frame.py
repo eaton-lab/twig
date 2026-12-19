@@ -153,7 +153,7 @@ def _support(path, anchor):
     )
 
 
-def _local_plan(msa, records, plan, method, *, traceback_mb=0, consensus_taxa=None):
+def _local_plan(msa, records, plan, method, *, traceback_mb=0, consensus_samples=None):
     """Use only the original unflagged backbone for both screening and placement."""
     cell_limit = traceback_mb * 1_000_000 if traceback_mb else _MAX_CELLS
     index = defaultdict(list)
@@ -175,7 +175,7 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0, consensus_taxa=No
         if not votes or max(votes.values()) < 3:
             p.update(route="macse", local_reason="insufficient_anchor_words")
             continue
-        if consensus_taxa is not None:
+        if consensus_samples is not None:
             from twig.seqlab.anchor_consensus import _compare
 
             trial = p["anchor_comparison"] = {}
@@ -185,7 +185,7 @@ def _local_plan(msa, records, plan, method, *, traceback_mb=0, consensus_taxa=No
                 votes,
                 dna,
                 frames,
-                consensus_taxa,
+                consensus_samples,
                 name,
                 cell_limit,
                 _pair,

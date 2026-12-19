@@ -85,14 +85,13 @@ def _phase_candidates(identities, parents):
             or not row.get("contig")
         ):
             continue
-        key = (meta["biological_taxon"], meta["individual"])
+        key = meta["sample"]
         groups[key][sample][row["contig"], row["gene"]].append(pid)
-    for (taxon, individual), samples in groups.items():
+    for sample, samples in groups.items():
         for a, b in combinations(sorted(samples), 2):
             for x, y in product(samples[a], samples[b]):
                 yield dict(
-                    taxon=taxon,
-                    individual=individual,
+                    sample=sample,
                     samples=[a, b],
                     haplotypes=[identities[s]["haplotype"] for s in (a, b)],
                     loci=[x, y],

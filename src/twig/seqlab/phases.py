@@ -1,4 +1,4 @@
-"""Separate assembly namespaces, specimens and biological taxa."""
+"""Separate assembly labels from the samples they belong to."""
 
 from collections import defaultdict
 from itertools import product
@@ -7,103 +7,78 @@ from twig.utils import TwigError
 
 
 def _identity_rows(path, required):
-    """Validate assembly identity once, preserving the old flat manifest schema."""
+    """Validate assembly and sample identity in an ingested sample sheet.
+
+    Each row is one assembly. ``assembly`` labels it and must be unique.
+    ``id`` names the sample (one organism) and defaults to the assembly
+    label; haplotypes of one sample repeat its id with distinct
+    ``haplotype`` labels. Rows gain ``sample`` (the id) for internal use.
+    """
     from twig.seqlab.isoform_map import _open_text, _reader
     from twig.seqlab.protein_identity import _validate_sample
 
     seen = set()
-    individuals = {}
-    specimens = defaultdict(set)
+    phases = defaultdict(set)
     with _open_text(path) as stream:
-        rows = _reader(stream, path, {"taxon", *required})
+        rows = _reader(stream, path, {"assembly", *required})
         for row in rows:
             where = f"{path}:{rows.line_num}"
             if None in row or None in row.values():
                 raise TwigError(f"{where}: malformed sample row")
-            assembly = row.get("sample", row["taxon"])
+            assembly = row["assembly"]
             _validate_sample(assembly, seen, where)
             seen.add(assembly)
-            taxon = row["taxon"]
-            _validate_sample(taxon, set(), where)
+            sample = row.get("id") or assembly
+            _validate_sample(sample, set(), where)
             phase = row.get("haplotype", "")
-            individual = row.get("individual", "") or row.get("specimen_id", "")
-            if phase and ("sample" not in row or not individual):
-                raise TwigError(f"{where}: phased rows require sample and individual")
-            if "sample" in row:
-                if (
-                    row.get("individual")
-                    and row.get("specimen_id")
-                    and individual != row["specimen_id"]
-                ):
-                    raise TwigError(f"{where}: individual and specimen_id disagree")
-                if phase:
-                    _validate_sample(phase, set(), where)
-                # Repeated taxa must be traceable to a specific individual.
-                known = specimens[taxon]
-                if known and (not individual or "" in known):
-                    raise TwigError(
-                        f"{where}: repeated taxon {taxon} requires individual on all rows"
-                    )
-                known.add(individual)
-                phases, sexes = individuals.setdefault(
-                    (taxon, individual), (set(), set())
+            if phase:
+                _validate_sample(phase, set(), where)
+            # Haplotypes of one sample need distinct labels; an unphased
+            # assembly cannot share its sample with any other row.
+            known = phases[sample]
+            if known and (not phase or phase in known or "" in known):
+                raise TwigError(
+                    f"{where}: sample {sample} repeats without a distinct haplotype"
                 )
-                if (
-                    phase in phases
-                    or phases
-                    and (not individual or not phase or "" in phases)
-                ):
-                    raise TwigError(
-                        f"{where}: duplicate or ambiguous individual/haplotype for {taxon}"
-                    )
-                phases.add(phase)
-                if row.get("sex", "").lower() not in {"", "unknown"}:
-                    sexes.add(row["sex"].lower())
-                    if len(sexes) > 1:
-                        raise TwigError(f"{where}: conflicting sex for one individual")
-                row["individual"] = individual
-                row["biological_taxon"] = taxon
-                # Existing file lookups and native GFF checks are assembly-scoped.
-                row["taxon"] = assembly
-            elif "biological_taxon" in row:
-                raise TwigError(f"{where}: use sample and taxon for assembly identity")
+            known.add(phase)
+            row["sample"] = sample
             yield row
     if not seen:
-        raise TwigError(f"{path}: the sample manifest is empty")
+        raise TwigError(f"{path}: the sample sheet is empty")
 
 
 def _identity(row):
-    return {
-        k: row.get(k, "")
-        for k in ("biological_taxon", "individual", "haplotype", "sex")
-    }
+    return {k: row.get(k, "") for k in ("sample", "haplotype")}
 
 
 def _assemblies(path):
-    return {
-        r["taxon"]: _identity(r) for r in _identity_rows(path, set()) if "sample" in r
-    }
+    """Map each assembly to its sample and haplotype when the sheet has ids."""
+    rows = list(_identity_rows(path, set()))
+    if not any("id" in r for r in rows):
+        return {}
+    return {r["assembly"]: _identity(r) for r in rows}
 
 
-def _taxon_map(identities):
-    return {k: v["biological_taxon"] for k, v in identities.items()}
+def _assembly_map(identities):
+    """Map each assembly label to its sample."""
+    return {k: v["sample"] for k, v in identities.items()}
 
 
 def _pool(source, ids, lengths):
-    """Pool assembly hit blocks into biological taxa before fitting RBH thresholds."""
+    """Pool assembly hit blocks into samples before fitting RBH thresholds."""
     import numpy as np
 
     identities = source.get("assemblies")
     if not identities:
         return ids, lengths, source["hits"]
-    if set(identities) != {s["taxon"] for s in source["samples"]}:
+    if set(identities) != {s["assembly"] for s in source["samples"]}:
         raise TwigError("Assembly identities differ from the searched samples")
-    taxa = _taxon_map(identities)
+    samples = _assembly_map(identities)
     groups = defaultdict(list)
     for i, sample in enumerate(source["samples"]):
-        groups[taxa[sample["taxon"]]].append(i)
+        groups[samples[sample["assembly"]]].append(i)
     if len(groups) < 2:
-        raise TwigError("Families require at least two biological taxa")
+        raise TwigError("Families require at least two samples")
     if len(groups) == len(lengths):
         return ids, lengths, source["hits"]
     offsets = np.cumsum([0, *map(len, lengths)])

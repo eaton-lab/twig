@@ -20,9 +20,9 @@ def _encode(identifier):
     )
 
 
-def _source_id(taxon, identifier):
+def _source_id(assembly, identifier):
     """Recover a source token from a canonical sample-scoped export."""
-    prefix = taxon + "__"
+    prefix = assembly + "__"
     if identifier.startswith(prefix):
         encoded = identifier.removeprefix(prefix)
         try:
@@ -42,34 +42,34 @@ def _sample_rows(path, required):
     yield from _identity_rows(path, required)
 
 
-def _validate_sample(taxon, seen, location):
-    if not _SAMPLE.fullmatch(taxon) or "__" in taxon or taxon in seen:
-        base = re.sub(r"[^A-Za-z0-9.-]+", "_", taxon).strip("_.-") or "Sample"
+def _validate_sample(assembly, seen, location):
+    if not _SAMPLE.fullmatch(assembly) or "__" in assembly or assembly in seen:
+        base = re.sub(r"[^A-Za-z0-9.-]+", "_", assembly).strip("_.-") or "Sample"
         suggestion = base
         index = 2
         while suggestion in seen:
             suggestion = f"{base}_{index}"
             index += 1
         raise TwigError(
-            f"{location}: invalid or repeated sample {taxon!r}. "
-            f"Use a unique taxon label such as {suggestion!r} in samples.tsv."
+            f"{location}: invalid or repeated sample {assembly!r}. "
+            f"Use a unique assembly label such as {suggestion!r} in samples.tsv."
         )
 
 
-def _protein_records(taxon, path):
+def _protein_records(assembly, path):
     seen = {}
     for position, (header, sequence) in enumerate(_fasta(path, preserve_case=True), 1):
         token = header.split()[0]
-        source = _source_id(taxon, token)
-        exported = f"{taxon}__{_encode(source)}"
+        source = _source_id(assembly, token)
+        exported = f"{assembly}__{_encode(source)}"
         if not sequence:
             raise TwigError(
-                f"{taxon} {path}: empty sequence at record {position}: >{header}"
+                f"{assembly} {path}: empty sequence at record {position}: >{header}"
             )
         if exported in seen:
             old, first = seen[exported]
             raise TwigError(
-                f"{taxon} {path}: duplicate protein identity {exported!r}: "
+                f"{assembly} {path}: duplicate protein identity {exported!r}: "
                 f"record {old} >{first} and record {position} >{header}. "
                 "Reconcile these records with the CDS and annotation. For intentional "
                 "relabeling use twig format-fasta --map and retain the translation table."
@@ -77,26 +77,26 @@ def _protein_records(taxon, path):
         seen[exported] = position, header
         yield exported, source, header, sequence
     if not seen:
-        raise TwigError(f"{taxon} {path}: no sequence records")
+        raise TwigError(f"{assembly} {path}: no sequence records")
 
 
-def _namespace_check(taxa):
+def _namespace_check(samples):
     """Check colliding prefixes while storing IDs only for overlapping samples."""
     # For example, A with source "_x" and A_ with source "5fx" both
     # encode to A___5fx. Most manifests have no overlapping namespaces.
     overlapping = {
-        taxon
-        for a in taxa
-        for b in taxa
+        assembly
+        for a in samples
+        for b in samples
         if a != b and (a + "__").startswith(b + "__")
-        for taxon in (a, b)
+        for assembly in (a, b)
     }
     owners = {}
 
-    def check(taxon, protein):
-        if taxon in overlapping and owners.setdefault(protein, taxon) != taxon:
+    def check(assembly, protein):
+        if assembly in overlapping and owners.setdefault(protein, assembly) != assembly:
             raise TwigError(
-                f"Samples {taxon} and {owners[protein]} produce the same ID {protein}; "
+                f"Samples {assembly} and {owners[protein]} produce the same ID {protein}; "
                 "change one sample label in samples.tsv"
             )
 
@@ -139,19 +139,19 @@ def _verify_group_receipt(groups, samples):
     }
     if identities != data.get("assemblies", {}):
         raise TwigError(
-            "Assembly identities differ from the family search; verify sample, taxon and phase labels"
+            "Assembly identities differ from the family search; verify sample, assembly and phase labels"
         )
     if set(data["proteins"]) != set(samples):
-        raise TwigError("Family inventory and sample manifest have different taxa")
-    for taxon, (files, _) in samples.items():
+        raise TwigError("Family inventory and sample manifest have different samples")
+    for assembly, (files, _) in samples.items():
         if "pep" in files:
             observed = _digest_rows(
                 (eid, _seq_digest(seq))
-                for eid, _, _, seq in _protein_records(taxon, files["pep"])
+                for eid, _, _, seq in _protein_records(assembly, files["pep"])
             )
-            if observed != data["proteins"][taxon]:
+            if observed != data["proteins"][assembly]:
                 raise TwigError(
-                    f"{taxon}: protein inventory differs from the searched PEPs"
+                    f"{assembly}: protein inventory differs from the searched PEPs"
                 )
     if _sha256(receipt) != pin:
         raise TwigError(f"{receipt}: family receipt changed during verification")

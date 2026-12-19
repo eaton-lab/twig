@@ -36,10 +36,10 @@ def _baseline(members, ids):
     first = {}
     baseline = np.empty(len(ids), dtype=np.int32)
     with members.open() as s:
-        for i, (row, (taxon, pid)) in enumerate(
+        for i, (row, (assembly, pid)) in enumerate(
             zip(csv.DictReader(s, delimiter="\t"), ids, strict=True)
         ):
-            if row["taxon"] != taxon or row["protein_id"] != pid:
+            if row["assembly"] != assembly or row["protein_id"] != pid:
                 raise TwigError("Membership IDs disagree with search")
             key = row["orthogroup"]
             baseline[i] = first.setdefault(key, i) if key else i

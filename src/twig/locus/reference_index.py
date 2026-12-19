@@ -25,7 +25,7 @@ def _targets(prep):
     if targets := prep.get("reference_targets"):
         return targets
     if ref := prep.get("external_reference"):
-        return {ref["taxon"]: dict(ref, role="anchor", study=False)}
+        return {ref["assembly"]: dict(ref, role="anchor", study=False)}
     raise TwigError(
         "Register reference genomes with twig graft -e or reference_role in the study manifest"
     )

@@ -7,15 +7,15 @@
     "schema_version": {"const": 1},
     "universe": {
       "type": "array", "minItems": 1,
-      "items": {"type": "object", "required": ["family_id", "taxon_id"], "properties": {"family_id": {"$ref": "#/$defs/id"}, "taxon_id": {"$ref": "#/$defs/id"}}}
+      "items": {"type": "object", "required": ["family_id", "sample_id"], "properties": {"family_id": {"$ref": "#/$defs/id"}, "sample_id": {"$ref": "#/$defs/id"}}}
     },
     "subjects": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["subject_id", "family_id", "taxon_id", "copy_id", "context_run", "case_id", "variant", "source_model_id"],
+        "required": ["subject_id", "family_id", "sample_id", "copy_id", "context_run", "case_id", "variant", "source_model_id"],
         "properties": {
-          "subject_id": {"$ref": "#/$defs/id"}, "family_id": {"$ref": "#/$defs/id"}, "taxon_id": {"$ref": "#/$defs/id"},
+          "subject_id": {"$ref": "#/$defs/id"}, "family_id": {"$ref": "#/$defs/id"}, "sample_id": {"$ref": "#/$defs/id"},
           "copy_id": {"$ref": "#/$defs/id"}, "context_run": {"$ref": "#/$defs/id"}, "case_id": {"$ref": "#/$defs/id"},
           "variant": {"$ref": "#/$defs/id"}, "source_model_id": {"$ref": "#/$defs/id"}
         }

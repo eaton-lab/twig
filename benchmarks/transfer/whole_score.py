@@ -1,4 +1,4 @@
-"""Score inherited sites, independent codons and unrooted splits on matched taxa."""
+"""Score inherited sites, independent codons and unrooted splits on matched samples."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from statistics import mean
 import toytree
 
 from .adaptive import _tree
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .ml_trial import _handoff
 from .placement import _column_map, _fasta
 from .score import _read
@@ -95,8 +95,8 @@ def _families(root):
 
 
 def _compare(root, score):
-    taxa = {n + "__copy": n for n in TAXA}
-    tree = toytree.tree(_species()._newick({(n, "A"): n for n in TAXA}))
+    samples = {n + "__copy": n for n in SAMPLES}
+    tree = toytree.tree(_species()._newick({(n, "A"): n for n in SAMPLES}))
     if score:
         paths = {
             (r["group"], r["arm"]): root / "trees" / "families" / r["orthogroup"]
@@ -112,7 +112,7 @@ def _compare(root, score):
             for k, (p, choice) in options.items()
         }
         keep = set.intersection(*(set(_fasta(f)) for f in variants.values()))
-        expected = _splits(tree, {taxa[n] for n in keep})
+        expected = _splits(tree, {samples[n] for n in keep})
         if len(expected) != len(keep) - 3:
             raise ValueError("Unresolved simulated topology")
         by_hash = {}
@@ -143,7 +143,7 @@ def _compare(root, score):
                 divergent_recall=counts["fast"] / possible["fast"],
             )
             if score:
-                observed = _tree(paths[g, variant], path, keep, taxa)
+                observed = _tree(paths[g, variant], path, keep, samples)
                 data.update(
                     tips=len(keep),
                     split_recall=len(expected & observed) / len(expected),
@@ -155,7 +155,7 @@ def _compare(root, score):
     if not score:
         _handoff(
             inputs,
-            {k: {"taxon": v} for k, v in taxa.items()},
+            {k: {"assembly": v} for k, v in samples.items()},
             root / "inputs",
             root / "design.tsv",
         )

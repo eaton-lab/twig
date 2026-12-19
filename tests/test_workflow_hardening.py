@@ -37,7 +37,7 @@ def test_timeout_reaps_children(tmp_path):
 def test_transcriptome_handoff_non_scoped_and_qc(tmp_path):
     manifest = tmp_path / "samples.tsv"
     manifest.write_text(
-        "taxon\tcds\tpep\tassembler_parent_map\tsource_kind\tgenetic_code\nA\ta.cds\tpep\tparents\ttranscriptome\t1\nB\tb.cds\tpep\t\ttranscriptome\t2\n"
+        "assembly\tcds\tpep\tassembler_parent_map\tsource_kind\tgenetic_code\nA\ta.cds\tpep\tparents\ttranscriptome\t1\nB\tb.cds\tpep\t\ttranscriptome\t2\n"
     )
     (tmp_path / "a.cds").write_text(">id\nATGTAA\n>frag\nATGTAACCC\n")
     (tmp_path / "b.cds").write_bytes((tmp_path / "a.cds").read_bytes())
@@ -77,21 +77,21 @@ def test_transcriptome_handoff_non_scoped_and_qc(tmp_path):
 
 def test_tree_v4_copy_reconciliation():
     import toytree
-    from twig.hgt.alien_tree import ntaxa_in_hgt_containing_clade
+    from twig.hgt.alien_tree import nsamples_in_hgt_containing_clade
 
     if not toytree.__version__.startswith("4."):
         pytest.skip("v4 API regression")
     species = toytree.tree("(((a,b),c),d);")
     gene = toytree.tree("((((a,b),b),c),d);")
     snapshot = gene.write()
-    assert ntaxa_in_hgt_containing_clade(species, gene, gene[0]) == 1
+    assert nsamples_in_hgt_containing_clade(species, gene, gene[0]) == 1
     assert gene.write() == snapshot
 
 
 def test_transcript_coordinates_both_strands_and_mismatch(tmp_path):
     manifest = tmp_path / "samples.tsv"
     manifest.write_text(
-        "taxon\tcds\tpep\tsource_kind\ttranscripts\tgff\nA\tcds\tpep\ttranscriptome\trna.fa\torfs.gff\n"
+        "assembly\tcds\tpep\tsource_kind\ttranscripts\tgff\nA\tcds\tpep\ttranscriptome\trna.fa\torfs.gff\n"
     )
     (tmp_path / "cds").write_text(">p\nATGTAA\n>m\nATGTAA\n>bad\nATGTAA\n")
     (tmp_path / "pep").write_text(">p\nM\n>m\nM\n>bad\nM\n")

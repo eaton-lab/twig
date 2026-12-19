@@ -19,7 +19,7 @@ from twig.seqlab.protein_alignment import (
     _protein_msa,
     _screen,
 )
-from twig.seqlab.alignment_identity import _taxon
+from twig.seqlab.alignment_identity import _assembly
 from twig.seqlab.species_blocks import _choose_cut, _landmark_masks, _species_context
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
@@ -39,11 +39,13 @@ def _complexity(pre, limits, options=None):
     sizes = list(map(len, records.values()))
     options = options or {}
     uncertain = sum(map(bool, flags.values()))
-    # Without independent intact taxa hybrid routes directly to joint MACSE.
+    # Without independent intact samples hybrid routes directly to joint MACSE.
     # Actual site overlap can still force fallback later.
-    intact_taxa = {_taxon(n, evidence_rows) for n in records if not flags[n]} - {""}
+    intact_samples = {_assembly(n, evidence_rows) for n in records if not flags[n]} - {
+        ""
+    }
     can_enrich = options.get("engine", "hybrid") == "hybrid" and len(
-        intact_taxa
+        intact_samples
     ) >= options.get("backbone-min-samples", 3)
     metrics = dict(
         copies=len(records),
@@ -226,7 +228,7 @@ def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=No
         if not flags[n] and len(s) >= 21
     }
     context = (
-        _species_context(species_tree, {n: _taxon(n, rows) for n in records})
+        _species_context(species_tree, {n: _assembly(n, rows) for n in records})
         if species_tree
         else None
     )
@@ -272,7 +274,9 @@ def _preview(pre, out, *, target, landmarks, align, limits=None, species_tree=No
 
         save("input.nt.fa", seqs)
         info = dict(
-            block=b, copies=len(seqs), taxa=len({_taxon(n, rows) for n in seqs} - {""})
+            block=b,
+            copies=len(seqs),
+            samples=len({_assembly(n, rows) for n in seqs} - {""}),
         )
         if align and len(seqs) >= 2:
             with TemporaryDirectory(dir=folder) as tmp:
@@ -452,9 +456,9 @@ def run_align_resolve(args: Namespace) -> None:
     result = _preview(args.input, args.output, **options)
     if context := result.get("species_context"):
         logger.info(
-            "Species guide: {} matched taxa, {} unmatched. Changed {} of {} cuts.",
-            len(context["matched_taxa"]),
-            len(context["unmapped_taxa"]),
+            "Species guide: {} matched samples, {} unmatched. Changed {} of {} cuts.",
+            len(context["matched_samples"]),
+            len(context["unmapped_samples"]),
             sum(c["changed"] for c in context["cuts"]),
             len(context["cuts"]),
         )

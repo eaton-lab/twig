@@ -19,7 +19,7 @@ from twig.utils.provenance_schema import digest_file
 
 def test_requests_are_explicit_and_paired(tmp_path):
     table = tmp_path / "targets.tsv"
-    table.write_text("family\ttaxon\nOG1\tA\nOG2\tB\n")
+    table.write_text("family\tassembly\nOG1\tA\nOG2\tB\n")
     parser = get_parser_locus_revise()
     args = parser.parse_args(["-i", "a", "--targets", str(table), "-o", "r"])
     assert _targets(args, ["OG1", "OG2"], ["A", "B"]) == [("OG1", "A"), ("OG2", "B")]
@@ -27,12 +27,12 @@ def test_requests_are_explicit_and_paired(tmp_path):
     with pytest.raises(TwigError, match="Choose"):
         _targets(args, ["OG1", "OG2"], ["A", "B"])
     args.groups = None
-    table.write_text("family\ttaxon\nOG1\tA\nOG1\tA\n")
+    table.write_text("family\tassembly\nOG1\tA\nOG1\tA\n")
     with pytest.raises(TwigError, match="distinct"):
         _targets(args, ["OG1"], ["A"])
 
 
-def test_rank_by_distinct_taxa_keep_competing_loci():
+def test_rank_by_distinct_samples_keep_competing_loci():
     def hit(contig, start, q):
         return dict(
             location=dict(contig=contig, strand="-"),
@@ -52,8 +52,8 @@ def test_rank_by_distinct_taxa_keep_competing_loci():
         "opposite": {"features": [dict(contig="chr2", strand="+", start=20, end=35)]},
     }
     best, other = _models(hits, ann)
-    assert (best["query_taxa"], best["overlaps"]) == (2, ["match"])
-    assert (other["contig"], other["query_taxa"]) == ("chr1", 1)
+    assert (best["query_samples"], best["overlaps"]) == (2, ["match"])
+    assert (other["contig"], other["query_samples"]) == ("chr1", 1)
 
 
 def test_shared_codons_need_two_other_species_and_exact_frame():
@@ -117,7 +117,7 @@ def test_trial_preserves_unsorted_inputs_and_parent_genes(tmp_path):
 
     parents = tmp_path / "parents.tsv"
     parents.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\nZ__9\tZ\tz\tg9\nA__1\tA\ta\tg1\n"
+        "protein_id\tassembly\tcontig\tgene_id\nZ__9\tZ\tz\tg9\nA__1\tA\ta\tg1\n"
     )
     original = {"Z__9": "GGG", "A__1": "AAA"}
     candidate = dict(source="T.1", sequence="CCC", contig="chr2", parent_gene="g2")
@@ -132,7 +132,7 @@ def test_trial_preserves_unsorted_inputs_and_parent_genes(tmp_path):
     ]
     assert list(_rows(family / "isoform-parents.tsv")) == [
         *list(_rows(parents)),
-        dict(protein_id=pid, taxon="T", contig="chr2", gene_id="g2"),
+        dict(protein_id=pid, assembly="T", contig="chr2", gene_id="g2"),
     ]
     assert len(original) == 2
 

@@ -123,7 +123,7 @@ def _representatives(family, state, spans):
     row_bins = defaultdict(list)
     places = family["placements"]
     for pid in family["overview"]["flagged_ids"]:
-        taxon = family["copies"][pid]["taxon"]
+        assembly = family["copies"][pid]["assembly"]
         raw = family["markers"].get(pid, {}).get("Original CDS", {})
         parent = family.get("source_parents", {}).get(pid, {})
         if (
@@ -139,7 +139,9 @@ def _representatives(family, state, spans):
             # gene as a paralog. Only its own resolved contig and parent group it.
             identity = ("gff", parent["contig"], parent["gene"])
         else:
-            name = places.get(pid, {}).get("source_protein") or _source_id(taxon, pid)
+            name = places.get(pid, {}).get("source_protein") or _source_id(
+                assembly, pid
+            )
             gene = re.fullmatch(
                 r"(?:TRINITY_)?(DN\d+_c\d+_g\d+)_(i\d+)(?:\.p\d+)?", name
             )
@@ -147,13 +149,13 @@ def _representatives(family, state, spans):
                 continue
             identity = (parent["kind"], gene[1])
             if parent["kind"] == "assembler":
-                row_bins[taxon, gene[1], nt].append((pid, cds, gene[2]))
-        bins[taxon, identity, cds, nt].append(pid)
+                row_bins[assembly, gene[1], nt].append((pid, cds, gene[2]))
+        bins[assembly, identity, cds, nt].append(pid)
     proposals = []
-    for (taxon, gene, cds_sha, nt), ids in bins.items():
+    for (assembly, gene, cds_sha, nt), ids in bins.items():
         if (
             len(ids) < 2
-            or state.get("sample", {}).get(taxon, {}).get("value") == "exclude"
+            or state.get("sample", {}).get(assembly, {}).get("value") == "exclude"
         ):
             continue
         if any(p in state.get("full", {}) for p in ids):
@@ -195,16 +197,16 @@ def _representatives(family, state, spans):
         )
         proposals.append(
             dict(
-                key=_digest([taxon, gene, cds_sha, nt, members, support]),
+                key=_digest([assembly, gene, cds_sha, nt, members, support]),
                 members=members,
                 reason=reason,
                 spans=support,
             )
         )
-    for (taxon, gene, nt), copies in row_bins.items():
+    for (assembly, gene, nt), copies in row_bins.items():
         if (
             len(copies) < 2
-            or state.get("sample", {}).get(taxon, {}).get("value") == "exclude"
+            or state.get("sample", {}).get(assembly, {}).get("value") == "exclude"
         ):
             continue
         for (a, a_cds, iso_a), (b, b_cds, iso_b) in combinations(copies, 2):
@@ -232,7 +234,7 @@ def _representatives(family, state, spans):
                     key=_digest(
                         [
                             "reference_coverage",
-                            taxon,
+                            assembly,
                             gene,
                             nt,
                             a_cds,

@@ -36,10 +36,10 @@ def _load_search(root):
             "Families require a complete all-pairs search including within-sample hits"
         )
     samples = source["samples"]
-    by_taxon = {}
+    by_assembly = {}
     for i, s in enumerate(samples):
-        _validate_sample(s["taxon"], by_taxon, receipt)
-        by_taxon[s["taxon"]] = i
+        _validate_sample(s["assembly"], by_assembly, receipt)
+        by_assembly[s["assembly"]] = i
     if len(samples) < 2:
         raise TwigError("Families require at least two samples")
     inventory = root / "inventory.tsv"
@@ -54,8 +54,8 @@ def _load_search(root):
         if tuple(rows.fieldnames or ()) != _INVENTORY:
             raise TwigError(f"{inventory}: invalid columns")
         for row in rows:
-            taxon = row["taxon"]
-            i = by_taxon.get(taxon)
+            assembly = row["assembly"]
+            i = by_assembly.get(assembly)
             eid = row["protein_id"]
             header = row["source_header"].split()
             digest = row["sequence_sha256"]
@@ -64,8 +64,8 @@ def _load_search(root):
                 or int(row["index"]) != len(ids[i])
                 or eid in seen
                 or not header
-                or row["source_id"] != _source_id(taxon, header[0])
-                or eid != f"{taxon}__{_encode(row['source_id'])}"
+                or row["source_id"] != _source_id(assembly, header[0])
+                or eid != f"{assembly}__{_encode(row['source_id'])}"
                 or not re.fullmatch("[0-9a-f]{64}", digest)
                 or int(row["aa_length"]) < 1
             ):
@@ -73,7 +73,7 @@ def _load_search(root):
                     f"{inventory}:{rows.line_num}: invalid or duplicate protein"
                 )
             seen.add(eid)
-            ids[i].append((taxon, eid))
+            ids[i].append((assembly, eid))
             sizes[i].append(int(row["aa_length"]))
             digests[i].append((eid, digest))
     for i, s in enumerate(samples):
@@ -82,7 +82,9 @@ def _load_search(root):
             or not ids[i]
             or _digest_rows(digests[i]) != s["digest"]
         ):
-            raise TwigError(f"{inventory}: protein inventory mismatch for {s['taxon']}")
+            raise TwigError(
+                f"{inventory}: protein inventory mismatch for {s['assembly']}"
+            )
     _hit_index(source)
     return (
         source,
@@ -197,7 +199,7 @@ def _cluster(args, search, started_at, started):
     ids, lengths, hit_blocks = _pool(source, ids, lengths)
     if "assemblies" in source:
         logger.info(
-            "Pooling {} assemblies into {} biological taxa for scoring",
+            "Pooling {} assemblies into {} samples for scoring",
             len(source["samples"]),
             len(lengths),
         )
@@ -255,12 +257,12 @@ def _cluster(args, search, started_at, started):
         ) as b:
             allrows = csv.writer(a, delimiter="\t", lineterminator="\n")
             singles = csv.writer(b, delimiter="\t", lineterminator="\n")
-            allrows.writerow(("orthogroup", "taxon", "protein_id"))
-            singles.writerow(("taxon", "protein_id"))
-            for idx, (taxon, eid) in enumerate(ids):
-                allrows.writerow((assigned.get(idx, ""), taxon, eid))
+            allrows.writerow(("orthogroup", "assembly", "protein_id"))
+            singles.writerow(("assembly", "protein_id"))
+            for idx, (assembly, eid) in enumerate(ids):
+                allrows.writerow((assigned.get(idx, ""), assembly, eid))
                 if idx not in assigned:
-                    singles.writerow((taxon, eid))
+                    singles.writerow((assembly, eid))
         if _sha256(search / "search.json") != before:
             raise TwigError("Search receipt changed while clustering")
         _json(
@@ -283,7 +285,7 @@ def _cluster(args, search, started_at, started):
                 search_path=str(search),
                 search_sha256=before,
                 inventory_sha256=source["inventory_sha256"],
-                proteins={s["taxon"]: s["digest"] for s in source["samples"]},
+                proteins={s["assembly"]: s["digest"] for s in source["samples"]},
                 families=len(families),
                 assigned=len(assigned),
                 unassigned=len(ids) - len(assigned),

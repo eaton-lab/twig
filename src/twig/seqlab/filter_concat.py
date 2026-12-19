@@ -22,7 +22,7 @@ NT_CHARS = set("ACGTUNRYSWKMBDHVacgtunryswkmbdhv-?.")
 class LocusData:
     name: str
     length: int
-    seq_by_taxon: Dict[str, str]
+    seq_by_assembly: Dict[str, str]
     missing_char: str
 
 
@@ -104,8 +104,8 @@ def parse_minmap(path: Path) -> Dict[str, int]:
     return minmap
 
 
-def parse_taxon(name: str, delim: str | None, delim_idxs: List[int], delim_join: str) -> str:
-    """Parse taxon label from a sequence header."""
+def parse_assembly(name: str, delim: str | None, delim_idxs: List[int], delim_join: str) -> str:
+    """Parse assembly label from a sequence header."""
     if delim is None:
         return name
     parts = name.split(delim)
@@ -121,10 +121,10 @@ def parse_taxon(name: str, delim: str | None, delim_idxs: List[int], delim_join:
     return parsed if parsed else name
 
 
-def scan_loci_taxa(paths: List[Path], delim: str | None, delim_idxs: List[int], delim_join: str) -> Tuple[List[str], int]:
-    """Fast first pass through headers only to gather taxa and max per-locus richness."""
-    taxa_ordered: "OrderedDict[str, None]" = OrderedDict()
-    max_taxa = 0
+def scan_loci_samples(paths: List[Path], delim: str | None, delim_idxs: List[int], delim_join: str) -> Tuple[List[str], int]:
+    """Fast first pass through headers only to gather samples and max per-locus richness."""
+    samples_ordered: "OrderedDict[str, None]" = OrderedDict()
+    max_samples = 0
     for path in paths:
         seen = set()
         with open(path, "r") as data:
@@ -132,11 +132,11 @@ def scan_loci_taxa(paths: List[Path], delim: str | None, delim_idxs: List[int], 
                 if not line.startswith(">"):
                     continue
                 header = line[1:].strip()
-                taxon = parse_taxon(header, delim, delim_idxs, delim_join)
-                seen.add(taxon)
-                taxa_ordered.setdefault(taxon, None)
-        max_taxa = max(max_taxa, len(seen))
-    return list(taxa_ordered.keys()), max_taxa
+                assembly = parse_assembly(header, delim, delim_idxs, delim_join)
+                seen.add(assembly)
+                samples_ordered.setdefault(assembly, None)
+        max_samples = max(max_samples, len(seen))
+    return list(samples_ordered.keys()), max_samples
 
 
 def is_nucleotide_like(seqs: List[str]) -> bool:
@@ -148,7 +148,7 @@ def sanitize_for_phylip(name: str) -> str:
     s = re.sub(r"\s+", "_", name.strip())
     s = re.sub(r"[^A-Za-z0-9_.-]", "_", s)
     s = re.sub(r"_+", "_", s).strip("_")
-    return s or "taxon"
+    return s or "assembly"
 
 
 def sanitize_partition_name(name: str) -> str:
@@ -176,19 +176,19 @@ def build_partitions(loci: List[LocusData]) -> List[Tuple[str, int, int]]:
     return parts
 
 
-def write_fasta(path: Path, matrix: Dict[str, str], taxa_order: List[str]) -> None:
+def write_fasta(path: Path, matrix: Dict[str, str], samples_order: List[str]) -> None:
     with open(path, "w") as out:
-        for taxon in taxa_order:
-            out.write(f">{taxon}\n{matrix[taxon]}\n")
+        for assembly in samples_order:
+            out.write(f">{assembly}\n{matrix[assembly]}\n")
 
 
-def write_phylip(path: Path, matrix: Dict[str, str], taxa_order: List[str]) -> None:
-    ntaxa = len(taxa_order)
-    nchar = len(matrix[taxa_order[0]]) if taxa_order else 0
+def write_phylip(path: Path, matrix: Dict[str, str], samples_order: List[str]) -> None:
+    nsamples = len(samples_order)
+    nchar = len(matrix[samples_order[0]]) if samples_order else 0
     used: Dict[str, int] = {}
     labels: List[str] = []
-    for taxon in taxa_order:
-        label = sanitize_for_phylip(taxon)
+    for assembly in samples_order:
+        label = sanitize_for_phylip(assembly)
         if label in used:
             used[label] += 1
             label = f"{label}__{used[label]}"
@@ -196,24 +196,24 @@ def write_phylip(path: Path, matrix: Dict[str, str], taxa_order: List[str]) -> N
             used[label] = 0
         labels.append(label)
     with open(path, "w") as out:
-        out.write(f"{ntaxa} {nchar}\n")
-        for label, taxon in zip(labels, taxa_order):
-            out.write(f"{label} {matrix[taxon]}\n")
+        out.write(f"{nsamples} {nchar}\n")
+        for label, assembly in zip(labels, samples_order):
+            out.write(f"{label} {matrix[assembly]}\n")
 
 
-def write_nexus(path: Path, matrix: Dict[str, str], taxa_order: List[str]) -> None:
-    ntaxa = len(taxa_order)
-    nchar = len(matrix[taxa_order[0]]) if taxa_order else 0
-    concat = [matrix[t] for t in taxa_order]
+def write_nexus(path: Path, matrix: Dict[str, str], samples_order: List[str]) -> None:
+    nsamples = len(samples_order)
+    nchar = len(matrix[samples_order[0]]) if samples_order else 0
+    concat = [matrix[t] for t in samples_order]
     datatype = "DNA" if is_nucleotide_like(concat) else "PROTEIN"
     with open(path, "w") as out:
         out.write("#NEXUS\n")
         out.write("BEGIN DATA;\n")
-        out.write(f"  DIMENSIONS NTAX={ntaxa} NCHAR={nchar};\n")
+        out.write(f"  DIMENSIONS NTAX={nsamples} NCHAR={nchar};\n")
         out.write(f"  FORMAT DATATYPE={datatype} MISSING=? GAP=-;\n")
         out.write("  MATRIX\n")
-        for taxon in taxa_order:
-            out.write(f"  {taxon} {matrix[taxon]}\n")
+        for assembly in samples_order:
+            out.write(f"  {assembly} {matrix[assembly]}\n")
         out.write("  ;\n")
         out.write("END;\n")
 
@@ -250,14 +250,14 @@ def run_filter_concat(args) -> None:
         raise TwigError("--minmap requires --imap")
 
     if args.imap:
-        taxa_order, imap = parse_imap(args.imap)
-        max_locus_taxa = None
+        samples_order, imap = parse_imap(args.imap)
+        max_locus_samples = None
     else:
         imap = None
-        taxa_order, max_locus_taxa = scan_loci_taxa(args.input, args.delim, args.delim_idxs, args.delim_join)
-        if max_locus_taxa > 1000:
+        samples_order, max_locus_samples = scan_loci_samples(args.input, args.delim, args.delim_idxs, args.delim_join)
+        if max_locus_samples > 1000:
             logger.warning(
-                f"found locus with {max_locus_taxa} unique taxa; this may indicate a taxon-name delimiting error"
+                f"found locus with {max_locus_samples} unique samples; this may indicate a assembly-name delimiting error"
             )
 
     pop_minmap = parse_minmap(args.minmap) if args.minmap else None
@@ -280,11 +280,11 @@ def run_filter_concat(args) -> None:
         parsed: Dict[str, str] = {}
         duplicate = False
         for header, seq in records.items():
-            taxon = parse_taxon(header, args.delim, args.delim_idxs, args.delim_join)
-            if taxon in parsed:
+            assembly = parse_assembly(header, args.delim, args.delim_idxs, args.delim_join)
+            if assembly in parsed:
                 duplicate = True
                 break
-            parsed[taxon] = seq
+            parsed[assembly] = seq
         if duplicate:
             excluded_multi += 1
             continue
@@ -316,7 +316,7 @@ def run_filter_concat(args) -> None:
             LocusData(
                 name=locus_path.stem,
                 length=length,
-                seq_by_taxon=present,
+                seq_by_assembly=present,
                 missing_char=missing_char,
             )
         )
@@ -327,14 +327,14 @@ def run_filter_concat(args) -> None:
             f"excluded_min_imap_samples={excluded_min})"
         )
 
-    matrix_parts: Dict[str, List[str]] = {tax: [] for tax in taxa_order}
+    matrix_parts: Dict[str, List[str]] = {tax: [] for tax in samples_order}
     for locus in loci:
-        for taxon in taxa_order:
-            seq = locus.seq_by_taxon.get(taxon)
+        for assembly in samples_order:
+            seq = locus.seq_by_assembly.get(assembly)
             if seq is None:
-                matrix_parts[taxon].append(locus.missing_char * locus.length)
+                matrix_parts[assembly].append(locus.missing_char * locus.length)
             else:
-                matrix_parts[taxon].append(seq)
+                matrix_parts[assembly].append(seq)
     matrix = {k: "".join(v) for k, v in matrix_parts.items()}
     partitions = build_partitions(loci)
 
@@ -342,14 +342,14 @@ def run_filter_concat(args) -> None:
     if len(lengths) != 1:
         raise TwigError("internal error: concatenated matrix has variable row lengths")
     nsites = lengths.pop()
-    ntaxa = len(matrix)
+    nsamples = len(matrix)
 
     if args.format == "fasta":
-        write_fasta(args.output, matrix, taxa_order)
+        write_fasta(args.output, matrix, samples_order)
     elif args.format == "phylip":
-        write_phylip(args.output, matrix, taxa_order)
+        write_phylip(args.output, matrix, samples_order)
     elif args.format == "nexus":
-        write_nexus(args.output, matrix, taxa_order)
+        write_nexus(args.output, matrix, samples_order)
     else:
         raise TwigError(f"unsupported format: {args.format}")
     if args.partition_file:
@@ -359,7 +359,7 @@ def run_filter_concat(args) -> None:
         f"retained {len(loci)}/{total} loci (excluded_multi_copy={excluded_multi}, "
         f"excluded_min_threshold={excluded_min})"
     )
-    logger.info(f"supermatrix dimensions: ntaxa={ntaxa}, nsites={nsites}")
+    logger.info(f"supermatrix dimensions: nsamples={nsamples}, nsites={nsites}")
     logger.info(f"concatenated alignment written to {args.output}")
     if args.partition_file:
         logger.info(f"partition ranges written to {args.partition_file}")

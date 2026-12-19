@@ -12,9 +12,9 @@ from .simulate import _tsv
 def _design_summary(final, peaks):
     """Pair each primary call with its oracle and identify which branches were tested."""
     calls = [r for r in _read(final / "calls.tsv") if r["method"] == "busted"]
-    index = {(r["group"], r["taxa"], r["arm"]): r for r in calls}
+    index = {(r["group"], r["samples"], r["arm"]): r for r in calls}
     mixed = {
-        (r["group"], r["taxa"]): int(r["mixed"])
+        (r["group"], r["samples"]): int(r["mixed"])
         for r in peaks
         if r["arm"] == "phylogeny"
     }
@@ -39,14 +39,14 @@ def _design_summary(final, peaks):
         # a single observation from each simulation history.
         cohorts = ("all", "heldout") if int(group[1:]) // 4 % 5 else ("all",)
         for cohort in cohorts:
-            for taxa in ("all", size):
+            for samples in ("all", size):
                 for branch in ("all", primary["foreground"]):
-                    bins[cohort, primary["regime"], taxa, branch].append(flags)
+                    bins[cohort, primary["regime"], samples, branch].append(flags)
     return [
         dict(
             cohort=c,
             regime=r,
-            taxa=s,
+            samples=s,
             foreground=b,
             n=len(rows),
             **{k: sum(row[k] for row in rows) for k in rows[0]},
@@ -79,7 +79,7 @@ def _cell_summary(root, audit, peaks):
             for r in peaks
             if r["group"] in by_group
             and r["arm"] == "phylogeny"
-            and r["taxa"] == "16"
+            and r["samples"] == "16"
             and r["regime"] == "null"
             and r["cohort"] == cohort
             and int(r["mixed"])
@@ -113,11 +113,11 @@ def _report(root, final):
     if len(tables) != 1600:
         raise ValueError("Missing family panels")
     index = {
-        (r["group"], r["taxa"], r["arm"]): r for r in _read(final / "alignments.tsv")
+        (r["group"], r["samples"], r["arm"]): r for r in _read(final / "alignments.tsv")
     }
     for path in tables:
         for r in _read(path):
-            g, n, a = r["group"], r["taxa"], r["arm"]
+            g, n, a = r["group"], r["samples"], r["arm"]
             if (
                 index[g, n, "phylogeny"]["sha"] != r["baseline"]
                 or (g, n, a) in index
@@ -140,7 +140,7 @@ def _report(root, final):
                 raise ValueError((s, a))
             heldout.append(
                 dict(
-                    taxa=s,
+                    samples=s,
                     arm=a,
                     n=len(rows),
                     **{
@@ -167,13 +167,15 @@ def _report(root, final):
     for n in ("8", "16", "32", "64"):
         for choice in ["all", "skip-trimal", "configured"]:
             rows = [
-                r for r in stages if r["taxa"] == n and choice in ("all", r["chosen"])
+                r
+                for r in stages
+                if r["samples"] == n and choice in ("all", r["chosen"])
             ]
             if not rows:
                 continue
             stage_summary.append(
                 dict(
-                    taxa=n,
+                    samples=n,
                     route=choice,
                     n=len(rows),
                     **{
@@ -214,7 +216,7 @@ def _report(root, final):
         if r["arm"] == "phylogeny":
             r["removed"] = int(
                 r["codon"]
-                in index[r["group"], r["taxa"], "stable"]["dropped"].split(",")
+                in index[r["group"], r["samples"], "stable"]["dropped"].split(",")
             )
     _tsv(audit / "peaks.tsv", peaks)
     if (root / "cells/scores.tsv").exists():

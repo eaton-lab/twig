@@ -80,11 +80,13 @@ def _code():
 
 
 def _map_target(work, index, ref, groups, args):
-    name = ref["taxon"]
+    name = ref["assembly"]
     folder = work / name
     folder.mkdir()
     # Never count an assembly's own sequence as independent support.
-    native = {r["pid"] for rows in groups.values() for r in rows if r["taxon"] == name}
+    native = {
+        r["pid"] for rows in groups.values() for r in rows if r["assembly"] == name
+    }
     for f in ("peptides.fa", "coding.fa", "transcripts.fa"):
         if not native or not (work / f).stat().st_size:
             os.link(work / f, folder / f)
@@ -105,7 +107,7 @@ def _map_target(work, index, ref, groups, args):
     exceptions = {p for p, r in models.items() if r["status"] != "verified"}
     for rows in groups.values():
         for row in rows:
-            if name == row["taxon"]:
+            if name == row["assembly"]:
                 # The assembly's own verified annotation has no independent vote.
                 model = models.get(row["source_protein"], {})
                 gene = (
@@ -206,7 +208,7 @@ def _publish(root, plan, pin):
                 [
                     "family",
                     "protein_id",
-                    "taxon",
+                    "assembly",
                     "parent_type",
                     "contig",
                     "source_parent",
@@ -229,7 +231,7 @@ def _publish(root, plan, pin):
                             [
                                 g,
                                 p,
-                                r["taxon"],
+                                r["assembly"],
                                 r["parent_type"],
                                 r["contig"],
                                 r["parent"],

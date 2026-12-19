@@ -40,9 +40,9 @@ def _columns(root, dest):
             scores["raw"], scores[arm] = _measure(
                 raw, msas[arm], trim, source, sites, copies
             )
-        taxa = {copies[n]["taxon"] for n in raw}
+        samples = {copies[n]["assembly"] for n in raw}
         for arm, msa in msas.items():
-            shared, occupancy = _codon_support(msa, taxa)
+            shared, occupancy = _codon_support(msa, samples)
             output.append(
                 dict(
                     group=g,
@@ -101,7 +101,7 @@ def _score(root, dest, partial=False):
         doc = json.loads(path.read_bytes())
         keep = {n for _, n, _, _, status in doc["copies"] if status == "retained"}
         aliases = {
-            n: copies[n]["taxon"] + "__" + copies[n]["gene"] + ".1" for n in keep
+            n: copies[n]["assembly"] + "__" + copies[n]["gene"] + ".1" for n in keep
         }
         tips = set(aliases.values())
         targets = {aliases[n] for n in keep if copies[n]["locus"] == "X"}

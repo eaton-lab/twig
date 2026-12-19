@@ -32,7 +32,7 @@ def test_paired_grid():
             coverage="eligible",
             stage_status="completed",
             shared_codons=30,
-            taxon_codon_occupancy=1,
+            assembly_codon_occupancy=1,
         )
         for k in profiles
     ]

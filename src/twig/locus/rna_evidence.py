@@ -41,18 +41,18 @@ def _libraries(path, samples):
     seen = set()
     with path.open(newline="") as stream:
         rows = csv.DictReader(stream, delimiter="\t")
-        fields = ["taxon", "library", "r1", "r2"]
+        fields = ["assembly", "library", "r1", "r2"]
         if sorted(rows.fieldnames or []) != sorted(fields):
-            raise TwigError("RNA libraries require taxon, library, r1, r2 columns")
+            raise TwigError("RNA libraries require assembly, library, r1, r2 columns")
         for row in rows:
             if None in row or not all(
                 row[k] and row[k] == row[k].strip() for k in fields
             ):
                 raise TwigError(f"Invalid RNA library row {rows.line_num}")
-            taxon, name = row["taxon"], row["library"]
-            if taxon not in samples or name in result[taxon]:
+            assembly, name = row["assembly"], row["library"]
+            if assembly not in samples or name in result[assembly]:
                 raise TwigError(
-                    f"Unknown sample or repeated RNA library: {taxon} {name}"
+                    f"Unknown sample or repeated RNA library: {assembly} {name}"
                 )
             mates = []
             for k in ("r1", "r2"):
@@ -65,7 +65,7 @@ def _libraries(path, samples):
                     raise TwigError(f"Reused RNA FASTQ: {mate}")
                 seen.add(identity)
                 mates.append(mate)
-            result[taxon][name] = mates
+            result[assembly][name] = mates
     if not result:
         raise TwigError("Empty RNA library manifest")
     return dict(result)
@@ -101,7 +101,7 @@ def _align_panel(seqs, timeout):
 
 
 def _consensus(panel, voters, col):
-    """Each biological taxon contributes at most one unambiguous vote per copy."""
+    """Each sample contributes at most one unambiguous vote per copy."""
     votes = Counter()
     for ids in voters.values():
         bases = {panel[p][col] for p in ids} - {"-", "N"}
@@ -147,7 +147,7 @@ def _flanks(panel, coords, sites):
     return result
 
 
-def _case(panel, labels, taxa, pid, finding, alternatives, *, mask=False):
+def _case(panel, labels, samples, pid, finding, alternatives, *, mask=False):
     """Identify flanking markers and project local competing paths onto query bases."""
     query = panel[pid]
     coords = [i for i, c in enumerate(query) if c != "-"]
@@ -155,8 +155,8 @@ def _case(panel, labels, taxa, pid, finding, alternatives, *, mask=False):
     center = (left["end"] + right["start"] - 1) // 2
     voters = {side["copy"]: defaultdict(list) for side in (left, right)}
     for p, label in labels.items():
-        if label in voters and taxa[p] != taxa[pid]:
-            voters[label][taxa[p]].append(p)
+        if label in voters and samples[p] != samples[pid]:
+            voters[label][samples[p]].append(p)
     # Bound the search around the proposed switch. Positions are in ungapped
     # query coordinates even when another transcript is partial or has indels.
     diagnostics = []
@@ -409,7 +409,7 @@ def _weak_context(case, mapped):
 
 def _scan(task):
     """Stream each pair once against all nominated junctions for one sample."""
-    taxon, libraries, cases = task
+    assembly, libraries, cases = task
     index = defaultdict(list)
     for pid, case in cases.items():
         for word, i in case["seeds"].items():
@@ -452,10 +452,10 @@ def _scan(task):
                                 span_starts[pid][hap].add(fragment)
         except (OSError, EOFError) as exc:
             raise TwigError(
-                f"Cannot read RNA library {taxon}/{library}: {exc}"
+                f"Cannot read RNA library {assembly}/{library}: {exc}"
             ) from exc
         if not n:
-            raise TwigError(f"Empty RNA library {taxon}/{library}")
+            raise TwigError(f"Empty RNA library {assembly}/{library}")
         for pid, case in cases.items():
             values = {
                 key: counts[pid, key]
@@ -463,7 +463,7 @@ def _scan(task):
             }
             output.append(
                 dict(
-                    taxon=taxon,
+                    assembly=assembly,
                     library=library,
                     protein_id=pid,
                     pairs=n,

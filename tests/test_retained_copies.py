@@ -14,7 +14,7 @@ from twig.utils.provenance_schema import digest_file
 def _row(p, start, end, **changes):
     row = dict(
         family="OG1",
-        taxon="T",
+        assembly="T",
         pid=p,
         parent=p,
         source_contig=p,
@@ -46,7 +46,7 @@ def test_pair_boundary_is_inclusive_and_independent_of_row_order():
 @pytest.mark.parametrize(
     "changes",
     [
-        {"taxon": "T2"},
+        {"assembly": "T2"},
         {"family": "OG2"},
         {"post": "excluded"},
         {"disposition": "ambiguous"},
@@ -114,7 +114,7 @@ def test_public_report_and_review_keep_both_tips(tmp_path):
         f"orthogroup\tcoverage\tselected_alignment\tsha256\nOG1\teligible\t{rel}\t{pin}\n"
     )
     (base / "copies.tsv").write_text(
-        "orthogroup\tprotein_id\tbaseline_status\ttaxon\nOG1\ta\tretained\tT\nOG1\tb\tretained\tT\n"
+        "orthogroup\tprotein_id\tbaseline_status\tassembly\nOG1\ta\tretained\tT\nOG1\tb\tretained\tT\n"
     )
     reviews = tmp_path / "reviews.tsv"
     reviews.write_text("orthogroup\tdecision\treason\nOG1\tbaseline\tKeep both\n")

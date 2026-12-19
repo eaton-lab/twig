@@ -37,7 +37,7 @@ def test_prepare_verified_interval_and_wrong_reference(tmp_path, strand, expecte
     cds.write_text(f">g1\n{seq}\n")
     pep.write_text(">g1\nM*F*\n")
     row = dict(
-        taxon_id="Plant",
+        sample_id="Plant",
         specimen_id="one",
         assembly_release="a",
         annotation_release="b",
@@ -49,7 +49,7 @@ def test_prepare_verified_interval_and_wrong_reference(tmp_path, strand, expecte
         pep=str(pep),
     )
     manifest = tmp_path / "validate.json"
-    manifest.write_text(json.dumps({"schema_version": 1, "taxa": [row]}))
+    manifest.write_text(json.dumps({"schema_version": 1, "samples": [row]}))
     bundle = run_locus_validate(
         get_parser_locus_validate().parse_args(
             ["--manifest", str(manifest), "-o", str(tmp_path / "audit")]
@@ -57,7 +57,7 @@ def test_prepare_verified_interval_and_wrong_reference(tmp_path, strand, expecte
     )
     samples = tmp_path / "samples.tsv"
     samples.write_text(
-        "taxon\tgenome\tgff\tcds\tpep\tvalidation_manifest\n"
+        "assembly\tgenome\tgff\tcds\tpep\tvalidation_manifest\n"
         + "\t".join(
             map(str, ["Plant", genome, gff, cds, pep, bundle / "manifest.json"])
         )
@@ -106,7 +106,7 @@ def test_ambiguous_parent_and_phase_offset(tmp_path):
     )
     path = tmp_path / "idx"
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("CREATE TABLE names (taxon, alias, model)")
+        db.execute("CREATE TABLE names (assembly, alias, model)")
         db.execute("CREATE TABLE models (model INTEGER PRIMARY KEY, data TEXT)")
         db.execute("INSERT INTO models VALUES (1,?)", (json.dumps(compact),))
         db.execute(

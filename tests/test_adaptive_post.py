@@ -20,17 +20,17 @@ def test_opt_in():
     ).adaptive_post
 
 
-def test_ambiguous_codons_and_phased_taxa():
+def test_ambiguous_codons_and_phased_samples():
     rows = {"A__x": "ATGNNN", "B__x": "ATGA!!", "C__x": "GTC---", "D__x": "GTCGTA"}
-    result = post._measure(rows, set("ABCDE"), {"taxon_map": {"B": "A"}})
+    result = post._measure(rows, set("ABCDE"), {"assembly_map": {"B": "A"}})
     assert result == dict(
         copies=4,
-        taxa=3,
+        samples=3,
         nt_columns=6,
         callable_nt=16,
         informative_nt_sites=2,
         shared_codons=1,
-        taxon_codon_occupancy=0.5,
+        assembly_codon_occupancy=0.5,
     )
 
 
@@ -40,7 +40,7 @@ def _candidate(shared, occupancy, coverage="eligible"):
         coverage=coverage,
         score=None,
         stages=dict(
-            final_export=dict(shared_codons=shared, taxon_codon_occupancy=occupancy)
+            final_export=dict(shared_codons=shared, assembly_codon_occupancy=occupancy)
         ),
     )
 

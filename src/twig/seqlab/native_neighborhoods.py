@@ -8,21 +8,21 @@ from collections import defaultdict
 from itertools import combinations
 
 from twig.seqlab.family_context import _index, _markers, _match, _checked
-from twig.seqlab.phases import _taxon_map
+from twig.seqlab.phases import _assembly_map
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 
-def _pairs(taxa, anchors):
+def _pairs(samples, anchors):
     """Find reciprocal unique brackets and crossed pairs of two such tracks."""
-    # Compare only genes sharing a possible marker, never across identical taxa.
+    # Compare only genes sharing a possible marker, never across identical samples.
     by_marker = defaultdict(list)
     scores = defaultdict(dict)
     for i, flanks in enumerate(anchors):
         possible = {j for marker in flanks for j in by_marker[marker]}
         for j in possible:
-            if taxa[i] != taxa[j] and (s := _match(flanks, anchors[j])):
-                scores[i, taxa[j]][j] = scores[j, taxa[i]][i] = s
+            if samples[i] != samples[j] and (s := _match(flanks, anchors[j])):
+                scores[i, samples[j]][j] = scores[j, samples[i]][i] = s
         for marker in flanks:
             by_marker[marker].append(i)
     best = {}
@@ -32,8 +32,8 @@ def _pairs(taxa, anchors):
             best[key] = max(targets, key=targets.get)
     tracks = defaultdict(list)
     for (i, sample), j in best.items():
-        if taxa[i] < sample and best.get((j, taxa[i])) == i:
-            tracks[taxa[i], sample].append((i, j))
+        if samples[i] < sample and best.get((j, samples[i])) == i:
+            tracks[samples[i], sample].append((i, j))
     positives = set()
     negatives = set()
     for pair, matches in tracks.items():
@@ -62,11 +62,11 @@ def _available(meta):
 
 def _links(out, meta):
     """Use locus ordinals so changing a representative cannot change the brackets."""
-    biological = _taxon_map(meta.get("assemblies", {}))
+    biological = _assembly_map(meta.get("assemblies", {}))
     families = defaultdict(list)
     with gzip.open(out / "loci.tsv.gz", "rt") as f:
         for row_id, row in enumerate(csv.DictReader(f, delimiter="\t"), 1):
-            sample = row["taxon"]
+            sample = row["assembly"]
             # One locus votes once per family even with multiple protein isoforms.
             for family in row["family"].split(","):
                 families[family].append(

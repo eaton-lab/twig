@@ -34,7 +34,7 @@ def _best(matrix):
     return score, target
 
 
-def _challenge(search, source, ids, lengths, locus, taxa, clades):
+def _challenge(search, source, ids, lengths, locus, owners, clades):
     offset = np.cumsum([0] + [len(x) for x in lengths])
     hits = _hit_index(source)
 
@@ -47,10 +47,10 @@ def _challenge(search, source, ids, lengths, locus, taxa, clades):
         return score, np.where(k < 0, -1, k + offset[j])
 
     cases = defaultdict(list)
-    all_taxa = set(taxa)
-    for i, name in enumerate(taxa):
+    all_samples = set(owners)
+    for i, name in enumerate(owners):
         pools = {
-            key: c._pools(name, all_taxa)
+            key: c._pools(name, all_samples)
             for key, c in clades.items()
             if name in c.focal
         }
@@ -64,7 +64,7 @@ def _challenge(search, source, ids, lengths, locus, taxa, clades):
         }
         reverse = np.full(len(ids), -1, dtype=np.int64)
         rev_score = np.zeros(len(ids))
-        for j, other in enumerate(taxa):
+        for j, other in enumerate(owners):
             if i == j or not any(
                 other in near or other in outside for near, outside in pools.values()
             ):
@@ -120,36 +120,36 @@ def _candidates(top, match, start, reverse, rev_score, locus):
     return candidates
 
 
-def _clades(args, taxa, pooled):
+def _clades(args, owners, pooled):
     """Require an explicit species comparison rather than guessing from names."""
     if getattr(args, "study_design", None):
         if not args.prepared or pooled:
             raise TwigError(
-                "--study-design requires prepared data with one assembly per taxon."
+                "--study-design requires prepared data with one assembly per assembly."
             )
-        return _study(args.study_design, taxa)
+        return _study(args.study_design, owners)
     clades = {}
     seen = set()
     for i, spec in enumerate(args.hgt_group or [], 1):
         if not args.prepared or pooled:
             raise TwigError(
-                "Automatic --hgt-group requires --prepared with one assembly per taxon. For pooled haplotypes use --hgt-cases."
+                "Automatic --hgt-group requires --prepared with one assembly per assembly. For pooled haplotypes use --hgt-cases."
             )
         focal, sep, others = spec.partition("=")
         targets = focal.split(",")
         near = set(targets + others.split(","))
         if (
             not sep
-            or not near < taxa
+            or not near < owners
             or len(near) < 2
             or len(near) != len(targets) + len(others.split(","))
         ):
             raise TwigError(
-                f"Invalid --hgt-group {spec}. Use unique sample IDs, leaving at least one distant taxon."
+                f"Invalid --hgt-group {spec}. Use unique sample IDs, leaving at least one distant assembly."
             )
         if seen.intersection(targets):
             raise TwigError(
-                "Repeated focal taxon. Use --study-design for overlapping contrasts."
+                "Repeated focal assembly. Use --study-design for overlapping contrasts."
             )
         seen.update(targets)
         clades[f"group{i}"] = _Contrast(
@@ -182,7 +182,7 @@ def _read_cases(path, index, samples):
                 or q in seen
             ):
                 raise TwigError(
-                    f"{path}:{rows.line_num} expected a unique query, another native copy and two other taxa"
+                    f"{path}:{rows.line_num} expected a unique query, another native copy and two other samples"
                 )
             seen.add(q)
             cases.append((q, d, a, r))
@@ -211,7 +211,7 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
     locus = {}
     representatives = {}
     # Isoforms share one vote at a native locus. Use all assigned genes as
-    # potential flanks, including ones that failed the taxon threshold.
+    # potential flanks, including ones that failed the assembly threshold.
     with gzip.open(folder / "loci.tsv.gz", "rt") as f:
         for serial, row in enumerate(csv.DictReader(f, delimiter="\t"), 1):
             reps = defaultdict(list)
@@ -219,7 +219,7 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
                 i = index[name]
                 if (
                     i in locus
-                    or ids[i][0] != row["taxon"]
+                    or ids[i][0] != row["assembly"]
                     or groups[i] not in row["family"].split(",")
                 ):
                     raise TwigError(f"Ambiguous native parent for {name}")
@@ -296,8 +296,10 @@ def _evidence(
             args, out, members, pin, ids, lengths, samples, groups, base, index
         )
         if clades:
-            taxa = [samples[i] for i in np.cumsum([0, *map(len, lengths[:-1])])]
-            events = _challenge(args.search, source, ids, lengths, locus, taxa, clades)
+            owners = [samples[i] for i in np.cumsum([0, *map(len, lengths[:-1])])]
+            events = _challenge(
+                args.search, source, ids, lengths, locus, owners, clades
+            )
             # Count each quartet once globally. Keep individual contrast memberships.
             unique = {}
             with (out / "challenges.tsv").open("w") as f:

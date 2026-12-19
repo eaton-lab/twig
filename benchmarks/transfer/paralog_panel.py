@@ -57,7 +57,7 @@ def _build(root):
             if key not in seen:
                 seen[key] = mode
                 inputs[g, mode] = dict(key)
-                copies.update({n: dict(taxon=n.split("__")[0]) for n in msa})
+                copies.update({n: dict(assembly=n.split("__")[0]) for n in msa})
             records.append(
                 dict(group=g, arm=mode, fit=seen[key], status=audit["status"])
             )

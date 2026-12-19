@@ -34,7 +34,7 @@ def _data():
     seqs["A__t2"] = a[:450]
     records = {
         p: dict(
-            taxon=p[0],
+            assembly=p[0],
             copy="Y" if p.endswith("1") else "X",
             rank=2,
             parent_type="assembler",
@@ -62,7 +62,7 @@ def _reads(tmp_path, paths):
                         f"@{i}-{start}/{m}\n{read}\n+\n{'I' * len(read)}\n".encode()
                     )
     table = tmp_path / "rna.tsv"
-    table.write_text("taxon\tlibrary\tr1\tr2\nA\tleaf\t1.fq.gz\t2.fq\n")
+    table.write_text("assembly\tlibrary\tr1\tr2\nA\tleaf\t1.fq.gz\t2.fq\n")
     return table
 
 
@@ -72,7 +72,9 @@ def test_screen():
         "A__t0": "hold"
     }
     assert not _screen(seqs, records, {"source_kind": {"A": "genome"}}, {})
-    assert not _screen(seqs, records, {}, {"taxon_map": {t: "shared" for t in "BCD"}})
+    assert not _screen(
+        seqs, records, {}, {"assembly_map": {t: "shared" for t in "BCD"}}
+    )
     del records["A__t1"]
     assert _screen(seqs, records, {}, {})["A__t0"]["action"] == "review"
 
@@ -88,7 +90,7 @@ def _markers(extra=None):
     return _case(
         seqs,
         {p: r["copy"] for p, r in rows.items()},
-        {p: r["taxon"] for p, r in rows.items()},
+        {p: r["assembly"] for p, r in rows.items()},
         "A__t0",
         finding,
         [*(extra or {}), "A__t2"],
@@ -145,14 +147,14 @@ def _study():
             + "".join(f"t{i}\tgene{i % 2}\n" for i in range(len(paths)))
         )
     Path("samples.tsv").write_text(
-        "taxon\tcds\tpep\tassembler_parent_map\tsource_kind\n"
+        "assembly\tcds\tpep\tassembler_parent_map\tsource_kind\n"
         + "".join(
             f"{t}\t{kind}.cds\t{kind}.pep\t{kind}.parents\ttranscriptome\n"
             for t, kind in zip("ABCDE", ["test"] + ["ref"] * 4)
         )
     )
     Path("groups.tsv").write_text(
-        "orthogroup\ttaxon\tprotein_id\n"
+        "orthogroup\tassembly\tprotein_id\n"
         + "".join(f"OG1\t{p[0]}\t{p}\n" for p in _data()[0])
     )
     genes = ""
@@ -166,7 +168,7 @@ def _study():
     Path("ref.fa").write_text(">chr\n" + genome + "\n")
     Path("ref2.fa").write_text(">chr\n" + genome + "TC\n")
     Path("refs.tsv").write_text(
-        "taxon\tgenome\tgff\tcds\tpep\treference_role\nR\tref.fa\tref.gff\tref.cds\tref.pep\tanchor\nS\tref2.fa\tref.gff\tref.cds\tref.pep\tanchor\n"
+        "assembly\tgenome\tgff\tcds\tpep\treference_role\nR\tref.fa\tref.gff\tref.cds\tref.pep\tanchor\nS\tref2.fa\tref.gff\tref.cds\tref.pep\tanchor\n"
     )
 
 
@@ -242,14 +244,14 @@ def test_relocated_manifest(tmp_path):
 
     local = tmp_path / "coverage" / "samples.tsv"
     local.parent.mkdir()
-    local.write_text("taxon\tgenetic_code\nA\t11\n")
+    local.write_text("assembly\tgenetic_code\nA\t11\n")
     meta = dict(
         sample_manifest=str(tmp_path / "missing.tsv"),
         sample_manifest_sha256=digest_file(local),
         samples={"A": {}},
     )
     assert _reference_context(meta, tmp_path)["A"]["genetic_code"] == "11"
-    local.write_text("taxon\tgenetic_code\nA\t1\n")
+    local.write_text("assembly\tgenetic_code\nA\t1\n")
     with pytest.raises(TwigError, match="checksum"):
         _reference_context(meta, tmp_path)
 

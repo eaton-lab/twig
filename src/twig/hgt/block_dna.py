@@ -215,7 +215,7 @@ def _dna(root, windows, genes):
             models = [
                 g
                 for g in genes
-                if g["taxon"] == q and g["role"] in ("focal", "neighbor")
+                if g["assembly"] == q and g["role"] in ("focal", "neighbor")
             ]
             if not models:
                 continue

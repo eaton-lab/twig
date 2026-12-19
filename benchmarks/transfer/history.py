@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field, replace
 from itertools import count
 
-TAXA = tuple(f"{clade}{i}" for clade in "RSDO" for i in range(1, 5))
+SAMPLES = tuple(f"{clade}{i}" for clade in "RSDO" for i in range(1, 5))
 SCENARIOS = (
     "vertical",
     "accelerated",
@@ -65,7 +65,7 @@ def _history(scenario, rng):
     """Place contemporaneous events on a fixed tree, then suppress unary nodes."""
     if scenario not in SCENARIOS:
         raise ValueError(scenario)
-    # Rotate focal pairs to avoid confounding every event with taxon R1.
+    # Rotate focal pairs to avoid confounding every event with assembly R1.
     ri, di = (rng.choice(("12", "21", "34", "43")) for _ in range(2))
     r, s = "R" + ri[0], "R" + ri[1]
     d = "D" + di[0]
@@ -84,7 +84,7 @@ def _history(scenario, rng):
     if scenario == "hidden_paralogy":
         # An old duplicate retained in just two distant lineages can look
         # like transfer. There is no reticulation in this history.
-        losses.update((t, "B") for t in TAXA if t not in {d, r})
+        losses.update((t, "B") for t in SAMPLES if t not in {d, r})
         losses.add((d, "A"))
     if scenario == "replacement":
         losses.add((r, "A"))
@@ -92,9 +92,9 @@ def _history(scenario, rng):
         losses.add((s, "X"))
     if copies == 8:
         for locus in "BCDEFGH":
-            losses.update((t, locus) for t in rng.sample(TAXA, rng.randrange(0, 4)))
-    for taxon, locus in sorted(losses):
-        events.append(dict(event="loss", branch=taxon, locus=locus, age=0.02))
+            losses.update((t, locus) for t in rng.sample(SAMPLES, rng.randrange(0, 4)))
+    for assembly, locus in sorted(losses):
+        events.append(dict(event="loss", branch=assembly, locus=locus, age=0.02))
     age = 0.2 if stem else 0.06
 
     def prune(node):

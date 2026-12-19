@@ -138,16 +138,17 @@ def _validate(data, event):
             or any(p not in family["seqs"] for p in members)
         ):
             raise TwigError("Select at least one aligned member")
-        taxa = [family["copies"][p]["taxon"] for p in members]
-        if len(taxa) != len(set(taxa)):
-            raise TwigError("Choose at most one representative per taxon")
+        samples = [family["copies"][p]["assembly"] for p in members]
+        if len(samples) != len(set(samples)):
+            raise TwigError("Choose at most one representative per assembly")
         if root is not None and (
-            root not in members or family["copies"][root]["taxon"] != data["outgroup"]
+            root not in members
+            or family["copies"][root]["assembly"] != data["outgroup"]
         ):
             raise TwigError("Select an included transcript of the declared outgroup")
     elif scope == "sample":
         if value not in {"exclude", "include"} or key not in {
-            family["copies"][pid]["taxon"] for pid in family["seqs"]
+            family["copies"][pid]["assembly"] for pid in family["seqs"]
         }:
             raise TwigError("Choose an aligned sample and a valid decision")
     elif scope == "codons":
@@ -259,8 +260,8 @@ def _handoff(
                 if choices.get("full", {}).get(p, {}).get("value") != "exclude"
             }
         members -= _excluded_copies(entries, item["copies"])
-        taxa = {item["copies"][p]["taxon"] for p in members}
-        check = _coverage(data["policy"], taxa)
+        samples = {item["copies"][p]["assembly"] for p in members}
+        check = _coverage(data["policy"], samples)
         unchanged = scope == "full" and members == item["seqs"].keys()
         # Honor an explicitly approved baseline on an untouched replay. Every new
         # membership must satisfy coverage and IQ-TREE's four-tip requirement.

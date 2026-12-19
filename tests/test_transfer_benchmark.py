@@ -12,7 +12,7 @@ import toytree
 
 from benchmarks.transfer.check import _check
 from benchmarks.transfer.child_first import _merge
-from benchmarks.transfer.history import SCENARIOS, TAXA, TRANSFER, _history
+from benchmarks.transfer.history import SCENARIOS, SAMPLES, TRANSFER, _history
 from benchmarks.transfer.placement import _counts, _measure
 from benchmarks.transfer.score import _coverage, _read
 from benchmarks.transfer.simulate import _evolve, _rng, _simulate
@@ -49,7 +49,7 @@ def test_event_history_is_not_a_tree_discordance_label(scenario):
     names = {k: "__".join(k) for k in seqs}
     is_transfer = any(e["event"] == "transfer" for e in events)
     assert is_transfer == (scenario in TRANSFER)
-    assert [t for t in TAXA if (t, "X") in seqs] or not is_transfer
+    assert [t for t in SAMPLES if (t, "X") in seqs] or not is_transfer
     inferred = toytree.tree(tree._newick(names))
     marked = _contrast(_splits(inferred, set(names.values())))
     if is_transfer:
@@ -66,7 +66,7 @@ def test_event_history_is_not_a_tree_discordance_label(scenario):
 def test_event_scoring_ancestral_descendants_and_replacement():
     h = dict(focal="R1", sister="R2", donor="D1")
     rows = {
-        name: dict(taxon=name[:2], locus=name[2])
+        name: dict(assembly=name[:2], locus=name[2])
         for name in ("R1A", "R2A", "D1A", "R1X", "R2X")
     }
     labels = dict.fromkeys(rows, 1)

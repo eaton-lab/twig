@@ -49,7 +49,7 @@ def _publish_alignments(root, signature):
                 "orthogroup status coverage input_copies retained_copies selected_alignment sha256".split()
             )
             cw.writerow(
-                "orthogroup protein_id taxon pretrim_status baseline_status".split()
+                "orthogroup protein_id assembly pretrim_status baseline_status".split()
             )
             tw.writerow(
                 "orthogroup alignment_from_project_root sha256 decision".split()

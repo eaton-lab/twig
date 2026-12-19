@@ -8,7 +8,7 @@ from pathlib import Path
 
 from twig.utils.exceptions import TwigError
 
-PARENT_MAP_COLUMNS = ("protein_id", "taxon", "contig", "gene_id")
+PARENT_MAP_COLUMNS = ("protein_id", "assembly", "contig", "gene_id")
 
 _ENCODED = re.compile(r"(?:[A-Za-z0-9.]|_[0-9a-f]{2})+")
 _ESCAPE = re.compile(rb"_([0-9a-f]{2})")
@@ -18,13 +18,13 @@ def _read_rules(path: Path) -> dict[str, re.Pattern[str]]:
     rules = {}
     with path.open(newline="") as stream:
         records = csv.reader(stream, delimiter="\t")
-        if next(records, None) != ["taxon", "pattern"]:
+        if next(records, None) != ["assembly", "pattern"]:
             raise TwigError(
-                "Isoform naming rules require a taxon and pattern TSV header"
+                "Isoform naming rules require a assembly and pattern TSV header"
             )
         for index, row in enumerate(records, 2):
             if len(row) != 2 or not row[0] or row[0] in rules:
-                raise TwigError(f"{path}:{index}: invalid or repeated taxon rule")
+                raise TwigError(f"{path}:{index}: invalid or repeated assembly rule")
             try:
                 pattern = re.compile(row[1])
             except re.error as error:
@@ -44,21 +44,21 @@ def groups_from_naming_rules(
     ----
     headers : list[str]
         Full FASTA headers. A namespaced first token has the form
-        ``taxon__encoded_original_protein_ID``.
+        ``assembly__encoded_original_protein_ID``.
     path : pathlib.Path
-        Two-column TSV with ``taxon`` and ``pattern`` headers. The regex
+        Two-column TSV with ``assembly`` and ``pattern`` headers. The regex
         must match the full original protein ID and name the locus capture ``gene``.
 
     Returns
     -------
     tuple of dict
-        Members keyed by a taxon-scoped locus or a singleton identifier, and
+        Members keyed by a assembly-scoped locus or a singleton identifier, and
         the evidence category for each full input header.
 
     Raises
     ------
     TwigError
-        If the rules file is malformed or declares duplicate taxon rules.
+        If the rules file is malformed or declares duplicate assembly rules.
     OSError
         If the rules file cannot be opened.
     """
@@ -67,10 +67,10 @@ def groups_from_naming_rules(
     evidence = {}
     for header in headers:
         token = header.split(maxsplit=1)[0]
-        taxon, separator, encoded = token.partition("__")
-        pattern = rules.get(taxon)
+        assembly, separator, encoded = token.partition("__")
+        pattern = rules.get(assembly)
         group = f"sequence:{header}"
-        reason = "no_taxon_rule"
+        reason = "no_assembly_rule"
         if separator and pattern is not None:
             reason = "unmatched_naming_rule"
             if _ENCODED.fullmatch(encoded):
@@ -81,8 +81,8 @@ def groups_from_naming_rules(
                 ).decode("utf-8", errors="replace")
                 match = pattern.fullmatch(original)
                 if match and (gene := match.group("gene")):
-                    group = f"gene:{taxon}:{gene}"
-                    reason = "taxon_naming_rule"
+                    group = f"gene:{assembly}:{gene}"
+                    reason = "assembly_naming_rule"
         groups[group].append(header)
         evidence[header] = reason
     return dict(groups), evidence
@@ -102,12 +102,12 @@ def _read_parent_map(path):
         for index, row in enumerate(records, 2):
             if len(row) != len(columns):
                 raise TwigError(f"{path}:{index}: invalid parent-map field count")
-            token, taxon, contig, gene = row[:4]
+            token, assembly, contig, gene = row[:4]
             kind = row[4] if len(row) == 5 else "gff"
             if (
                 not token
                 or any(char.isspace() for char in token)
-                or not taxon.strip()
+                or not assembly.strip()
                 or kind not in {"gff", "transcript_gff", "assembler"}
                 or (bool(contig) if kind == "assembler" else bool(contig) != bool(gene))
                 or any(value != value.strip() for value in row)
@@ -117,11 +117,11 @@ def _read_parent_map(path):
                     f"{path}:{index}: invalid or repeated protein entry {token!r}"
                 )
             namespace, separator, _ = token.partition("__")
-            if separator and namespace != taxon:
+            if separator and namespace != assembly:
                 raise TwigError(
-                    f"{path}:{index}: sample {taxon!r} disagrees with {token!r}"
+                    f"{path}:{index}: sample {assembly!r} disagrees with {token!r}"
                 )
-            parents[token] = (taxon, contig, gene, kind)
+            parents[token] = (assembly, contig, gene, kind)
     return parents
 
 
@@ -135,7 +135,7 @@ def groups_from_parent_map(
     headers : list of str
         Full FASTA headers, with unique identifiers as the first token.
     path : pathlib.Path
-        TSV with protein_id, taxon, contig and gene_id columns. Blank contig
+        TSV with protein_id, assembly, contig and gene_id columns. Blank contig
         and gene_id together denote an unresolved parent.
 
     Returns

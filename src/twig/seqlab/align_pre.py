@@ -217,13 +217,13 @@ def get_groups_from_split(
     # get patterns dict {str: re.compile} of {group: regex}
     patterns = get_patterns_dict_from_split(split, split_file, imap)
 
-    # iterate over (taxon-group, regular expression) tuples
+    # iterate over (assembly-group, regular expression) tuples
     observed = set()
     groups = {}
-    for taxon_group, (delim, idx) in patterns.items():
-        # select only the sequences in this taxon_group
-        subgroup = imap.get(taxon_group)
-        # logger.warning((taxon_group, delim, idx, subgroup))
+    for assembly_group, (delim, idx) in patterns.items():
+        # select only the sequences in this assembly_group
+        subgroup = imap.get(assembly_group)
+        # logger.warning((assembly_group, delim, idx, subgroup))
 
         # skip if this locus does not contain this subgroup
         if not subgroup:
@@ -459,15 +459,15 @@ def filter_sequences(
     outpath : Path
         Destination for retained CDS records.
     delim : str
-        Delimiter used to scope legacy rules by taxon.
+        Delimiter used to scope legacy rules by assembly.
     delim_idxs : list of int
-        Indices that identify the taxon in the legacy header split.
+        Indices that identify the assembly in the legacy header split.
     delim_join : str
-        Separator for joining those taxon tokens.
+        Separator for joining those assembly tokens.
     split : tuple of str and int
         Legacy global isoform delimiter and index.
     split_file : Path
-        Optional legacy file of per-taxon delimiter rules.
+        Optional legacy file of per-assembly delimiter rules.
     min_length : int
         Minimum nucleotide length of a retained CDS.
     min_count : int
@@ -479,11 +479,11 @@ def filter_sequences(
     warn_on_existing_trim_info : bool
         Warn when reusing an existing trim score file.
     naming_rules : Path, optional
-        Reviewed taxon-specific regex rules for namespaced inputs.
+        Reviewed assembly-specific regex rules for namespaced inputs.
     parent_map : Path, optional
         Explicit sample, contig and parent gene assignments by protein ID.
     homolog_ranking : dict, optional
-        Independent-taxon and external-reference supported bases for the experimental method.
+        Independent-assembly and external-reference supported bases for the experimental method.
     clear_rejected_output : bool
         Archive and clear an older output if a forced run rejects the family.
     locus_records : dict, optional
@@ -511,21 +511,21 @@ def filter_sequences(
 
     # -----------------------------------------------------------
     # parse input sequence fasta to dict
-    # {taxonA-gene1: AAA..., taxonA-gene2: AAA..., ...}
+    # {assemblyA-gene1: AAA..., assemblyA-gene2: AAA..., ...}
     seqs = parse_fasta(nt_fa, require_unique_ids=parent_map is not None)
 
     # -----------------------------------------------------------
-    # assign sequences to subgroups to either split/regex globally or to each taxon
-    # parse taxon-gene names to dict {}
-    # orig = [taxonA-gene1, taxonA-gene2, taxonB-gene1, taxonB-gene2]
-    # imap = {taxonA: [taxonA-gene1, taxonA-gene2], taxonB: [...], ...}
+    # assign sequences to subgroups to either split/regex globally or to each assembly
+    # parse assembly-gene names to dict {}
+    # orig = [assemblyA-gene1, assemblyA-gene2, assemblyB-gene1, assemblyB-gene2]
+    # imap = {assemblyA: [assemblyA-gene1, assemblyA-gene2], assemblyB: [...], ...}
     explicit_groups = naming_rules is not None or parent_map is not None
     if not explicit_groups:
         imap = parse_imap(seqs, delim, delim_idxs, delim_join)
 
     # -----------------------------------------------------------
     # parse sequence info (e.g., homology) if present, else use seq length
-    # scores = {taxonA-gene1: 0.9, taxonA-gene2: 0.8, ...}
+    # scores = {assemblyA-gene1: 0.9, assemblyA-gene2: 0.8, ...}
     scores = get_scores(
         nt_fa,
         use_trim_info=use_trim_info,

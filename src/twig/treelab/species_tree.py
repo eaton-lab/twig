@@ -1,4 +1,4 @@
-"""Estimate species trees from the verified Twig gene-tree and taxon ledgers."""
+"""Estimate species trees from the verified Twig gene-tree and assembly ledgers."""
 
 from loguru import logger
 import csv
@@ -48,7 +48,7 @@ def _load(src):
             or set(tree.get_tip_labels()) != tips.keys()
             or any(not t or any(c.isspace() for c in t) for t in tips.values())
         ):
-            raise TwigError(f"{g}: inconsistent tree tips or taxon assignments")
+            raise TwigError(f"{g}: inconsistent tree tips or assembly assignments")
         yield g, tree, tips, row["tree_sha256"]
     if any(digest_file(src / name) != sha for name, sha in pins.items()):
         raise TwigError("Inference ledger changed while preparing inputs")
@@ -61,7 +61,7 @@ def run_species_tree(args: Namespace) -> Path:
     ----
     args : Namespace
         Input tree-infer project, new output directory, method, coverage,
-        executable paths, optional outgroup taxon and thread count.
+        executable paths, optional outgroup assembly and thread count.
 
     Returns
     -------
@@ -94,11 +94,11 @@ def run_species_tree(args: Namespace) -> Path:
     receipt = out / "run.json"
     _atomic_json(receipt, dict(report, status="running"))
     try:
-        logger.info(f"Checking tree checksums and taxon assignments in {src}.")
+        logger.info(f"Checking tree checksums and assembly assignments in {src}.")
         families = list(_load(src))
         with (out / "families.tsv").open("x") as stream:
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-            writer.writerow(["orthogroup", "tips", "taxa", "tree_sha256", *methods])
+            writer.writerow(["orthogroup", "tips", "samples", "tree_sha256", *methods])
             selected = {m: [] for m in methods}
             for g, tree, mapping, sha in families:
                 n = len(set(mapping.values()))
@@ -126,24 +126,24 @@ def run_species_tree(args: Namespace) -> Path:
                 raise TwigError(f"Missing {m} executable; see --{m}")
             work = out / m
             work.mkdir()
-            taxa = set()
+            samples = set()
             with (work / "input.nwk").open("x") as trees, (work / "mapping.tsv").open(
                 "x"
             ) as mapping_file, (work / "tips.tsv").open("x") as ids:
                 writer = csv.writer(ids, delimiter="\t", lineterminator="\n")
-                writer.writerow(["alias", "orthogroup", "protein_id", "taxon"])
+                writer.writerow(["alias", "orthogroup", "protein_id", "assembly"])
                 for i, (g, original, mapping) in enumerate(group):
                     # Unique aliases keep punctuation and repeated protein names out of ASTER.
                     tree = original.copy()
                     for j, node in enumerate(tree[: tree.ntips]):
                         name = node.name
-                        taxon = mapping[name]
-                        taxa.add(taxon)
+                        assembly = mapping[name]
+                        samples.add(assembly)
                         node.name = f"F{i}T{j}"
-                        writer.writerow([node.name, g, name, taxon])
-                        mapping_file.write(f"{node.name}\t{taxon}\n")
+                        writer.writerow([node.name, g, name, assembly])
+                        mapping_file.write(f"{node.name}\t{assembly}\n")
                     trees.write(tree.write(internal_labels=None) + "\n")
-            if args.outgroup and args.outgroup not in taxa:
+            if args.outgroup and args.outgroup not in samples:
                 raise TwigError(f"{m}: outgroup {args.outgroup} is absent")
             cmd = [
                 str(Path(binary).resolve()),
@@ -157,10 +157,12 @@ def run_species_tree(args: Namespace) -> Path:
                 str(args.threads),
             ]
             fit.update(
-                taxa=len(taxa), command=cmd, binary_sha256=digest_file(Path(binary))
+                samples=len(samples),
+                command=cmd,
+                binary_sha256=digest_file(Path(binary)),
             )
             logger.info(
-                f"{m}: fitting {len(group)}/{len(families)} families across {len(taxa)} taxa."
+                f"{m}: fitting {len(group)}/{len(families)} families across {len(samples)} samples."
             )
             with (work / "execution.log").open("x") as log:
                 status = subprocess.run(
@@ -169,8 +171,8 @@ def run_species_tree(args: Namespace) -> Path:
             if status or not (work / "native.nwk").is_file():
                 raise TwigError(f"{m} failed; see {work/'execution.log'}")
             tree = toytree.tree(work / "native.nwk")
-            if tree.ntips != len(taxa) or set(tree.get_tip_labels()) != taxa:
-                raise TwigError(f"{m}: output taxa disagree with inputs")
+            if tree.ntips != len(samples) or set(tree.get_tip_labels()) != samples:
+                raise TwigError(f"{m}: output samples disagree with inputs")
             # CASTLES can return NaN lengths on tiny inputs. Preserve the native
             # estimates; orient the topology with neutral lengths and omit them
             # entirely from the published Newick rather than inventing distances.

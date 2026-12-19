@@ -107,12 +107,12 @@ def _context_subject(spec, bundles, base, retain):
     record = item["record"]
     entity = record["entity"]
     if (
-        entity["taxon_id"] != spec["taxon_id"]
+        entity["sample_id"] != spec["sample_id"]
         or entity["model_id"] != spec["source_model_id"]
         or item["case"]["family_id"] != spec["family_id"]
     ):
         raise TwigError(
-            "Summary subject does not match the context model, family, or taxon"
+            "Summary subject does not match the context model, family, or assembly"
         )
     context = wrapper["context"]
     if context and (
@@ -242,7 +242,7 @@ def run_locus_summary(args) -> Path:
     ----
     args : argparse.Namespace
         JSON manifest and output directory from the locus-summary parser. The
-        manifest supplies a requested family/taxon universe, versioned subjects,
+        manifest supplies a requested family/assembly universe, versioned subjects,
         selected and historical attempts, and exact sequence/header bindings.
 
     Returns
@@ -296,7 +296,7 @@ def run_locus_summary(args) -> Path:
             )
         base = args.manifest.resolve().parent
         universe = _unique(
-            data["universe"], ("family_id", "taxon_id"), "requested locus/sample"
+            data["universe"], ("family_id", "sample_id"), "requested locus/sample"
         )
         specs = _unique(data["subjects"], ("subject_id",), "subject")
         attempts = _unique(data["attempts"], ("attempt_id",), "attempt")
@@ -307,7 +307,7 @@ def run_locus_summary(args) -> Path:
             "alignment record binding",
         )
         contexts, subjects, exports = {}, {}, {}
-        taxon_assemblies = {}
+        sample_assemblies = {}
         # Copy IDs are explicit user assignments; names and sequence similarity
         # must not silently collapse paralogs or identify orthologous copies.
         model_copies = {}
@@ -316,7 +316,7 @@ def run_locus_summary(args) -> Path:
                 [spec],
                 (
                     "family_id",
-                    "taxon_id",
+                    "sample_id",
                     "copy_id",
                     "context_run",
                     "case_id",
@@ -325,7 +325,7 @@ def run_locus_summary(args) -> Path:
                 ),
                 "subject model",
             )
-            key = (spec["family_id"], spec["taxon_id"])
+            key = (spec["family_id"], spec["sample_id"])
             if key not in universe:
                 raise TwigError("Subject is outside the requested universe")
             model_key = (*key, spec["source_model_id"])
@@ -336,9 +336,9 @@ def run_locus_summary(args) -> Path:
             model_copies[model_key] = spec["copy_id"]
             subjects[sid] = _context_subject(spec, contexts, base, retain)
             assembly = subjects[sid]["entity"]["assembly_id"]
-            if taxon_assemblies.setdefault(spec["taxon_id"], assembly) != assembly:
+            if sample_assemblies.setdefault(spec["sample_id"], assembly) != assembly:
                 raise TwigError(
-                    "One summary taxon cannot combine distinct assemblies; summarize samples separately"
+                    "One summary assembly cannot combine distinct assemblies; summarize samples separately"
                 )
         reviews = _load_read_evidence(getattr(args, "read_evidence", None), run)
         _retain_inherited_read_evidence(
@@ -395,7 +395,7 @@ def run_locus_summary(args) -> Path:
                     k: subject[k]
                     for k in (
                         "family_id",
-                        "taxon_id",
+                        "sample_id",
                         "copy_id",
                         "source_model_id",
                         "genomic_assessment",
@@ -482,19 +482,21 @@ def run_locus_summary(args) -> Path:
                 evidence,
             )
             copy_groups[
-                (subject["family_id"], subject["taxon_id"], subject["copy_id"])
+                (subject["family_id"], subject["sample_id"], subject["copy_id"])
             ].append(subject)
         copy_rows = []
         models_by_locus, copies_by_locus = defaultdict(list), defaultdict(list)
         for subject in subjects.values():
-            models_by_locus[(subject["family_id"], subject["taxon_id"])].append(subject)
-        for (family, taxon, copy), models in sorted(copy_groups.items()):
+            models_by_locus[(subject["family_id"], subject["sample_id"])].append(
+                subject
+            )
+        for (family, subject_sample, copy), models in sorted(copy_groups.items()):
             assessments = sorted({m["genomic_assessment"] for m in models})
             states = sorted({m["participation"] for m in models})
             copy_rows.append(
                 {
                     "family_id": family,
-                    "taxon_id": taxon,
+                    "sample_id": subject_sample,
                     "copy_id": copy,
                     "subject_ids": [m["subject_id"] for m in models],
                     "source_model_ids": [m["source_model_id"] for m in models],
@@ -508,7 +510,7 @@ def run_locus_summary(args) -> Path:
                     "copy_count_status": "explicit_grouping_not_biological_copy_number",
                 }
             )
-            copies_by_locus[(family, taxon)].append(copy_rows[-1])
+            copies_by_locus[(family, subject_sample)].append(copy_rows[-1])
         locus_rows = []
         categories = (
             "context_assessed",
@@ -519,9 +521,9 @@ def run_locus_summary(args) -> Path:
             "annotation_or_extraction_problem",
             *READ_FLAGS,
         )
-        for family, taxon in sorted(universe):
-            models = models_by_locus[(family, taxon)]
-            copies = copies_by_locus[(family, taxon)]
+        for family, subject_sample in sorted(universe):
+            models = models_by_locus[(family, subject_sample)]
+            copies = copies_by_locus[(family, subject_sample)]
             states = sorted({m["participation"] for m in models}) or ["not_linked"]
             category_participation = {}
             for category in categories:
@@ -544,7 +546,7 @@ def run_locus_summary(args) -> Path:
             locus_rows.append(
                 {
                     "family_id": family,
-                    "taxon_id": taxon,
+                    "sample_id": subject_sample,
                     "selected_attempt_id": selected.get(family),
                     "copy_count": len(copies),
                     "copy_count_status": "explicit_grouping_not_biological_copy_number",
@@ -575,11 +577,11 @@ def run_locus_summary(args) -> Path:
                 }
             )
         sample_rows, cross_rows = [], []
-        for taxon in sorted({key[1] for key in universe}):
-            loci = [r for r in locus_rows if r["taxon_id"] == taxon]
+        for subject_sample in sorted({key[1] for key in universe}):
+            loci = [r for r in locus_rows if r["sample_id"] == subject_sample]
             sample_rows.append(
                 {
-                    "taxon_id": taxon,
+                    "sample_id": subject_sample,
                     "requested_loci": len(loci),
                     **{k + "_loci": sum(r[k] for r in loci) for k in categories},
                     **{
@@ -595,7 +597,7 @@ def run_locus_summary(args) -> Path:
                 for state in PARTICIPATION:
                     cross_rows.append(
                         {
-                            "taxon_id": taxon,
+                            "sample_id": subject_sample,
                             "category": category,
                             "participation_scope": "subjects_with_this_evidence_category",
                             "participation": state,
@@ -617,7 +619,7 @@ def run_locus_summary(args) -> Path:
                 for event in row["exclusions"]:
                     reason_loci[
                         (
-                            row["taxon_id"],
+                            row["sample_id"],
                             event["workflow"],
                             event["stage"],
                             event.get("reason", event["stage"]),
@@ -625,7 +627,7 @@ def run_locus_summary(args) -> Path:
                     ].add(row["family_id"])
         reason_rows = [
             {
-                "taxon_id": t,
+                "sample_id": t,
                 "workflow": w,
                 "stage": s,
                 "reason": r,
@@ -656,23 +658,23 @@ def run_locus_summary(args) -> Path:
                             "subject_id",
                             "attempt_id",
                             "family_id",
-                            "taxon_id",
+                            "sample_id",
                             "participation",
                         ],
                         "copy-assessments": [
                             "family_id",
-                            "taxon_id",
+                            "sample_id",
                             "copy_id",
                             "participation",
                         ],
                         "sample-exclusion-reasons": [
-                            "taxon_id",
+                            "sample_id",
                             "workflow",
                             "stage",
                             "reason",
                             "distinct_loci",
                         ],
-                    }.get(name, ["family_id", "taxon_id"])
+                    }.get(name, ["family_id", "sample_id"])
                 path = run.root / (name + ".tsv")
                 _write_table(path, rows, fields)
                 run.artifact(path, "output_" + path.name, retain=False)

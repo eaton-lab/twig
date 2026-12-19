@@ -24,8 +24,8 @@ def _rows():
     }
 
 
-def _audit(rows, taxa=None):
-    return _screen(rows, taxa or {n: n for n in rows}, realign=True)
+def _audit(rows, samples=None):
+    return _screen(rows, samples or {n: n for n in rows}, realign=True)
 
 
 def test_opposite_gaps_require_explicit_opt_in():
@@ -83,7 +83,7 @@ def test_unresolved_symbols_do_not_silently_disappear(marker):
     assert audit["intervals"][0]["reason"] == "disrupted"
 
 
-def test_missing_flanks_and_single_taxon_gap_evidence():
+def test_missing_flanks_and_single_assembly_gap_evidence():
     rows = _rows()
     assert (
         _audit({n: s[18:] for n, s in rows.items()})["intervals"][0]["reason"]

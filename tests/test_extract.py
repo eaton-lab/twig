@@ -113,8 +113,9 @@ def test_extract_known_answers(tmp_path):
     assert row["pep"] == "derived/A_h1.pep.fa.gz"
     assert row["gff"] == "derived/A_h1.gff3.gz"
     assert row["provided_cds"] == str(provided.resolve())
-    assert row["individual"] == row["id"] == "A" and row["haplotype"] == "h1"
-    assert row["sample"] == "A_h1"
+    assert row["id"] == "A" and row["haplotype"] == "h1"
+    assert row["assembly"] == "A_h1"
+    assert not {"taxon", "sample", "individual"} & set(row)
     with gzip.open(out / "derived" / "A_h1.gff3.gz", "rt") as stream:
         assert not any(line.startswith("gffchr1") for line in stream)
     receipt = json.loads((out / "ingest.json").read_text())
@@ -129,7 +130,7 @@ def test_complete_rows_pass_through_and_errors(tmp_path):
     pep.write_text(">other_id\nMKP\n")
     samples = tmp_path / "samples.tsv"
     samples.write_text(
-        "taxon\tgenome\tgff\tseqid_map\tcds\tpep\n"
+        "id\tgenome\tgff\tseqid_map\tcds\tpep\n"
         f"A\t{genome.name}\t{gff.name}\t{aliases.name}\t{provided.name}\t{pep.name}\n"
         f"B\t{genome.name}\t{gff.name}\t{aliases.name}\t\t\n"
     )
@@ -154,7 +155,7 @@ def test_complete_rows_pass_through_and_errors(tmp_path):
     receipt = json.loads((tmp_path / "unlinked" / "ingest.json").read_text())
     assert receipt["checks"]["unresolved_links"] == {"A": 1}
     bad = tmp_path / "bad.tsv"
-    bad.write_text(f"taxon\tgff\nC\t{gff.name}\n")
+    bad.write_text(f"id\tgff\nC\t{gff.name}\n")
     with pytest.raises(TwigError, match="supply genome and gff"):
         run_extract(_args(bad, tmp_path / "out2"))
 
@@ -194,7 +195,7 @@ def test_coge_parentless_cds_and_missing_phases(tmp_path):
     aliases.write_text("1A\tlcl|1A\n")
     samples = tmp_path / "samples.tsv"
     samples.write_text(
-        f"taxon\tgenome\tgff\tseqid_map\nP\t{genome.name}\t{gff.name}\t{aliases.name}\n"
+        f"id\tgenome\tgff\tseqid_map\nP\t{genome.name}\t{gff.name}\t{aliases.name}\n"
     )
     out = tmp_path / "out"
     run_extract(_args(samples, out))
@@ -219,7 +220,7 @@ def test_coge_parentless_cds_and_missing_phases(tmp_path):
     # The normalized GFF round-trips with explicit phases.
     second = tmp_path / "again.tsv"
     second.write_text(
-        f"taxon\tgenome\tgff\nP\t{genome}\t{out / 'derived' / 'P.gff3.gz'}\n"
+        f"id\tgenome\tgff\nP\t{genome}\t{out / 'derived' / 'P.gff3.gz'}\n"
     )
     run_extract(_args(second, tmp_path / "again"))
     assert _read(tmp_path / "again" / "derived" / "P.cds.fa.gz") == cds
@@ -229,7 +230,7 @@ def test_exclude_seqids(tmp_path):
     genome, gff, aliases, provided = _panel(tmp_path)
     samples = tmp_path / "samples.tsv"
     samples.write_text(
-        f"taxon\tgenome\tgff\tseqid_map\nA\t{genome.name}\t{gff.name}\t{aliases.name}\n"
+        f"id\tgenome\tgff\tseqid_map\nA\t{genome.name}\t{gff.name}\t{aliases.name}\n"
     )
     out = tmp_path / "out"
     run_extract(_args(samples, out, skip=["chr2"]))
@@ -257,7 +258,7 @@ def _wrong_phase_panel(tmp_path, extra=""):
     gff = tmp_path / "a.gff3"
     gff.write_text("\n".join(lines) + "\n")
     samples = tmp_path / "samples.tsv"
-    head = "taxon\tgenome\tgff" + ("\tcds_phase" if extra else "")
+    head = "id\tgenome\tgff" + ("\tcds_phase" if extra else "")
     samples.write_text(f"{head}\nW\tg.fa\ta.gff3{chr(9) + extra if extra else ''}\n")
     return samples
 

@@ -43,7 +43,7 @@ def _controls(dna, key, rate):
     truth = {}
     donor = None
     for i in range(17):
-        # The extra copy derives from lineage A of taxon 1. It has no
+        # The extra copy derives from lineage A of assembly 1. It has no
         # shared neighborhood and is absent from anchor-based truth labels.
         group = i % 2
         name = f"T{i//2 if i<16 else 7}__m{rng.randrange(100000000)}"
@@ -59,7 +59,7 @@ def _controls(dna, key, rate):
         data[name] = "".join(tip[j] for j in pos)
         truth[name] = group
         positions[name] = pos
-        # Only half the taxa retain both flanks. The distal ring is never
+        # Only half the samples retain both flanks. The distal ring is never
         # used in the control because the generating lineage is known.
         anchors = {f"a{group}": -1, f"b{group}": 2} if i // 2 in (0, 1, 4, 5) else {}
         loci[name] = ((name.split("__")[0], "C", name), anchors, {})
@@ -129,22 +129,24 @@ def _audit(root, out, simulate):
         folder = root / g
         members = list(_rows(folder / "members.tsv"))
         ids = {r["idx"]: r for r in members if r["idx"]}
-        taxa = {i: r["protein"].split("__")[0] for i, r in ids.items()}
+        samples = {i: r["protein"].split("__")[0] for i, r in ids.items()}
         supported = {m: defaultdict(set) for m in _METHODS}
         for r in _rows(folder / "links.tsv"):
             if r["outer"] != "True":
                 continue
             for m in _METHODS:
                 if r[m] == "True":
-                    supported[m][ids[r["i"]][m]].update((taxa[r["i"]], taxa[r["j"]]))
+                    supported[m][ids[r["i"]][m]].update(
+                        (samples[r["i"]], samples[r["j"]])
+                    )
         counts = Counter(r["state"] for r in members)
         for m in _METHODS:
             # Two separate blocks must each have distal bracket support
-            # for at least three of the same taxa to count as parallel groups.
+            # for at least three of the same samples to count as parallel groups.
             blocks = defaultdict(set)
             for i, row in ids.items():
                 if row[m]:
-                    blocks[row[m]].add(taxa[i])
+                    blocks[row[m]].add(samples[i])
             parallel = sum(
                 len(a & b) >= 3 for a, b in combinations(supported[m].values(), 2)
             )

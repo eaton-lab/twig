@@ -89,7 +89,7 @@ def test_negative_requires_a_successful_dna_search(tmp_path, monkeypatch, seq, s
         stdout.write_text("##gff-version 3\n")
 
     monkeypatch.setattr(hgt, "_run", fake_run)
-    row = dict(neighborhood="test", taxon="B", contig="chr", start1=100)
+    row = dict(neighborhood="test", assembly="B", contig="chr", start1=100)
     hgt._assess_dna(
         Namespace(miniprot="miniprot", threads=1, min_coverage=65, min_identity=40),
         tmp_path,
@@ -150,7 +150,7 @@ def test_reverse_genomic_hit_and_original_coordinates(
         )
 
     monkeypatch.setattr(hgt, "_run", fake_run)
-    row = dict(neighborhood="candidate", taxon="B", contig="chr", start1=100)
+    row = dict(neighborhood="candidate", assembly="B", contig="chr", start1=100)
     models = hgt._assess_dna(
         Namespace(miniprot="miniprot", threads=1, min_coverage=65, min_identity=40),
         tmp_path,
@@ -173,7 +173,7 @@ def test_source_must_bracket_focal_gene(tmp_path):
         anchors=tmp_path / "anchor.tsv", parent_maps=tmp_path, walk_genes=0
     )
     args.anchors.write_text(
-        "neighborhood\ttaxon\tleft\tfocal\tright\nsource\tA\tleft\tfocal\tright\n"
+        "neighborhood\tassembly\tleft\tfocal\tright\nsource\tA\tleft\tfocal\tright\n"
     )
     pep = tmp_path / "pep.fa"
     pep.write_text(">left\nMMM\n>right\nFFF\n>focal\nVVV\n")
@@ -232,7 +232,7 @@ def test_outward_walk_uses_source_order_and_preserves_unavailable_anchors(tmp_pa
             for i, name in enumerate(["A", "B", "C", "D", "E"])
         ]
     }
-    spec = dict(neighborhood="trial", taxon="S", left="pB", focal="pC", right="pD")
+    spec = dict(neighborhood="trial", assembly="S", left="pB", focal="pC", right="pD")
     seqs = {f"p{c}": "MK" for c in "BCDE"}
     seqs["pE2"] = "MKV"
     path = tmp_path / "maps.tsv"

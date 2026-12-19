@@ -46,7 +46,7 @@ class TestContextCLI(unittest.TestCase):
         rr = self.reference[1]
         self.ref = {
             k: rr["entity"][k]
-            for k in ("taxon_id", "assembly_release", "annotation_release")
+            for k in ("sample_id", "assembly_release", "annotation_release")
         }
         self.ref.update(
             reference_id="r1",
@@ -91,8 +91,8 @@ class TestContextCLI(unittest.TestCase):
             )
         )
 
-    def _baseline(self, taxon, missing=False):
-        directory = self.root / taxon
+    def _baseline(self, assembly, missing=False):
+        directory = self.root / assembly
         directory.mkdir(exist_ok=True)
         sequence = "ATG" + "AAA" * 30 + "TAA"
         (directory / "genome.fa").write_text(">chr\n" + sequence + "\n")
@@ -112,9 +112,9 @@ class TestContextCLI(unittest.TestCase):
             json.dumps(
                 {
                     "schema_version": 1,
-                    "taxa": [
+                    "samples": [
                         {
-                            "taxon_id": taxon,
+                            "sample_id": assembly,
                             "assembly_release": "assembly1",
                             "annotation_release": "annotation1",
                             "compartment": "nuclear",
@@ -154,8 +154,8 @@ class TestContextCLI(unittest.TestCase):
     def test_cold_warm_retain_raw_and_originals_without_exporting_sequences(self):
         original_hashes = {
             p: digest_file(p)
-            for taxon in ("target", "reference")
-            for p in (self.root / taxon).glob("*.fa")
+            for assembly in ("target", "reference")
+            for p in (self.root / assembly).glob("*.fa")
         }
         with patch(
             "twig.locus.locus_context._command", side_effect=self._backend
@@ -311,7 +311,7 @@ class TestContextCLI(unittest.TestCase):
     def test_self_reference_is_excluded_and_dryrun_does_not_publish(self):
         reference = {
             **self.ref,
-            "taxon_id": "target",
+            "sample_id": "target",
             "protein_fasta": str(self.root / "target/pep.fa"),
             "validation_run": str(self.target[0]),
             "source_model_id": self.target[1]["entity"]["model_id"],

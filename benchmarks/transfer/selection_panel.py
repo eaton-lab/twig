@@ -14,7 +14,7 @@ TREE = (
     ("Dup", (("A12", ("A1", "A2")), ("B12", ("B1", "B2")))),
     ("Ref", ("R1", "R2")),
 )
-TAXON_MAP = {"A1": "D1", "A2": "D2", "B1": "D1", "B2": "D2"}
+ASSEMBLY_MAP = {"A1": "D1", "A2": "D2", "B1": "D1", "B2": "D2"}
 MODES = ("insertions", "paralog-insertions", "connected-insertions")
 DESIGN = tuple(
     (regime, rep)

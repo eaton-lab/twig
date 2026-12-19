@@ -13,7 +13,7 @@ from twig.seqlab.align_cds import run_align_cds
 from twig.seqlab.align_post import run_align_post, write_fasta_from_dict
 from twig.seqlab.homology_preview import _preview
 
-from .history import TAXA, _Node
+from .history import SAMPLES, _Node
 from .indel_panel import _simulate
 from .ml_trial import _handoff
 from .placement import _fasta
@@ -57,7 +57,7 @@ def _generate(seed, index):
     # Model a missing species by dropping both copies. Keep enough duplicated
     # vouchers to evaluate the split between the two descendent gene lineages.
     while True:
-        absent = sorted(rng.sample(TAXA, missing))
+        absent = sorted(rng.sample(SAMPLES, missing))
         if sum(t[0] in branch for t in absent) <= depth - 2:
             break
     rows = {n: s for n, s in rows.items() if n.split("__")[0] not in absent}
@@ -92,7 +92,7 @@ def _run(job):
     target = folder / "filtered"
     opts = ["-i", path, "-o", target]
     result = _adaptive_post(
-        run_align_post, get_parser_align_post, opts, target, path, dict(min_taxa=6)
+        run_align_post, get_parser_align_post, opts, target, path, dict(min_samples=6)
     )
     if result["status"] != "completed":
         raise ValueError((folder, result))
@@ -148,7 +148,7 @@ def _publish(root):
             if key not in seen:
                 seen[key] = mode
                 inputs[g, mode] = dict(key)
-                copies.update({n: dict(taxon=n.split("__")[0]) for n in msa})
+                copies.update({n: dict(assembly=n.split("__")[0]) for n in msa})
             records.append(
                 dict(
                     group=g,

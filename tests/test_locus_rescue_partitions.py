@@ -41,13 +41,13 @@ def test_partition_rejects_invalid_codon_alignment(tmp_path, bad):
         run_partition_cds(Namespace(input=f, number=2, model=["GTR"]))
 
 
-def test_overlapping_copies_count_distinct_taxa():
+def test_overlapping_copies_count_distinct_samples():
     assert _overlap(
         "ATGAAATTT", {"a": ["ATGAAA---", "ATGAAA---"], "b": ["---AAATTT"]}
     ) == (3, [2])
 
 
-def test_missing_locus_in_represented_taxon(tmp_path):
+def test_missing_locus_in_represented_assembly(tmp_path):
     args = Namespace(
         input=tmp_path / "in.fa",
         pre=tmp_path / "pre.fa",
@@ -57,7 +57,7 @@ def test_missing_locus_in_represented_taxon(tmp_path):
     args.pre.touch()
     names = ["A__l1", "A__iso", "A__l2", "A__unresolved", "B__l1", "C__l1"]
     args.isoform_parent_map.write_text(
-        "protein_id\ttaxon\tcontig\tgene_id\n"
+        "protein_id\tassembly\tcontig\tgene_id\n"
         + "".join(
             f"{n}\t{n[0]}\tctg\t{parent}\n"
             for n, parent in zip(names, ["l1", "l1", "l2", "", "l1", "l1"])
@@ -91,7 +91,7 @@ def test_missing_locus_in_represented_taxon(tmp_path):
         trial,
     )
     assert calls == [["A__l2"]]
-    with (tmp_path / "taxa.tsv").open() as f:
+    with (tmp_path / "samples.tsv").open() as f:
         a = next(csv.DictReader(f, delimiter="\t"))
     assert [
         a[k]

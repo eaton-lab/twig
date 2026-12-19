@@ -10,7 +10,7 @@ from twig.locus.annotation import _TABLE
 from twig.seqlab.adaptive_post import _adaptive_post
 from twig.seqlab.align_post import run_align_post, write_fasta_from_dict
 
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .simulate import REGIMES, SENSE, STEP, _digest, _evolve, _rng
 
 
@@ -40,7 +40,7 @@ def _fast_block(rng, rate, length):
 
 def _simulate(seed, regime, rate, rep):
     rng = _rng("whole", seed, regime, rate, rep)
-    names = rng.sample(list(TAXA), 12)
+    names = rng.sample(list(SAMPLES), 12)
     # Use only ancestral flank sites. Keep inherited deletions, so that
     # the original coordinates of every scored column remain known.
     size = 180
@@ -96,7 +96,7 @@ def _run(case):
         target,
         path,
         {
-            "min_taxa": 6,
+            "min_samples": 6,
             "check_recovered_blocks": not (whole or review),
             "review_alignment_blocks": review,
             "check_alignment_blocks": whole,

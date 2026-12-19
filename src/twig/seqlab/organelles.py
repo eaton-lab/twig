@@ -51,8 +51,8 @@ _NAME = re.compile(
 _NAME_KINDS = {"c": "plastid", "cp": "plastid", "pt": "plastid", "m": "mitochondrion"}
 _NAME_KINDS.update(mt="mitochondrion", mito="mitochondrion")
 
-CONTIG_FIELDS = ("sample", "seqid", "kind", "evidence", "action", "models")
-PROTEIN_FIELDS = ("sample", "file", "record_id", "status")
+CONTIG_FIELDS = ("assembly", "seqid", "kind", "evidence", "action", "models")
+PROTEIN_FIELDS = ("assembly", "file", "record_id", "status")
 
 
 def _name_kind(seqid: str) -> str | None:

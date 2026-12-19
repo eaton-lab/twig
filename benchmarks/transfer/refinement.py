@@ -35,7 +35,7 @@ def _evaluate(root, result):
         q = copies[r["query"]]
         for arm, keys in arms.items():
             if r["contrast"] in keys:
-                flags[arm, q["family"]].add((q["taxon"], q["locus"]))
+                flags[arm, q["family"]].add((q["assembly"], q["locus"]))
     expected = {r["query"] for r in _read(root / "calibration/case-history.tsv")}
     observed = {
         r["query"]
@@ -57,10 +57,10 @@ def _evaluate(root, result):
                 strict=True,
             )
         )
-        taxa = defaultdict(set)
+        samples = defaultdict(set)
         for name, c in copies.items():
-            taxa[labels[name]].add(c["taxon"])
-        eligible = {k for k, t in taxa.items() if len(t) >= rec["min_taxa"]}
+            samples[labels[name]].add(c["assembly"])
+        eligible = {k for k, t in samples.items() if len(t) >= rec["min_samples"]}
         for fid, h in histories.items():
             positive = h["transfer"] == "1"
             # Archival recipient is a tip or a two-tip stem, even after loss.

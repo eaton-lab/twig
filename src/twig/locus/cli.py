@@ -90,7 +90,9 @@ def get_parser_locus_validate(parser=None) -> ArgumentParser:
         default="baseline",
         help="Validation stage [%(default)s].",
     )
-    mode.add_argument("--taxa", default="all", help="all, or a file of exact taxon IDs")
+    mode.add_argument(
+        "--samples", default="all", help="all, or a file of exact sample IDs"
+    )
     io.add_argument(
         "-o",
         "--outdir",
@@ -254,7 +256,7 @@ def get_parser_homolog_recover(parser=None) -> ArgumentParser:
         "--targets",
         type=Path,
         required=True,
-        help="TSV with family_id, taxon_id and reason.",
+        help="TSV with family_id, sample_id and reason.",
         metavar="TSV",
     )
     runtime.add_argument(
@@ -399,7 +401,7 @@ Guide
         "--rna-libraries",
         type=Path,
         metavar="TSV",
-        help="Paired FASTQ libraries with taxon, library, r1, r2 columns. Requires -i. Default skips RNA review.",
+        help="Paired FASTQ libraries with assembly, library, r1, r2 columns. Requires -i. Default skips RNA review.",
     )
     rna.add_argument(
         "--rna-mask",
@@ -430,7 +432,7 @@ Guide
         "--targets",
         type=Path,
         metavar="TSV",
-        help="Explicit pairs with family and taxon columns",
+        help="Explicit pairs with family and assembly columns",
     )
     targets.add_argument(
         "--one-per-locus",

@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 
 from twig.locus.annotation import _translate
-from twig.seqlab.alignment_identity import _taxon
+from twig.seqlab.alignment_identity import _assembly
 from twig.seqlab.local_frame import _pair
 from twig.utils import TwigError
 
@@ -102,12 +102,12 @@ def _consensus(events, observed):
         remaining -= nearby
         peers = {}
         for key in sorted(nearby):
-            for taxon, hit in events[key].items():
+            for assembly, hit in events[key].items():
                 if (
-                    taxon not in peers
-                    or hit["matching_codons"] > peers[taxon]["matching_codons"]
+                    assembly not in peers
+                    or hit["matching_codons"] > peers[assembly]["matching_codons"]
                 ):
-                    peers[taxon] = hit
+                    peers[assembly] = hit
         if len(peers) >= 2:
             result.append(
                 dict(
@@ -134,20 +134,20 @@ def _paired_intervals(events):
         ):
             continue
         support = []
-        for taxon, hit in left["peers"].items():
-            other = right["peers"].get(taxon)
+        for assembly, hit in left["peers"].items():
+            other = right["peers"].get(assembly)
             if (
                 other
                 and other["copy"] == hit["copy"]
                 and min(hit["matching_codons"], other["matching_codons"]) >= 12
             ):
-                support.append(taxon)
+                support.append(assembly)
         if len(support) >= 3:
             intervals.append(
                 dict(
                     start=left["offset"] + 3 - left["missing"],
                     end=right["offset"],
-                    taxa=sorted(support),
+                    samples=sorted(support),
                     both_marked=left["marked"] and right["marked"],
                 )
             )
@@ -156,7 +156,7 @@ def _paired_intervals(events):
 
 def _audit_frames(records, evidence, aligned):
     """Return advisory evidence only. Never move codons or synthesize alignment markers."""
-    taxa = {k: _taxon(k, evidence) for k in records}
+    samples = {k: _assembly(k, evidence) for k in records}
     subjects = {}
     audits = {}
     for name, seq in records.items():
@@ -170,9 +170,9 @@ def _audit_frames(records, evidence, aligned):
             if (
                 frame in (1, 2)
                 and peer in records
-                and taxa[peer]
-                and taxa[name]
-                and taxa[peer] != taxa[name]
+                and samples[peer]
+                and samples[name]
+                and samples[peer] != samples[name]
             ):
                 candidates.add((peer, frame))
         events = defaultdict(dict)
@@ -197,25 +197,30 @@ def _audit_frames(records, evidence, aligned):
                     ranked.append((-votes, peer, delta))
             seen = set()
             for _, peer, delta in sorted(ranked):
-                taxon = taxa[peer]
-                if taxon in seen:
+                assembly = samples[peer]
+                if assembly in seen:
                     continue
-                seen.add(taxon)
-                checked.add(taxon)
+                seen.add(assembly)
+                checked.add(assembly)
                 protein = subjects[peer][0][
                     max(0, delta - 30) : delta + len(frames[0]) + 31
                 ]
                 path = _pair(protein, dna, frames)
                 for pos, missing, hits in _events(path, protein, start, stop, len(seq)):
                     votes = events[pos, missing]
-                    if taxon not in votes or votes[taxon]["matching_codons"] < hits:
-                        votes[taxon] = dict(copy=peer, offset=pos, matching_codons=hits)
+                    if (
+                        assembly not in votes
+                        or votes[assembly]["matching_codons"] < hits
+                    ):
+                        votes[assembly] = dict(
+                            copy=peer, offset=pos, matching_codons=hits
+                        )
                 if len(seen) >= 3:
                     break
         observed = list(_markers(aligned[name]))
         supported = _consensus(events, observed)
         audits[name] = dict(
-            peer_taxa_checked=len(checked),
+            peer_samples_checked=len(checked),
             status="supported"
             if supported
             else "insufficient_peers"

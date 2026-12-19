@@ -95,7 +95,7 @@ class TestReviewedExport(unittest.TestCase):
             )
         )
         for fixture in json.loads(fixtures_path.read_text()):
-            if fixture["taxon"] not in {"Pedicularis_kansuensis", "SyntheticReview"}:
+            if fixture["assembly"] not in {"Pedicularis_kansuensis", "SyntheticReview"}:
                 continue
             original = fixture["record"]
             with self.subTest(model=original["source_sequence_id"]):
@@ -234,7 +234,7 @@ class TestRecoveryWorkflow(unittest.TestCase):
         model = rows[0]
         ref = {
             k: model["entity"][k]
-            for k in ("taxon_id", "assembly_release", "annotation_release")
+            for k in ("sample_id", "assembly_release", "annotation_release")
         }
         ref.update(
             reference_id="ref1",
@@ -248,13 +248,13 @@ class TestRecoveryWorkflow(unittest.TestCase):
             json.dumps({"schema_version": 1, "references": [ref]})
         )
         manifest = json.loads(self.manifest.read_text())
-        manifest["taxa"][0]["taxon_id"] = "target"
-        manifest["taxa"].append(
-            {**manifest["taxa"][0], "taxon_id": "unavailable", "genome": None}
+        manifest["samples"][0]["sample_id"] = "target"
+        manifest["samples"].append(
+            {**manifest["samples"][0], "sample_id": "unavailable", "genome": None}
         )
         self.manifest.write_text(json.dumps(manifest))
         (self.root / "targets.tsv").write_text(
-            "family_id\ttaxon_id\treason\nfamily1\ttarget\theldout\nfamily1\tunavailable\tmissing_genome\nunknown\ttarget\tno_reference\n"
+            "family_id\tsample_id\treason\nfamily1\ttarget\theldout\nfamily1\tunavailable\tmissing_genome\nunknown\ttarget\tno_reference\n"
         )
         backend = self.root / "miniprot"
         backend.write_text("#!/bin/sh\necho mock-version\n")
@@ -333,7 +333,7 @@ class TestRecoveryWorkflow(unittest.TestCase):
         args = self.prepare()
         data = json.loads(args.manifest.read_text())
         reference = json.loads(args.references.read_text())["references"][0]
-        data["taxa"][0]["validation_run"] = reference["validation_run"]
+        data["samples"][0]["validation_run"] = reference["validation_run"]
         args.manifest.write_text(json.dumps(data))
         with patch("twig.locus.homolog_recover._command") as execute:
             with self.assertRaises(TwigError):

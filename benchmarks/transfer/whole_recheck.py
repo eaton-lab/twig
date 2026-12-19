@@ -6,7 +6,7 @@ from pathlib import Path
 import toytree
 
 from .adaptive import _tree
-from .history import TAXA, _species
+from .history import SAMPLES, _species
 from .ml_trial import _handoff
 from .placement import _fasta
 from .score import _read
@@ -15,8 +15,8 @@ from .trees import _splits
 
 
 def _repeat(root, seeds):
-    taxa = {n + "__copy": n for n in TAXA}
-    truth = toytree.tree(_species()._newick({(n, "A"): n for n in TAXA}))
+    samples = {n + "__copy": n for n in SAMPLES}
+    truth = toytree.tree(_species()._newick({(n, "A"): n for n in SAMPLES}))
     rows = _read(root / "paired.tsv")
     winners = {r["group"] for r in rows if r["arm"] == "adaptive" and r["exact"] == "1"}
     lost = {
@@ -30,7 +30,7 @@ def _repeat(root, seeds):
     if not seeds:
         _handoff(
             {k: _fasta(p) for k, p in paths.items()},
-            {n: {"taxon": v} for n, v in taxa.items()},
+            {n: {"assembly": v} for n, v in samples.items()},
             root / "repeat",
             root / "repeat.tsv",
         )
@@ -43,8 +43,8 @@ def _repeat(root, seeds):
             keep = set.intersection(
                 *(set(_fasta(p)) for (group, _), p in paths.items() if group == g)
             )
-            expected = _splits(truth, {taxa[n] for n in keep})
-            observed = _tree(folder, paths[g, k], keep, taxa)
+            expected = _splits(truth, {samples[n] for n in keep})
+            observed = _tree(folder, paths[g, k], keep, samples)
             results.append(
                 dict(
                     seed=seed,

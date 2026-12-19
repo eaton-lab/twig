@@ -1,4 +1,4 @@
-profile	peer_taxa	backbone_sites	trimal	families	eligible	mean_utility	protein_projection	macse_addition	joint_fallback	nt_changed_vs_profile01	pre_seconds	cds_seconds	post_seconds	median_post_seconds
+profile	peer_samples	backbone_sites	trimal	families	eligible	mean_utility	protein_projection	macse_addition	joint_fallback	nt_changed_vs_profile01	pre_seconds	cds_seconds	post_seconds	median_post_seconds
 profile-01	3	25	automated1	200	199	0.81787736	6	194	0	0	594.1	4405.23	755.34	3.705
 profile-02	3	25	gappyout	200	199	0.95908356	6	194	0	161	594.1	4405.23	759.22	3.705
 profile-03	3	25	strict	200	199	0.79434841	6	194	0	39	594.1	4405.23	753.38	3.725

@@ -26,16 +26,18 @@ def _order(s):
     return hashlib.sha256(s.encode()).digest()
 
 
-def _pairs(taxa, anchors):
+def _pairs(present_samples, anchors):
     """Find reciprocal unique brackets and crossed pairs of two such tracks."""
-    # Compare only genes sharing a possible marker, never across identical taxa.
+    # Compare only genes sharing a possible marker, never across identical samples.
     by_marker = defaultdict(list)
     scores = defaultdict(dict)
     for i, flanks in enumerate(anchors):
         possible = {j for marker in flanks for j in by_marker[marker]}
         for j in possible:
-            if taxa[i] != taxa[j] and (s := _match(flanks, anchors[j])):
-                scores[i, taxa[j]][j] = scores[j, taxa[i]][i] = s
+            if present_samples[i] != present_samples[j] and (
+                s := _match(flanks, anchors[j])
+            ):
+                scores[i, present_samples[j]][j] = scores[j, present_samples[i]][i] = s
         for marker in flanks:
             by_marker[marker].append(i)
     best = {}
@@ -45,8 +47,8 @@ def _pairs(taxa, anchors):
             best[key] = max(targets, key=targets.get)
     tracks = defaultdict(list)
     for (i, sample), j in best.items():
-        if taxa[i] < sample and best.get((j, taxa[i])) == i:
-            tracks[taxa[i], sample].append((i, j))
+        if present_samples[i] < sample and best.get((j, present_samples[i])) == i:
+            tracks[present_samples[i], sample].append((i, j))
     positives = set()
     negatives = set()
     for pair, matches in tracks.items():
@@ -78,9 +80,9 @@ def _one(task):
     names = sorted(chosen.values(), key=_order)[:2000]
     if len(names) < 3:
         return []
-    taxa = [n.partition("__")[0] for n in names]
+    present_samples = [n.partition("__")[0] for n in names]
     anchors = [loci[n][1] if n in loci else {} for n in names]
-    positives, negatives = _pairs(taxa, anchors)
+    positives, negatives = _pairs(present_samples, anchors)
     size = len(names)
     results = []
     with TemporaryDirectory(dir=out) as wd:
@@ -103,7 +105,7 @@ def _one(task):
             blocks[str(val)] = block
             counts = Counter(block.values())
             samples = defaultdict(set)
-            for i, t in enumerate(taxa):
+            for i, t in enumerate(present_samples):
                 samples[block[i]].add(t)
 
             def cuts(pairs):
@@ -196,7 +198,9 @@ def _main(root, archive, out, workers):
         raise TwigError("Family receipts disagree")
     manifest = _checked(prep / "orthogroups/manifest.tsv", meta["manifest_sha256"])
     families = {
-        r["orthogroup"]: r for r in _read(manifest) if r["path"] and int(r["taxa"]) >= 6
+        r["orthogroup"]: r
+        for r in _read(manifest)
+        if r["path"] and int(r["samples"]) >= 6
     }
     assigned = {
         r["protein_id"]: r["orthogroup"]
@@ -215,7 +219,7 @@ def _main(root, archive, out, workers):
     loci = defaultdict(dict)
     with gzip.open(archive / "loci.tsv.gz", "rt") as f:
         for r in csv.DictReader(f, delimiter="\t"):
-            key = r["taxon"], r["contig"], r["gene"]
+            key = r["assembly"], r["contig"], r["gene"]
             for pid in r["proteins"].split(","):
                 g = assigned.get(pid)
                 if g not in panel and g not in candidates:

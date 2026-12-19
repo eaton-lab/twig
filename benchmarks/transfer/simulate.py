@@ -11,7 +11,7 @@ from pathlib import Path
 
 from twig.locus.annotation import _TABLE, _translate
 
-from .history import SCENARIOS, TAXA, TRANSFER, _edges, _history, _species
+from .history import SCENARIOS, SAMPLES, TRANSFER, _edges, _history, _species
 
 # Time is relative to the species root. Rates count proposed single-base
 # mutations per codon per unit of time, before purifying selection.
@@ -118,11 +118,11 @@ def _observe(seq, kind, rng):
     return seq
 
 
-def _write_sample(root, taxon, items):
+def _write_sample(root, assembly, items):
     # Randomized gene order is shared by homologous loci across samples,
     # independent of history labels. Isoforms share the same gene coordinates.
     genes = sorted(items, key=lambda row: row[0])
-    names = {k: f"{taxon}.{k}" for k in ("pep", "cds", "gff", "genome")}
+    names = {k: f"{assembly}.{k}" for k in ("pep", "cds", "gff", "genome")}
     with (root / names["pep"]).open("w") as pep, (root / names["cds"]).open(
         "w"
     ) as cds, (root / names["gff"]).open("w") as gff, (root / names["genome"]).open(
@@ -161,7 +161,7 @@ def _write_sample(root, taxon, items):
                 feature("mRNA", a, end, f"ID={name};Parent={gene}")
                 feature("CDS", a, end, f"Parent={name}")
             start = end + 61
-    return dict(taxon=taxon, **names)
+    return dict(assembly=assembly, **names)
 
 
 def _simulate(out: Path, seed: int, repeats: int):
@@ -177,7 +177,7 @@ def _simulate(out: Path, seed: int, repeats: int):
     histories = []
     species = _species()
     (truth / "species.nwk").write_text(
-        species._newick({(t, "A"): t for t in TAXA}) + "\n"
+        species._newick({(t, "A"): t for t in SAMPLES}) + "\n"
     )
     with (truth / "sites.jsonl.gz").open("wb") as f, gzip.GzipFile(
         fileobj=f, mode="wb", mtime=0
@@ -220,7 +220,7 @@ def _simulate(out: Path, seed: int, repeats: int):
                                 dict(
                                     protein=pid,
                                     family=fid,
-                                    taxon=sample,
+                                    assembly=sample,
                                     gene=gene,
                                     locus=locus,
                                     isoform=i,
@@ -255,7 +255,7 @@ def _simulate(out: Path, seed: int, repeats: int):
                             gene_tree=tree._newick(labels),
                         )
                     )
-    _tsv(inputs / "samples.tsv", [_write_sample(inputs, t, genes[t]) for t in TAXA])
+    _tsv(inputs / "samples.tsv", [_write_sample(inputs, t, genes[t]) for t in SAMPLES])
     _tsv(truth / "copies.tsv", copies)
     _tsv(truth / "families.tsv", histories)
     result = dict(

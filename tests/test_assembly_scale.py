@@ -5,7 +5,7 @@ from collections import Counter
 
 import pytest
 
-from benchmarks.transfer.taxon_scale import SIZES, _case, _layout, _prune, _tips
+from benchmarks.transfer.assembly_scale import SIZES, _case, _layout, _prune, _tips
 from twig.seqlab.align import _name_products
 from twig.seqlab.informativeness import _information
 

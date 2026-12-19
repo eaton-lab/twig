@@ -71,14 +71,14 @@ function label(pid) {
   return family.placements[pid]?.source_protein || pid.split("__").at(-1).replaceAll("_5f", "_");
 }
 function pretty(pid) {
-  return (family.copies[pid]?.taxon || "").replace(/^([A-Z])[a-z]+_(?=[a-z])/, "$1. ").replaceAll("_", " ") + " · " + label(pid);
+  return (family.copies[pid]?.assembly || "").replace(/^([A-Z])[a-z]+_(?=[a-z])/, "$1. ").replaceAll("_", " ") + " · " + label(pid);
 }
 const screen = () => family.tree?.screen;
 const percent = value => value != null && value !== "" && Number.isFinite(Number(value)) ? (100 * Number(value)).toFixed(1) + "%" : "—";
 const readable = text => (text || "").replaceAll("_", " ");
 const pairId = () => $("peer").value;
 const highlight = p => p === selected ? "active" : p === pairId() ? "peer" : "";
-const taxon = p => family.copies[p]?.taxon;
+const assembly = p => family.copies[p]?.assembly;
 const referenceGene = p => family.placements[p]?.genomic_genes || "—";
 const alignmentBlockCodons = 32;
 function inventory() {
@@ -98,7 +98,7 @@ const reasonNames = {
   rescue_isolated_copy: "Isolated rescued copy",
   reviewer_nominated: "Reviewer nomination",
   candidate_trial: "Candidate alignment trial",
-  below_min_samples: "Below study taxon coverage",
+  below_min_samples: "Below study assembly coverage",
   unassessed: "Coverage requires review"
 };
 function reasons(item) {
@@ -154,7 +154,7 @@ function renderReasons() {
   for (const pair of family.phased_neighborhoods || []) {
     const card = node("details");
     card.className = "flag-copy";
-    const title = pair.taxon + " · " + pair.individual + " · " + pair.haplotypes.join(" / ");
+    const title = pair.sample + " · " + pair.haplotypes.join(" / ");
     const score = v => v == null ? "unassessed" : (100 * v).toFixed(1) + "%";
     card.append(node("summary", title + " · " + readable(pair.status)));
     pair.samples.forEach((sample, i) => card.append(node("p",
@@ -179,7 +179,7 @@ function renderReasons() {
   // explained and no independent reason still needs a decision on this copy.
   const explained = new Set();
   for (const [id, pairs] of Object.entries(item.reference_loci?.corset_pairs || {})) {
-    if (pairs.length && pairs.every(r => r.status === "distinct" && r.other_taxa && r.peer_other_taxa)
+    if (pairs.length && pairs.every(r => r.status === "distinct" && r.other_samples && r.peer_other_samples)
         && family.exceptions.filter(r => r.protein_id === id).every(r => r.trigger === "trinity_corset_disagreement")
         && !family.locus_flags?.includes(id) && !family.terminal_intervals?.[id]?.length && !item.reference_loci.flags?.[id]
         && !screen()?.flags?.includes(id) && !item.flags?.includes(id)
@@ -219,7 +219,7 @@ function showNativeTies(panel) {
   for (const [p, seq] of Object.entries(family.seqs)) {
     const parent = family.source_parents?.[p];
     if (parent?.kind !== "gff" || !seq) continue;
-    const sample = family.copies[p].taxon;
+    const sample = family.copies[p].assembly;
     if (!bySample.has(sample)) bySample.set(sample, new Map());
     const rows = bySample.get(sample);
     if (!rows.has(seq)) rows.set(seq, []);
@@ -283,15 +283,15 @@ function showNeighborhood(card, pair) {
 function groupFlagCases(item, explained) {
   const groups = new Map();
   for (const p of item.flagged_ids) {
-    const taxon = family.copies[p]?.taxon;
-    const gene = taxon && /^(?:TRINITY_)?(DN[0-9]+_c[0-9]+_g[0-9]+)_i[0-9]+(?:\.p[0-9]+)?$/.exec(label(p))?.[1];
+    const assembly = family.copies[p]?.assembly;
+    const gene = assembly && /^(?:TRINITY_)?(DN[0-9]+_c[0-9]+_g[0-9]+)_i[0-9]+(?:\.p[0-9]+)?$/.exec(label(p))?.[1];
     // An unmatched identifier stays independent, even when its best reference hit
     // or its display label happens to match another copy.
     const parent = family.source_parents?.[p];
     const native = parent?.kind === "gff";
-    const key = JSON.stringify(native ? (parent.gene ? [taxon, "gff", parent.contig, parent.gene] : [p])
-      : gene ? [taxon, gene] : [p]);
-    if (!groups.has(key)) groups.set(key, {key, title: (native ? parent.gene : gene) || label(p), taxon, members: [], statuses: new Set(), reasons: new Set()});
+    const key = JSON.stringify(native ? (parent.gene ? [assembly, "gff", parent.contig, parent.gene] : [p])
+      : gene ? [assembly, gene] : [p]);
+    if (!groups.has(key)) groups.set(key, {key, title: (native ? parent.gene : gene) || label(p), assembly, members: [], statuses: new Set(), reasons: new Set()});
     const c = groups.get(key);
     const rows = family.exceptions.filter(r => r.protein_id === p);
     const ends = family.terminal_intervals?.[p] || [];
@@ -300,7 +300,7 @@ function groupFlagCases(item, explained) {
       item.reference_loci?.flags?.[p] || screen()?.flags?.includes(p) || item.flags?.includes(p) ||
       family.rescue_screen?.some(r => r.protein_id === p && ["priority_review", "isolated_copy"].includes(r.warning));
     const decision = family.state.full?.[p]?.value;
-    const decided = ["include", "exclude"].includes(decision) || family.state.sample?.[taxon]?.value === "exclude";
+    const decided = ["include", "exclude"].includes(decision) || family.state.sample?.[assembly]?.value === "exclude";
     // A keep-supported or absent end can be deferred only if it is the sole warning.
     const low = ends.length && !hasOtherWarning && (!Object.hasOwn(family.seqs, p) || ends.every(t => t.decision === "keep"));
     const status = decided ? "decided" : explained.has(p) ? "explained" : low ? "low" : "pending";
@@ -335,7 +335,7 @@ function caseCard(c, item) {
   const card = node("details"), heading = node("summary"), lead = node("span");
   card.className = "flag-entry"; card.dataset.case = c.key;
   lead.className = "flag-lead";
-  const voucher = (c.taxon || "").replace(/^([A-Z])[a-z]+_(?=[a-z])/, "$1. ").replaceAll("_", " ");
+  const voucher = (c.assembly || "").replace(/^([A-Z])[a-z]+_(?=[a-z])/, "$1. ").replaceAll("_", " ");
   const reason = c.status === "pending" ? [...c.reasons].join(" · ") :
     c.status === "explained" ? "Keep both · distinct reference genes" :
     c.status === "decided" ? "Full-family decision recorded" :
@@ -353,7 +353,7 @@ function caseCard(c, item) {
     const ids = copies.map(p => family.source_parents?.[p]?.kind === "gff" ? label(p) : label(p).split("_").at(-1));
     const detail = distinct ? " Full CDSs differ (" + originals.map(r => r.length).join(", ") + " nt respectively)." : "";
     const unresolved = distinct && !copies.some(p => family.state.full?.[p]) &&
-      family.state.sample?.[c.taxon]?.value !== "exclude" &&
+      family.state.sample?.[c.assembly]?.value !== "exclude" &&
       !(family.representatives || []).some(r => r.members.every(p => copies.includes(p)));
     card.append(node("p", "Identical in this tree alignment: " + ids.join(", ") + "." + detail +
       (unresolved ? " Representative unresolved." : "")));
@@ -404,7 +404,7 @@ function renderCaseCopy(tr, p, item) {
   tr.dataset.copy = p;
   const rows = family.exceptions.filter(row => row.protein_id === p);
   const saved = family.state.full?.[p], hasRow = Object.hasOwn(family.seqs, p);
-  const sampleExcluded = family.state.sample?.[family.copies[p]?.taxon]?.value === "exclude";
+  const sampleExcluded = family.state.sample?.[family.copies[p]?.assembly]?.value === "exclude";
   const excluded = saved?.value === "exclude";
   const placement = family.placements?.[p];
   const locus = family.locus_evidence?.records[p];
@@ -445,8 +445,8 @@ function renderCaseCopy(tr, p, item) {
   for (const pair of pairs) {
     peers.add(pair.peer);
     if (pair.status === "distinct") {
-      reasons.append(node("li", label(p) + " → " + pair.gene + " (" + pair.other_taxa + " other vouchers); " +
-        label(pair.peer) + " → " + pair.peer_gene + " (" + pair.peer_other_taxa + " other vouchers)."));
+      reasons.append(node("li", label(p) + " → " + pair.gene + " (" + pair.other_samples + " other vouchers); " +
+        label(pair.peer) + " → " + pair.peer_gene + " (" + pair.peer_other_samples + " other vouchers)."));
     } else if (pair.status === "shared") {
       reasons.append(node("li", "Both map to " + pair.gene + ". Inspect coding overlap and splice junctions with " + label(pair.peer) + "."));
     } else {
@@ -577,7 +577,7 @@ function renderTrees() {
       zoom: 1,
       lengths: false,
       support: false,
-      highlight: name => name === taxon(selected) ? "active" : name === taxon(pairId()) ? "peer" : "",
+      highlight: name => name === assembly(selected) ? "active" : name === assembly(pairId()) ? "peer" : "",
       edge: n => {
         $("speciesEdge").textContent = "Species edge · " + n.length + " · " + leafNames(species, n.id).map(readable).join(", ");
       }
@@ -607,7 +607,7 @@ function membership(p) {
   }
   if ($("scope").value === "lineage") return pendingMembers.has(p) ? ["included", "Lineage member"] : ["outside", "Outside lineage"];
   const excluded = family.state.full?.[p]?.value === "exclude" ||
-    family.state.sample?.[family.copies?.[p]?.taxon]?.value === "exclude";
+    family.state.sample?.[family.copies?.[p]?.assembly]?.value === "exclude";
   return excluded ? ["excluded", "Excluded from full-family tree inference"] : ["included", "In full-family alignment"];
 }
 function memberTag(p) {
@@ -624,13 +624,13 @@ function renderPlacements() {
       const pairs = Object.entries(r.placements);
       return (pairs.length ? pairs : [["Native", {}]]).map(([target, hit]) => ({p, r, target, hit}));
     });
-    const key = row => mode === "taxon" ? taxon(row.p) :
+    const key = row => mode === "assembly" ? assembly(row.p) :
       row.target + " " + (row.hit[mode] || "");
     rows.sort((a, b) => mode === "coverage" ?
       Number(b.hit.protein_scov || 0) - Number(a.hit.protein_scov || 0) :
       key(a).localeCompare(key(b), undefined, {numeric: true}));
     const table = node("table"), head = table.createTHead().insertRow(), body = table.createTBody();
-    for (const heading of ["Taxon / transcript", "Source parent", "Candidate copy", "Support", "Reference", "Chromosome", "Gene", "Coverage", "Placement", "Review"]) head.append(node("th", heading));
+    for (const heading of ["Assembly / transcript", "Source parent", "Candidate copy", "Support", "Reference", "Chromosome", "Gene", "Coverage", "Placement", "Review"]) head.append(node("th", heading));
     for (const {p, r, target, hit} of rows) {
       const tr = body.insertRow(), button = node("button", pretty(p));
       tr.dataset.copy = p;
@@ -648,7 +648,7 @@ function renderPlacements() {
   }
   const mode = $("placementSort").value,
     records = family.placements;
-  const val = p => mode === "taxon" ? taxon(p) : mode === "gene" ? records[p]?.genomic_genes : records[p]?.chrom;
+  const val = p => mode === "assembly" ? assembly(p) : mode === "gene" ? records[p]?.genomic_genes : records[p]?.chrom;
   const ids = Object.keys(family.copies).sort((a, b) => {
     if (mode === "coverage") {
       const fraction = p => records[p]?.protein_scov ? Number(records[p].protein_scov) : -1;
@@ -663,7 +663,7 @@ function renderPlacements() {
   const t = node("table"),
     head = t.createTHead().insertRow(),
     body = t.createTBody();
-  for (const s of ["Taxon / transcript", "Current scope / exclusion reason", "Chromosome", "Genomic gene", "Protein hit", "Ref. protein coverage", "Placement result"]) head.append(node("th", s));
+  for (const s of ["Assembly / transcript", "Current scope / exclusion reason", "Chromosome", "Genomic gene", "Protein hit", "Ref. protein coverage", "Placement result"]) head.append(node("th", s));
   for (const p of ids) {
     const r = records[p],
       tr = body.insertRow(),
@@ -755,7 +755,7 @@ function renderTerminals(pid) {
       line("Same-sample genome", own?.status === "verified_genomic_sequence" ? own.model + " · " + own.contig + " (" + own.strand + ") · " + own.segments.map(([a,b]) => (a+1)+"–"+b).join(", ") : "Unassessed" + (own?.reason ? " · " + readable(own.reason) : ""));
       const junction = sj.intron ? sj.contig + " (" + sj.strand + ") " + (sj.intron[0]+1) + "–" + sj.intron[1] + " · " : "";
       line("Terminal exon splice junction", junction + (sj.status === "assessed" ? sj.unique_reads + " uniquely mapped reads across " + sj.libraries.filter(l => l.unique_reads > 0).length + " of " + sj.libraries.length + " libraries." : "Unassessed · " + sj.reason + "."));
-      line("External protein reference", ref ? ref.taxon + " · " + ref.covered_nt + " of " + (span.end-span.start) + " interval bases covered." + (ref.supporting.length ? " Supporting hits: " + ref.supporting.join(", ") + "." : "") + (ref.partial?.length ? " Partial or weak hits: " + ref.partial.join(", ") + "." : "") + (ref.ending.length ? " Hits ending at the core or skipping this interval: " + ref.ending.join(", ") + "." : "") : "Unassessed · no reference search recorded.");
+      line("External protein reference", ref ? ref.assembly + " · " + ref.covered_nt + " of " + (span.end-span.start) + " interval bases covered." + (ref.supporting.length ? " Supporting hits: " + ref.supporting.join(", ") + "." : "") + (ref.partial?.length ? " Partial or weak hits: " + ref.partial.join(", ") + "." : "") + (ref.ending.length ? " Hits ending at the core or skipping this interval: " + ref.ending.join(", ") + "." : "") : "Unassessed · no reference search recorded.");
       card.append(details);
       if (sj.libraries) {
         const fold = node("details"), counts = node("div");
@@ -885,7 +885,7 @@ function renderFrames() {
       const status = event.observed ? "Observed in raw alignment" : disputed ? "Peer support only" : "Marker nearby";
       const text = label + " · " + status + " · CDS base " + event.original_nt + " · pretrim base " + event.pretrim_nt +
         " · raw codon " + event.raw_codon + " · " + readable(event.projection) +
-        (event.peer_taxa.length ? " · " + event.peer_taxa.length + " peer taxa" : "");
+        (event.peer_samples.length ? " · " + event.peer_samples.length + " peer samples" : "");
       const position = family.seqs[pid] ? event.filtered_codon : null;
       if (position) {
         if (!windowsByCopy.has(pid)) windowsByCopy.set(pid, []);
@@ -993,7 +993,7 @@ function renderAlignmentAdvisory() {
     return;
   }
   panel.append(node("h3", "Alignment advisories"), node("p", "These observations leave tree eligibility and copy membership unchanged."));
-  if (evidence.extreme) panel.append(node("p", "Extreme divergence · median amino-acid identity across eligible cross-taxon copy pairs is " + percent(evidence.median_identity) + "."));
+  if (evidence.extreme) panel.append(node("p", "Extreme divergence · median amino-acid identity across eligible cross-assembly copy pairs is " + percent(evidence.median_identity) + "."));
   if (!evidence.evaluable_windows) panel.append(node("small", "Local disagreement unassessed · insufficient comparable peers or flanking codons."));
   for (const w of evidence.windows) {
     const line = node("div"), jump = node("button", "Show codons " + w.start + "–" + w.end);
@@ -1009,7 +1009,7 @@ function renderAlignmentAdvisory() {
     context.append(node("p", "Strong similarity within groups can persist across ancient paralogs. Inspect the homology of columns shared between groups."));
     for (const g of evidence.groups) {
       const detail = node("details");
-      detail.append(node("summary", "Group " + g.id + " · " + g.copies.length + " copies across " + g.taxa + " taxa · " + percent(g.within) + " within-group identity"));
+      detail.append(node("summary", "Group " + g.id + " · " + g.copies.length + " copies across " + g.samples + " samples · " + percent(g.within) + " within-group identity"));
       for (const pid of g.copies) {
         const button = node("button", pretty(pid)); button.onclick = () => choose(pid);
         detail.append(button);
@@ -1156,7 +1156,7 @@ function baseClass(c) {
   return c === "-" ? "gap" : c === "!" ? "frameshift" : "ambiguous";
 }
 function refreshRoot(old) {
-  options($("root"), [["", "Unrooted"], ...[...pendingMembers].filter(p => family.copies[p].taxon === queue.outgroup).map(p => [p, pretty(p)])], old);
+  options($("root"), [["", "Unrooted"], ...[...pendingMembers].filter(p => family.copies[p].assembly === queue.outgroup).map(p => [p, pretty(p)])], old);
 }
 function clearPreview() {
   latestPreview = null;
@@ -1193,7 +1193,7 @@ function members(list, root, refresh = true) {
   }
 }
 function exclusionControls() {
-  const sample = family.seqs[selected] && family.copies[selected].taxon;
+  const sample = family.seqs[selected] && family.copies[selected].assembly;
   $("sampleExclusion").hidden = !queue.live || !sample;
   if (sample) {
     const excluded = family.state.sample?.[sample]?.value === "exclude";
@@ -1223,7 +1223,7 @@ async function saveExclusion(scope, target, value, reason) {
   notice("Tree inference exclusions updated.");
 }
 $("excludeSample").onclick = () => {
-  const sample = family.copies[selected].taxon;
+  const sample = family.copies[selected].assembly;
   const restore = family.state.sample?.[sample]?.value === "exclude";
   saveExclusion("sample", sample, restore ? "include" : "exclude",
     $("sampleExclusionReason").value).catch(notice);
@@ -1243,7 +1243,7 @@ function scopeValues() {
   $("value").disabled = !hasCopy;
   $("preview").disabled = !family.tree || scope === "lineage" && !pendingMembers.size;
   $("save").disabled = scope === "lineage" ? !pendingMembers.size : !hasCopy;
-  $("prior").textContent = scope === "lineage" ? "Choose at most one transcript per taxon. The alignment labels show your draft lineage membership." : !selected ? "Select an aligned transcript to make a copy decision." : !hasCopy ? exclusion(selected) + ". This transcript has no row in the reviewed alignment." : v ? "Saved by " + v.reviewer + " · " + v.value + " · " + v.reason : scope === "selection" ? "Codon eligibility unassessed." : "Full-family membership follows the reviewed alignment.";
+  $("prior").textContent = scope === "lineage" ? "Choose at most one transcript per assembly. The alignment labels show your draft lineage membership." : !selected ? "Select an aligned transcript to make a copy decision." : !hasCopy ? exclusion(selected) + ". This transcript has no row in the reviewed alignment." : v ? "Saved by " + v.reviewer + " · " + v.value + " · " + v.reason : scope === "selection" ? "Codon eligibility unassessed." : "Full-family membership follows the reviewed alignment.";
   if (selected && scope !== "lineage") $("prior").prepend(node("strong", pretty(selected) + " · "));
   const values = scope === "full" ? ["include", "exclude"] : ["unassessed", "eligible", "ineligible"];
   options($("value"), hasCopy ? values.map(x => [x, x]) : [["", "Select an aligned transcript"]], v?.value);
@@ -1344,7 +1344,7 @@ async function loadFamily(id, preferred) {
   table($("rescueModels"), models.map(m => {
     const h = m.family_homology, p = m.genomic_placement;
     return {
-      target: m.taxon, model: m.kind + " " + m.model,
+      target: m.assembly, model: m.kind + " " + m.model,
       native_gene: m.parent_gene || "Unassessed",
       family_homology: h.shared_codons == null ? "Unassessed · " + readable(h.trial_status) :
         (h.retained ? "Retained" : "Excluded from trial alignment") + " · " + h.shared_codons + " shared codons of " + h.alignment_codons + " columns" +
@@ -1361,7 +1361,7 @@ async function loadFamily(id, preferred) {
     };
   }), undefined, "No saved candidate alignment comparisons.");
   table($("rescueChecks"), projections.map(r => ({
-    taxon: r.taxon, rank: r.rank, replay: r.selected ? "Selected" : "Outside replay budget",
+    assembly: r.assembly, rank: r.rank, replay: r.selected ? "Selected" : "Outside replay budget",
     native_check: {possible_fusion: "Possible fusion", unassessed: "Unassessed", no_warning: "No fusion warning"}[r.status],
     basis: readable(r.reason),
     native_genes: r.loci.map(l => l.gene + " (" + l.unique_bp + " unique bp)").join(", ") || "—",
@@ -1531,7 +1531,7 @@ function drawLive() {
   const rows = all.filter(r => (filter === "all" || filter === r.decision || filter === r.aligned || filter === "tree" && r.tree === "available" || filter === "terminal" && r.issues.includes("disputed_terminal_interval") || filter === "divergent" && r.block_count > 0 || filter === "preview" && r.has_preview || filter === "weak_core" && r.shared_core?.status === "warning") && r.id.toLowerCase().includes(term));
   page = Math.max(0, Math.min(page, Math.ceil(rows.length / 50) - 1));
   const t = node("table"), header = t.createTHead().insertRow(), body = t.createTBody();
-  for (const name of ["Family", "Aligned", "Taxa", "Sequences", "Flagged", "Unflagged", "NT columns", "Informative sites", "Gene tree"]) {
+  for (const name of ["Family", "Aligned", "Samples", "Sequences", "Flagged", "Unflagged", "NT columns", "Informative sites", "Gene tree"]) {
     const th = node("th", name);
     th.scope = "col";
     header.append(th);
@@ -1558,7 +1558,7 @@ function drawLive() {
     }
     if (row.issues.includes("disputed_terminal_interval")) statusCell.append(node("small", " · Disputed coding end"));
     const counted = ["completed", "rejected"].includes(row.status);
-    for (const value of [row.taxa, row.copies, row.flagged_sequences, row.unflagged_sequences, row.columns, row.informative]) {
+    for (const value of [row.samples, row.copies, row.flagged_sequences, row.unflagged_sequences, row.columns, row.informative]) {
       tr.insertCell().textContent = counted ? value : "—";
     }
     const treeCell = tr.insertCell();

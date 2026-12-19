@@ -52,7 +52,7 @@ def _runs(hits):
 
 
 def _detect(seq, own, sample, bank, same):
-    """Require support from other biological taxa on both sides of a switch."""
+    """Require support from other samples on both sides of a switch."""
     hits = []
     shared = defaultdict(list)
     for i, word in _words(seq):
@@ -115,12 +115,12 @@ def _screen(seqs, records, meta, policy):
     kinds = meta.get("source_kind", {})
 
     def transcript(r):
-        taxon = r["taxon"]
-        kind = kinds.get(taxon)
+        assembly = r["assembly"]
+        kind = kinds.get(assembly)
         return kind == "transcriptome" or (
             kind in (None, "unspecified")
             and r["parent_type"] == "assembler"
-            and "genome" not in meta.get("samples", {}).get(taxon, {})
+            and "genome" not in meta.get("samples", {}).get(assembly, {})
         )
 
     selected = {
@@ -132,18 +132,18 @@ def _screen(seqs, records, meta, policy):
     }
     if not any(transcript(r) for r in selected.values()):
         return {}
-    mapping = policy.get("taxon_map") or {}
-    taxa = {}
+    mapping = policy.get("assembly_map") or {}
+    samples = {}
     labels = defaultdict(set)
     for p, r in selected.items():
-        bio = mapping.get(r["taxon"], r["taxon"])
-        taxa[p] = bio
+        bio = mapping.get(r["assembly"], r["assembly"])
+        samples[p] = bio
         labels[r["copy"]].add(bio)
     eligible = {k for k, s in labels.items() if len(s) >= 3}
     if len(eligible) < 2:
         return {}
-    # Taxon bitsets prevent voting twice with multiple isoforms or assemblies.
-    bits = {s: 1 << i for i, s in enumerate(sorted(set(taxa.values())))}
+    # Assembly bitsets prevent voting twice with multiple isoforms or assemblies.
+    bits = {s: 1 << i for i, s in enumerate(sorted(set(samples.values())))}
     bank = defaultdict(dict)
     same = defaultdict(lambda: defaultdict(set))
     for p, r in selected.items():
@@ -151,16 +151,16 @@ def _screen(seqs, records, meta, policy):
         if label not in eligible:
             continue
         seq = seqs[p].upper()
-        same[r["taxon"]][label].add(seq)
+        same[r["assembly"]][label].add(seq)
         for _, word in _words(seq):
             votes = bank[word]
-            votes[label] = votes.get(label, 0) | bits[taxa[p]]
+            votes[label] = votes.get(label, 0) | bits[samples[p]]
     results = {}
     for p, r in selected.items():
         if r["copy"] not in eligible or not transcript(r):
             continue
         report = _detect(
-            seqs[p].upper(), r["copy"], bits[taxa[p]], bank, same[r["taxon"]]
+            seqs[p].upper(), r["copy"], bits[samples[p]], bank, same[r["assembly"]]
         )
         if report:
             results[p] = report

@@ -1,4 +1,4 @@
-"""Nested taxon sampling benchmark. Keep focal sequences fixed across four panels."""
+"""Nested assembly sampling benchmark. Keep focal sequences fixed across four panels."""
 
 import argparse
 import json
@@ -149,7 +149,7 @@ def _align(folder, source):
     prefix = folder / "filtered"
     parser = get_parser_align_post
     opts = ["-i", raw, "-o", prefix]
-    policy = dict(min_taxa=6, taxon_map=DUP)
+    policy = dict(min_samples=6, assembly_map=DUP)
     receipt = _adaptive_post(run_align_post, parser, opts, prefix, raw, policy)
     if receipt["status"] != "completed":
         raise ValueError(receipt)
@@ -231,7 +231,7 @@ def _panel(folder, case, size, design, observed, oracle, truth):
         records.append(
             dict(
                 **case,
-                taxa=size,
+                samples=size,
                 arm=arm,
                 fit=fit,
                 sha=_digest(path),

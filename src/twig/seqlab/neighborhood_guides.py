@@ -9,12 +9,12 @@ from pathlib import Path
 from loguru import logger
 
 from twig.locus.annotation import _unique_fasta
-from twig.seqlab.alignment_identity import _sample_taxon
+from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
 
 
-def _cores(taxa, links, conflicts):
+def _cores(samples, links, conflicts):
     """Build disjoint stars, prioritizing centers with triangulated support."""
     neighbors = defaultdict(set)
     veto = defaultdict(set)
@@ -33,13 +33,13 @@ def _cores(taxa, links, conflicts):
         if i in used:
             continue
         core = {i}
-        seen = {taxa[i]}
+        seen = {samples[i]}
         for j in sorted(
             neighbors[i] - used, key=lambda k: (-len(neighbors[i] & neighbors[k]), k)
         ):
-            if taxa[j] not in seen and not core & veto[j]:
+            if samples[j] not in seen and not core & veto[j]:
                 core.add(j)
-                seen.add(taxa[j])
+                seen.add(samples[j])
         if len(core) >= 3:
             groups.append((i, sorted(core)))
             used.update(core)
@@ -82,24 +82,24 @@ def _native_guides(prepared, panel, policy, expected):
         if group in edges:
             vetoes[group].append((int(row["left_locus"]), int(row["right_locus"])))
 
-    taxa = {}
+    samples = {}
     copies = {}
     for ordinal, row in enumerate(rows("loci.tsv.gz"), 1):
         if ordinal not in needed:
             continue
         names = row["proteins"].split(",")
         if not needed[ordinal] <= set(row["family"].split(",")) or any(
-            name.partition("__")[0] != row["taxon"] for name in names
+            name.partition("__")[0] != row["assembly"] for name in names
         ):
             raise TwigError(f"Invalid family or sample for native locus {ordinal}")
-        taxa[ordinal] = _sample_taxon(names[0], policy)
+        samples[ordinal] = _sample_assembly(names[0], policy)
         copies[ordinal] = names
     if needed.keys() != copies.keys():
         raise TwigError("Missing native locus for neighborhood comparison")
 
     guides = {}
     for group, pairs in edges.items():
-        cores = _cores(taxa, pairs, vetoes[group])
+        cores = _cores(samples, pairs, vetoes[group])
         if len(cores) < 2:
             continue
         # One gene can supply isoforms to multiple MCL families. Use only
@@ -123,7 +123,7 @@ def _native_guides(prepared, panel, policy, expected):
             child=children,
             inflation=None,
             hgt_at_risk=None,
-            taxon_map=policy.get("taxon_map", {}),
+            assembly_map=policy.get("assembly_map", {}),
         )
     logger.info(
         "Native neighborhood guides for {}/{} families. Other families use the standard backbone.",

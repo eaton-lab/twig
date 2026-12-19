@@ -13,7 +13,7 @@ from twig.utils.provenance import run_command
 
 def _frame_scores(row):
     """Compare the strongest shifted hit against three independent in-frame peers."""
-    own = row.get("biological_taxon") or row.get("taxon")
+    own = row.get("sample") or row.get("assembly")
     primary = defaultdict(float)
     shifted = 0.0
     peers = row.get("peers", [])
@@ -32,11 +32,11 @@ def _frame_scores(row):
                 or not 0 < hit[3] < float("inf")
             ):
                 return 0, 0
-    for taxon, _, frame, score in peers:
+    for assembly, _, frame, score in peers:
         if frame:
             shifted = max(shifted, score)
-        elif taxon and taxon != own:
-            primary[taxon] = max(primary[taxon], score)
+        elif assembly and assembly != own:
+            primary[assembly] = max(primary[assembly], score)
     for _, _, frame, score in refs:
         if frame:
             shifted = max(shifted, score)

@@ -5,7 +5,7 @@
   "required": [
     "schema_version",
     "policy",
-    "taxon_id",
+    "sample_id",
     "assembly_release",
     "annotation_release",
     "source_sha256",
@@ -18,7 +18,7 @@
     "policy": {
       "const": "mixed_standard_and_codon_offset"
     },
-    "taxon_id": {
+    "sample_id": {
       "type": "string",
       "minLength": 1
     },

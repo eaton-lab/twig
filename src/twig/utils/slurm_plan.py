@@ -16,7 +16,7 @@ from loguru import logger
 from twig.cli.names import public_name
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 _PLAN = "slurm-plan.json"
 _OPTIONS = {
@@ -36,7 +36,7 @@ _TWIG_KEYS = {"tmpdir"}
 
 
 def _batch_assignments(prepared):
-    receipt = json.loads((prepared / "prepare.json").read_text())
+    receipt = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     path = prepared / "orthogroups" / "selection" / "eligible.tsv"
     expected = receipt["orthogroups"]["selection"].get("eligible_sha256")
     if not expected or digest_file(path) != expected:

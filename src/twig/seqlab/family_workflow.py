@@ -17,7 +17,7 @@ from twig.seqlab.calibration_reuse import _reuse_scope
 from twig.seqlab.orthogroup_cds import GROUP_LABEL, _sha256
 from twig.utils import TwigError
 from twig.utils.stages import _run_stage
-from twig.utils.legacy import renamed
+from twig.utils.legacy import renamed, upgrade_receipt
 from twig.utils.legacy import DictReader
 
 
@@ -33,7 +33,7 @@ _PROJECT_HIT_CACHE = object()
 def _load_panel(args, *, all_eligible=False):
     """Select eligible groups only and use the source checksums from prepare."""
     root = args.prepared.resolve()
-    receipt = json.loads((root / "prepare.json").read_text())
+    receipt = upgrade_receipt(json.loads((root / "prepare.json").read_text()))
     export = receipt.get("orthogroups")
     if not export or not export.get("selection"):
         raise TwigError("A prepared orthogroup work list is required")

@@ -12,6 +12,7 @@ from twig.review.pins import _json, _pin
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json
+from twig.utils.legacy import upgrade_receipt
 
 
 def _build_neighborhoods(args):
@@ -28,8 +29,8 @@ def _build_neighborhoods(args):
     )
     from twig.review.phased import _phase_candidates, _phase_evidence
 
-    bundle = _json(prepared)
-    samples = bundle["samples"]
+    bundle = upgrade_receipt(_json(prepared))
+    samples = bundle["assemblies"]
     phase_pairs = {}
     groups = sorted(set(args.groups or signature["groups"]))
     if set(groups) - set(signature["groups"]) or any(
@@ -48,10 +49,10 @@ def _build_neighborhoods(args):
         if not item["seqs"]:
             continue
         parents = _source_parents(align, g, item["copies"], evidence)
-        if bundle.get("assemblies"):
+        if bundle.get("assembly_identities"):
             partners = list(
                 _phase_candidates(
-                    bundle["assemblies"],
+                    bundle["assembly_identities"],
                     {p: v for p, v in parents.items() if p in item["seqs"]},
                 )
             )
@@ -117,7 +118,7 @@ def _build_neighborhoods(args):
                 path.mkdir()
                 result = _compare(path, a, b)
             families[row["family"]]["pairs"].append(
-                dict(**result, copies=row["copies"], sample=sample)
+                dict(**result, copies=row["copies"], assembly=sample)
             )
     path = out / "neighborhoods.json"
     _atomic_json(
@@ -149,7 +150,10 @@ def _bound_neighborhoods(record, receipt, item):
         raise TwigError("Native neighborhoods belong to a different family receipt")
     for pair in record.get("phased", []):
         for sample, (contig, gene), members in zip(
-            pair["samples"], pair["loci"], pair["copies"], strict=True
+            pair.get("assemblies", pair.get("samples")),
+            pair["loci"],
+            pair["copies"],
+            strict=True,
         ):
             for p in members:
                 parent = item["source_parents"].get(p, {})
@@ -169,7 +173,11 @@ def _bound_neighborhoods(record, receipt, item):
             raise TwigError("Native neighborhood copies are no longer tied")
         parents = [item["source_parents"].get(p, {}) for p in (a, b)]
         if (
-            any(item["copies"][p]["assembly"] != pair["sample"] for p in (a, b))
+            any(
+                item["copies"][p]["assembly"]
+                != pair.get("assembly", pair.get("sample"))
+                for p in (a, b)
+            )
             or any(
                 x.get("kind") != "gff" or not x.get("gene") or not x.get("contig")
                 for x in parents

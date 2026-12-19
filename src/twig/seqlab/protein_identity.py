@@ -7,6 +7,7 @@ import re
 from twig.locus.annotation import _fasta
 from twig.seqlab.isoform_map import _SAMPLE
 from twig.utils.exceptions import TwigError
+from twig.utils.legacy import upgrade_receipt
 
 _SAFE = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789."
 _ESCAPE = re.compile(rb"_([0-9a-f]{2})")
@@ -123,7 +124,7 @@ def _verify_group_receipt(groups, samples):
     from twig.seqlab.orthogroup_cds import _sha256
 
     pin = _sha256(receipt)
-    data = json.loads(receipt.read_text())
+    data = upgrade_receipt(json.loads(receipt.read_text()))
     if groups.name != "memberships.tsv" and data["memberships"] != groups.name:
         return None
     if (
@@ -137,7 +138,7 @@ def _verify_group_receipt(groups, samples):
         for s, (_, m) in samples.items()
         if "assembly_identity" in m
     }
-    if identities != data.get("assemblies", {}):
+    if identities != data.get("assembly_identities", {}):
         raise TwigError(
             "Assembly identities differ from the family search; verify sample, assembly and phase labels"
         )

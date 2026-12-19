@@ -26,17 +26,17 @@ from twig.seqlab.protein_identity import (
 )
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _load_search(root):
     receipt = root / "search.json"
-    source = json.loads(receipt.read_text())
-    if source["format"] != "twig-search-v1" or not source["within_sample"]:
+    source = upgrade_receipt(json.loads(receipt.read_text()))
+    if source["format"] != "twig-search-v1" or not source["within_assembly"]:
         raise TwigError(
-            "Families require a complete all-pairs search including within-sample hits"
+            "Families require a complete all-pairs search including within-assembly hits"
         )
-    samples = source["samples"]
+    samples = source["assemblies"]
     by_assembly = {}
     for i, s in enumerate(samples):
         _validate_sample(s["assembly"], by_assembly, receipt)
@@ -198,10 +198,10 @@ def _cluster(args, search, started_at, started):
     from twig.seqlab.phases import _pool
 
     ids, lengths, hit_blocks = _pool(source, ids, lengths)
-    if "assemblies" in source:
+    if "assembly_identities" in source:
         logger.info(
             "Pooling {} assemblies into {} samples for scoring",
-            len(source["samples"]),
+            len(source["assemblies"]),
             len(lengths),
         )
     logger.info(
@@ -271,8 +271,8 @@ def _cluster(args, search, started_at, started):
             dict(
                 format="twig-families-v1",
                 **(
-                    {"assemblies": source["assemblies"]}
-                    if "assemblies" in source
+                    {"assembly_identities": source["assembly_identities"]}
+                    if "assembly_identities" in source
                     else {}
                 ),
                 memberships=memberships.name,
@@ -286,7 +286,7 @@ def _cluster(args, search, started_at, started):
                 search_path=str(search),
                 search_sha256=before,
                 inventory_sha256=source["inventory_sha256"],
-                proteins={s["assembly"]: s["digest"] for s in source["samples"]},
+                proteins={s["assembly"]: s["digest"] for s in source["assemblies"]},
                 families=len(families),
                 assigned=len(assigned),
                 unassigned=len(ids) - len(assigned),

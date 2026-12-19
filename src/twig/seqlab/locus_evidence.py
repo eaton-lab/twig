@@ -15,6 +15,7 @@ from twig.seqlab.isoform_naming import _read_parent_map
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import upgrade_receipt
 
 
 def _discover(prepared, explicit=None):
@@ -146,7 +147,7 @@ def _freeze(
 ):
     """Freeze family-specific evidence and candidate subsets without changing PREP."""
     prepared = prepared.resolve()
-    meta = json.loads((prepared / "prepare.json").read_text())
+    meta = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     mapping, pins = _read_map(directory, prepared, panel) if directory else (None, {})
     guides = {}
     if meta.get("neighborhoods", {}).get("format") == "twig-neighborhoods-v1":

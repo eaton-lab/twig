@@ -427,10 +427,10 @@ def _add_references(meta, path, output):
         from twig.locus.reference_index import _targets
 
         targets = _targets(meta)
-    if duplicates := refs.keys() & (meta["samples"].keys() | targets.keys()):
+    if duplicates := refs.keys() & (meta["assemblies"].keys() | targets.keys()):
         raise TwigError(f"Reference names already registered: {sorted(duplicates)}")
     states = {path: _file_state(path)}
-    _register(refs, targets, meta["samples"], None, path, states)
+    _register(refs, targets, meta["assemblies"], None, path, states)
     for name in refs:
         ref = targets[name]
         ref["id_links"] = _check_reference_ids(
@@ -593,7 +593,7 @@ def _prepare(args):
             if annotations
             else None
         )
-        parent_info = parents["samples"] if parents else {}
+        parent_info = parents["assemblies"] if parents else {}
         pins = dict(
             zip(
                 samples,
@@ -639,7 +639,7 @@ def _prepare(args):
             "schema_version": 1,
             "sample_manifest": str(sample_path),
             "sample_manifest_sha256": sample_pin,
-            "samples": pins,
+            "assemblies": pins,
             "source_kind": {
                 t: m.get("source_kind", "unspecified") for t, (_, m) in samples.items()
             },
@@ -653,8 +653,10 @@ def _prepare(args):
             ),
             "protein_crosswalk_sha256": crosswalk_pin,
             "parent_maps": sorted(parent_paths),
-            "samples_without_parent_maps": sorted(samples.keys() - parent_paths.keys()),
-            "locus_validation_samples": _locus_references(root, samples),
+            "assemblies_without_parent_maps": sorted(
+                samples.keys() - parent_paths.keys()
+            ),
+            "locus_validation_assemblies": _locus_references(root, samples),
         }
         identities = {
             s: m["assembly_identity"]
@@ -662,7 +664,7 @@ def _prepare(args):
             if "assembly_identity" in m
         }
         if identities:
-            receipt["assemblies"] = identities
+            receipt["assembly_identities"] = identities
         if coordinates := _validated_coordinates(root, pins):
             receipt["validated_coordinates"] = coordinates
         if family_receipt:
@@ -676,7 +678,7 @@ def _prepare(args):
             receipt["translation_qc"] = {
                 "path": "translation-qc.tsv",
                 "sha256": _sha256(root / "translation-qc.tsv"),
-                "by_sample": translation,
+                "by_assembly": translation,
                 "default_genetic_code": 1,
             }
             receipt["generated_identity_links"] = {
@@ -684,7 +686,7 @@ def _prepare(args):
                 "protein_to_cds": generated.name,
                 "protein_to_cds_sha256": _sha256(generated),
                 "review": "id-link-review.tsv",
-                "by_sample": inferred,
+                "by_assembly": inferred,
             }
         if generated:
             matched = sum(counts.get("matched", 0) for counts in inferred.values())
@@ -882,9 +884,9 @@ def _run_prepare(args: Namespace) -> None:
     print(
         json.dumps(
             {
-                "samples": len(receipt["samples"]),
+                "assemblies": len(receipt["assemblies"]),
                 "parent_maps": len(receipt["parent_maps"]),
-                "locus_validation_samples": receipt["locus_validation_samples"],
+                "locus_validation_assemblies": receipt["locus_validation_assemblies"],
                 "orthogroups": receipt.get("orthogroups", {}).get("groups", 0),
                 **(
                     {"reference_id_links": receipt["external_reference"]["id_links"]}

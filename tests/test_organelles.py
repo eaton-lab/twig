@@ -96,8 +96,8 @@ def test_derived_samples_drop_organelle_models(tmp_path):
         ("ChrM", "mitochondrion", "removed"),
     }
     receipt = json.loads((out / "ingest.json").read_text())
-    assert receipt["samples"]["A"]["counts"]["excluded_organelle"] == 2
-    assert receipt["samples"]["A"]["organelles"]["ChrM"]["kind"] == "mitochondrion"
+    assert receipt["assemblies"]["A"]["counts"]["excluded_organelle"] == 2
+    assert receipt["assemblies"]["A"]["organelles"]["ChrM"]["kind"] == "mitochondrion"
 
     keep = _args(samples, tmp_path / "keep")
     keep.keep_organelles = True
@@ -142,8 +142,8 @@ def test_supplied_files_are_filtered_not_rederived(tmp_path):
     assert records[("pep", "orphan")] == "unplaced"
     assert ("pep", "nuc.t1") not in records
     receipt = json.loads((out / "ingest.json").read_text())
-    assert receipt["samples"]["A"]["organelle_filter"]["pep"] == {"removed": 2}
-    assert receipt["samples"]["A"]["derived"] is False
+    assert receipt["assemblies"]["A"]["organelle_filter"]["pep"] == {"removed": 2}
+    assert receipt["assemblies"]["A"]["derived"] is False
 
 
 def _plastome(tmp_path, name="cp"):

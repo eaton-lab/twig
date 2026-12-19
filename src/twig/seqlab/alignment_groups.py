@@ -11,7 +11,7 @@ from twig.locus.annotation import _unique_fasta
 from twig.seqlab.alignment_identity import _sample_assembly
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _load_guides(directory, prepared, panel, policy, expected=None, *, native=False):
@@ -24,7 +24,7 @@ def _load_guides(directory, prepared, panel, policy, expected=None, *, native=Fa
         root = Path(directory).resolve()
         source = root / "results.json"
         meta = json.loads(source.read_text())
-        submitted = json.loads((prepared / "prepare.json").read_text())
+        submitted = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
         if (
             meta["format"]
             not in {"twig-families-calibrate-v1", "twig-families-refine-v1"}

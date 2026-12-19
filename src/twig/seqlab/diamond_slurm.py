@@ -30,6 +30,7 @@ from twig.seqlab.diamond_pw import (
     _settings,
 )
 from twig.utils import TwigError
+from twig.utils.legacy import upgrade_receipt
 from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _atomic_json, _now, digest_file
 from twig.utils.slurm_plan import (
@@ -42,10 +43,10 @@ from twig.utils.slurm_plan import (
 )
 
 
-def _schedule(samples, within_sample, count):
+def _schedule(samples, within_assembly, count):
     """Keep each target together and balance estimated residue comparisons."""
     n = len(samples)
-    jobs = [[(i, j) for i in range(n) if within_sample or i != j] for j in range(n)]
+    jobs = [[(i, j) for i in range(n) if within_assembly or i != j] for j in range(n)]
     residues = [s["residues"] for s in samples]
     targets = [
         (sum(residues[i] * residues[j] for i, j in pairs), j, pairs)
@@ -84,7 +85,7 @@ def _initialize_diamond(args):
         samples = _inventory(paths, stage, ordered=ordered)
         inventory = stage / "inventory.tsv"
         config = _search_config(args, version, samples, digest_file(inventory))
-        batches = _schedule(samples, config["within_sample"], args.batches or 64)
+        batches = _schedule(samples, config["within_assembly"], args.batches or 64)
         opts = _slurm_options(
             args.slurm_init, "diamond-pw", batches, args.jobs * args.threads
         )
@@ -129,12 +130,12 @@ def _initialize_diamond(args):
 
 
 def _key(i, j, cfg):
-    samples = cfg["search"]["samples"]
+    samples = upgrade_receipt(cfg["search"])["assemblies"]
     ordered = cfg["ordered"]
     return _pair_key(
         ordered[samples[i]["assembly"]],
         ordered[samples[j]["assembly"]],
-        _settings(cfg["search"]),
+        _settings(upgrade_receipt(cfg["search"])),
     )
 
 
@@ -156,7 +157,7 @@ def _publish_search(root, plan):
         - datetime.fromisoformat(cfg["invocation"]["started_at"])
     ).total_seconds()
     receipt = dict(
-        **cfg["search"],
+        **upgrade_receipt(cfg["search"]),
         **cfg["invocation"],
         hits=hits,
         sources=cfg["sources"],
@@ -260,7 +261,7 @@ def _search_batch(root, args, pairs, cfg, fd):
     cores = os.environ.get("SLURM_CPUS_PER_TASK")
     if cores and int(cores) < cfg["jobs"] * cfg["threads"]:
         raise TwigError("Slurm allocated fewer CPUs than the initialized DIAMOND plan")
-    config = cfg["search"]
+    config = upgrade_receipt(cfg["search"])
     stage = root / ".slurm-inputs"
     pairs = [tuple(pair) for pair in pairs]
     pending = [
@@ -342,7 +343,9 @@ def _search_batch(root, args, pairs, cfg, fd):
             return row
 
         done = (
-            _run_pairs(fit, pending, config["samples"], cfg["jobs"]) if pending else {}
+            _run_pairs(fit, pending, config["assemblies"], cfg["jobs"])
+            if pending
+            else {}
         )
         receipt.update(
             searched=sum(pair in to_search for pair in done),

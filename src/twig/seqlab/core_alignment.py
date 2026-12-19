@@ -14,6 +14,7 @@ from twig.seqlab.core_frames import _enrich_frames, _review_frame
 from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, record_stage
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import upgrade_receipt
 
 
 def _options(args):
@@ -49,7 +50,9 @@ def _validate(options, settings, prepared):
         raise TwigError(
             "--core-first needs the hybrid backbone without alternate enrichment, frame audits or joint fallback overrides"
         )
-    samples = json.loads((prepared / "prepare.json").read_text())["samples"]
+    samples = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))[
+        "assemblies"
+    ]
     unknown = set(options["hold"]) - samples.keys()
     if unknown:
         raise TwigError(f"Unknown --add-after-core sample IDs: {sorted(unknown)}")

@@ -17,6 +17,7 @@ from twig.seqlab.locus_evidence import (
 )
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import upgrade_receipt
 
 
 def _report_map(args):
@@ -28,7 +29,7 @@ def _report_map(args):
         raise TwigError(f"Output already exists: {root}")
     signature = json.loads((baseline / "run.json").read_text())["signature"]
     prepared = Path(signature["prepared"])
-    meta = json.loads((prepared / "prepare.json").read_text())
+    meta = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     transcript_samples = {
         t for t, k in meta["source_kind"].items() if k == "transcriptome"
     }

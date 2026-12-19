@@ -119,7 +119,7 @@ def test_extract_known_answers(tmp_path):
     with gzip.open(out / "derived" / "A_h1.gff3.gz", "rt") as stream:
         assert not any(line.startswith("gffchr1") for line in stream)
     receipt = json.loads((out / "ingest.json").read_text())
-    counts = receipt["samples"]["A_h1"]["counts"]
+    counts = receipt["assemblies"]["A_h1"]["counts"]
     assert counts["written"] == 3 and counts["excluded"] == 1
     assert counts["provided_cds_identical"] == 1
 
@@ -137,8 +137,8 @@ def test_complete_rows_pass_through_and_errors(tmp_path):
     out = tmp_path / "out"
     run_extract(_args(samples, out))
     receipt = json.loads((out / "ingest.json").read_text())
-    assert receipt["samples"]["A"]["derived"] is False
-    assert receipt["samples"]["B"]["derived"] is True
+    assert receipt["assemblies"]["A"]["derived"] is False
+    assert receipt["assemblies"]["B"]["derived"] is True
     assert receipt["checks"]["passed"]
     assert receipt["checks"]["proteins"] == {"A": 1, "B": 3}
     assert receipt["sheet"]["path"] == "samples.tsv"
@@ -214,7 +214,7 @@ def test_coge_parentless_cds_and_missing_phases(tmp_path):
     assert [r[7] for r in cds_rows] == ["0", "2", "1"]
     assert cds_rows[2][8].endswith("Parent=g2.mRNA1")
     receipt = json.loads((out / "ingest.json").read_text())
-    entry = receipt["samples"]["P"]
+    entry = receipt["assemblies"]["P"]
     assert entry["normalized_gff"]["inferred_transcripts"] == 1
     assert entry["counts"]["phase_inferred"] == 2
     # The normalized GFF round-trips with explicit phases.
@@ -235,7 +235,7 @@ def test_exclude_seqids(tmp_path):
     out = tmp_path / "out"
     run_extract(_args(samples, out, skip=["chr2"]))
     assert set(_read(out / "derived" / "A.pep.fa.gz")) == {"g1.t1", "g1.t2"}
-    counts = json.loads((out / "ingest.json").read_text())["samples"]["A"]["counts"]
+    counts = json.loads((out / "ingest.json").read_text())["assemblies"]["A"]["counts"]
     assert counts["excluded_seqid"] == 1 and counts["excluded"] == 2
 
 
@@ -273,7 +273,7 @@ def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
     samples = _wrong_phase_panel(tmp_path)
     out = tmp_path / "gff"
     run_extract(_args(samples, out))
-    entry = json.loads((out / "ingest.json").read_text())["samples"]["W"]
+    entry = json.loads((out / "ingest.json").read_text())["assemblies"]["W"]
     assert entry["phase_policy"] == "gff"
     assert entry["counts"]["gff_phase_suspect"] == 25
     assert entry["counts"]["internal_stop"] == 25
@@ -283,7 +283,7 @@ def test_wrong_phase_column_detected_then_inferred(tmp_path, monkeypatch):
     fixed.mkdir()
     samples = _wrong_phase_panel(fixed, extra="infer")
     run_extract(_args(samples, fixed / "out"))
-    entry = json.loads((fixed / "out" / "ingest.json").read_text())["samples"]["W"]
+    entry = json.loads((fixed / "out" / "ingest.json").read_text())["assemblies"]["W"]
     assert entry["phase_policy"] == "infer"
     assert entry["counts"]["phase_changed"] == 25
     assert entry["counts"]["internal_stop"] == 0

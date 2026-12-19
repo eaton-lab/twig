@@ -372,7 +372,7 @@ def test_no_transcript_neighborhoods():
     from twig.seqlab.native_neighborhoods import _available
 
     meta = dict(
-        samples={t: dict(gff="annotation.gff", genome="assembly.fa") for t in "ABC"},
+        assemblies={t: dict(gff="annotation.gff", genome="assembly.fa") for t in "ABC"},
         effective_parent_maps={"A": "map", "B": "map"},
         source_kind={"B": "transcriptome"},
     )

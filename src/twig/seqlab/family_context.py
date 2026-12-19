@@ -11,7 +11,7 @@ from twig.locus.annotation import _open
 from twig.seqlab.isoform_map import _attributes
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _checked(path, digest):
@@ -103,10 +103,12 @@ def _index(
     prepared, members, selected, out, *, report=print, available=None, receipt=None
 ):
     """Construct the full neighborhood index before restricting the focal panel."""
-    receipt = receipt or json.loads((prepared / "prepare.json").read_text())
-    maps = json.loads((prepared / "isoform-parents/receipt.json").read_text())[
-        "samples"
-    ]
+    receipt = receipt or upgrade_receipt(
+        json.loads((prepared / "prepare.json").read_text())
+    )
+    maps = upgrade_receipt(
+        json.loads((prepared / "isoform-parents/receipt.json").read_text())
+    )["assemblies"]
     by_assembly = defaultdict(dict)
     with members.open() as stream:
         for r in DictReader(stream, delimiter="\t"):
@@ -124,7 +126,7 @@ def _index(
                 continue
             meta = maps[sample]
             gff = _checked(
-                Path(receipt["samples"][sample]["gff"]["path"]), meta["gff_sha256"]
+                Path(receipt["assemblies"][sample]["gff"]["path"]), meta["gff_sha256"]
             )
             path = _checked(
                 prepared / receipt["effective_parent_maps"][sample], meta["map_sha256"]
@@ -165,7 +167,7 @@ def _index(
                         count["bracketable"] += 1
                     if g in selected:
                         loci[pid] = ((sample, *key), inner, outer)
-            summary.append(dict(sample=sample, **count))
+            summary.append(dict(assembly=sample, **count))
             report(sample, dict(count), flush=True)
     (out / "index.json").write_text(json.dumps(summary, indent=2))
     return loci

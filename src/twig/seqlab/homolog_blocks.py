@@ -26,6 +26,7 @@ from twig.utils import TwigError
 from twig.utils.provenance import capture_artifact, record_event, run_command
 from twig.utils.provenance_schema import _atomic_json, digest_file
 from twig.utils.scratch import diamond_tmpdir
+from twig.utils.legacy import upgrade_receipt
 
 _VERSION = 3
 _DIAMOND = Path(sys.prefix) / "bin" / "diamond"
@@ -411,7 +412,7 @@ def _reference_context(prepared, root=None):
             raise TwigError("Prepared sample manifest checksum changed")
         for row in _sample_rows(path, set()):
             code_by_assembly[row["assembly"]] = row.get("genetic_code") or "1"
-    for assembly, files in prepared.get("samples", {}).items():
+    for assembly, files in prepared.get("assemblies", {}).items():
         kind = prepared.get("source_kind", {}).get(assembly, "unspecified")
         if kind == "unspecified" and "genome" in files and "gff" in files:
             kind = "genome"
@@ -466,12 +467,14 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
     )
     samples, targets, ends = {}, defaultdict(list), {}
     prepared = (
-        json.loads((args.prepared / "prepare.json").read_text())
+        upgrade_receipt(json.loads((args.prepared / "prepare.json").read_text()))
         if args.prepared
         else {}
     )
     context = _reference_context(prepared, getattr(args, "prepared", None))
-    mapping = {s: m["sample"] for s, m in prepared.get("assemblies", {}).items()}
+    mapping = {
+        s: m["sample"] for s, m in prepared.get("assembly_identities", {}).items()
+    }
     policy = getattr(args, "fragment_policy", "original")
     reviewed = policy in {"reviewed", "reviewed-short"}
     cache = getattr(args, "hit_cache", None)
@@ -490,7 +493,9 @@ def trim_homolog_blocks(input_path: Path, args) -> tuple[Path, dict]:
                 raise TwigError(
                     f"Cannot extract a assembly label from {token}"
                 ) from exc
-        if not assembly or (prepared and assembly not in prepared.get("samples", {})):
+        if not assembly or (
+            prepared and assembly not in prepared.get("assemblies", {})
+        ):
             raise TwigError(
                 f"{token}: supply sample-scoped IDs, --assembly-delim or a matching parent map"
             )

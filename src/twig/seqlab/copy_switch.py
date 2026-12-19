@@ -120,7 +120,7 @@ def _screen(seqs, records, meta, policy):
         return kind == "transcriptome" or (
             kind in (None, "unspecified")
             and r["parent_type"] == "assembler"
-            and "genome" not in meta.get("samples", {}).get(assembly, {})
+            and "genome" not in meta.get("assemblies", {}).get(assembly, {})
         )
 
     selected = {

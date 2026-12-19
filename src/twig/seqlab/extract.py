@@ -695,7 +695,7 @@ def run_extract(args):
         command=getattr(args, "_command", None),
         source_manifest=dict(path=str(samples), sha256=digest_file(samples)),
         derive=args.derive,
-        samples={},
+        assemblies={},
     )
     skip = sorted(getattr(args, "exclude_seqids", None) or [])
     receipt["exclude_seqids"] = skip
@@ -879,76 +879,90 @@ def run_extract(args):
             digests[key] = digest_file(path)
         return digests[key]
 
+    staged = []
+    for name, item in plan.items():
+        row = dict(item["row"])
+        # Point every original path at its absolute location so the new
+        # manifest can live in the output directory.
+        for key, path in item["paths"].items():
+            row[key] = str(path)
+        entry = dict(
+            derived=item["derive"],
+            phase_policy=item["policy"],
+            inputs={
+                k: dict(path=str(p), sha256=digest(p)) for k, p in item["paths"].items()
+            },
+        )
+        if item["derive"]:
+            row["provided_cds"] = row.get("cds", "") or ""
+            row["provided_pep"] = row.get("pep", "") or ""
+            files = {
+                "cds": f"derived/{name}.cds.fa.gz",
+                "pep": f"derived/{name}.pep.fa.gz",
+                "models": f"derived/{name}.models.tsv",
+            }
+            if item["gff_written"]:
+                gff_out = f"derived/{name}.gff3.gz"
+                files["gff"] = gff_out
+                row["gff"] = gff_out
+                if row.get("annotation"):
+                    row["annotation"] = gff_out
+            row["cds"], row["pep"] = files["cds"], files["pep"]
+            entry["outputs"] = {
+                k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
+            }
+            entry["counts"] = item["counts"]
+            entry["normalized_gff"] = item["normalized"]
+        elif item.get("filtered"):
+            files = {}
+            for key, path in item["filtered"].items():
+                rel = f"derived/{Path(path).name}"
+                files[key] = rel
+                if key in ("cds", "pep"):
+                    row[f"provided_{key}"] = row.get(key, "") or ""
+                    row[key] = rel
+                else:
+                    row["gff"] = rel
+                    if row.get("annotation"):
+                        row["annotation"] = rel
+            entry["outputs"] = {
+                k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
+            }
+            entry["organelle_filter"] = item["filter_report"]
+        entry["organelles"] = {
+            seqid: dict(kind=kind, evidence=evidence)
+            for seqid, (kind, evidence) in item.get("organelles", {}).items()
+        }
+        # Check isoform parents on the files the sheet now names.
+        final = {
+            key: work / row[key] if not Path(row[key]).is_absolute() else Path(row[key])
+            for key in _PATH_COLUMNS
+            if row.get(key)
+        }
+        staged.append((name, row, entry, final))
+    # Checking isoform parents reads every protein FASTA and GFF, so run the
+    # assemblies side by side; each writes only its own file in derived/.
+    logger.info("Checking isoform parents for {} assemblies", len(staged))
+    parents_started = monotonic()
+    jobs = [(name, row, final, folder) for name, row, _, final in staged]
+    if args.workers > 1 and len(jobs) > 1:
+        with ProcessPoolExecutor(
+            max_workers=min(args.workers, len(jobs)),
+            mp_context=get_context("spawn"),
+            initializer=set_log_level,
+            initargs=("INFO",),
+        ) as parent_pool:
+            checked = list(parent_pool.map(check_parents, *zip(*jobs)))
+    else:
+        checked = [check_parents(*job) for job in jobs]
+    logger.info("Checked isoform parents in {:.0f} s", monotonic() - parents_started)
     parent_rows = []
-    logger.info("Checking isoform parents for {} assemblies", len(plan))
     with manifest.open("w", newline="") as stream:
         writer = csv.DictWriter(
             stream, out_fields, delimiter="\t", lineterminator="\n", restval=""
         )
         writer.writeheader()
-        for name, item in plan.items():
-            row = dict(item["row"])
-            # Point every original path at its absolute location so the new
-            # manifest can live in the output directory.
-            for key, path in item["paths"].items():
-                row[key] = str(path)
-            entry = dict(
-                derived=item["derive"],
-                phase_policy=item["policy"],
-                inputs={
-                    k: dict(path=str(p), sha256=digest(p))
-                    for k, p in item["paths"].items()
-                },
-            )
-            if item["derive"]:
-                row["provided_cds"] = row.get("cds", "") or ""
-                row["provided_pep"] = row.get("pep", "") or ""
-                files = {
-                    "cds": f"derived/{name}.cds.fa.gz",
-                    "pep": f"derived/{name}.pep.fa.gz",
-                    "models": f"derived/{name}.models.tsv",
-                }
-                if item["gff_written"]:
-                    gff_out = f"derived/{name}.gff3.gz"
-                    files["gff"] = gff_out
-                    row["gff"] = gff_out
-                    if row.get("annotation"):
-                        row["annotation"] = gff_out
-                row["cds"], row["pep"] = files["cds"], files["pep"]
-                entry["outputs"] = {
-                    k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
-                }
-                entry["counts"] = item["counts"]
-                entry["normalized_gff"] = item["normalized"]
-            elif item.get("filtered"):
-                files = {}
-                for key, path in item["filtered"].items():
-                    rel = f"derived/{Path(path).name}"
-                    files[key] = rel
-                    if key in ("cds", "pep"):
-                        row[f"provided_{key}"] = row.get(key, "") or ""
-                        row[key] = rel
-                    else:
-                        row["gff"] = rel
-                        if row.get("annotation"):
-                            row["annotation"] = rel
-                entry["outputs"] = {
-                    k: dict(path=v, sha256=digest(work / v)) for k, v in files.items()
-                }
-                entry["organelle_filter"] = item["filter_report"]
-            entry["organelles"] = {
-                seqid: dict(kind=kind, evidence=evidence)
-                for seqid, (kind, evidence) in item.get("organelles", {}).items()
-            }
-            # Check isoform parents on the files the sheet now names.
-            final = {
-                key: work / row[key]
-                if not Path(row[key]).is_absolute()
-                else Path(row[key])
-                for key in _PATH_COLUMNS
-                if row.get(key)
-            }
-            report, parents = check_parents(name, row, final, folder)
+        for (name, row, entry, _), (report, parents) in zip(staged, checked):
             parent_rows.append(report)
             if parents is not None:
                 rel = f"derived/{parents.name}"
@@ -959,7 +973,7 @@ def run_extract(args):
                 )
             if message := parent_warning(report):
                 logger.warning(message)
-            receipt["samples"][name] = entry
+            receipt["assemblies"][name] = entry
             writer.writerow(row)
     write_parent_report(work / "review" / "parent-maps.tsv", parent_rows)
     receipt["parent_maps"] = {row["assembly"]: row["status"] for row in parent_rows}

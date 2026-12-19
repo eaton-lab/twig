@@ -14,7 +14,7 @@ from twig.seqlab.family_graph import _read_block
 from twig.seqlab.study_design import _study, _Contrast
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _best(matrix):
@@ -195,7 +195,7 @@ def _native(args, out, members, pin, ids, lengths, samples, groups, base, index)
     from twig.seqlab.calibration_score import _sizes
 
     prepared = args.prepared
-    meta = json.loads((prepared / "prepare.json").read_text())
+    meta = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     if meta.get("family_inference_sha256") != pin or meta["orthogroups"][
         "orthogroups_sha256"
     ] != digest_file(members):
@@ -279,7 +279,9 @@ def _evidence(
         if getattr(args, "reference_map", None):
             from twig.seqlab.native_neighborhoods import _available
 
-            meta = json.loads((args.prepared / "prepare.json").read_text())
+            meta = upgrade_receipt(
+                json.loads((args.prepared / "prepare.json").read_text())
+            )
             if not _available(meta) and not clades:
                 if meta.get("family_inference_sha256") != pin or meta["orthogroups"][
                     "orthogroups_sha256"

@@ -35,6 +35,7 @@ from twig.utils import TwigError, set_log_level
 from twig.utils.activity import _working
 from twig.utils.provenance_schema import _atomic_json
 from twig.utils.stages import _bounded_command
+from twig.utils.legacy import upgrade_receipt
 
 
 def _outputs(root, group):
@@ -814,7 +815,7 @@ def _run_align(args: Namespace) -> None:
             tools.append("diamond")
             receipt = args.prepared / "prepare.json"
             pins["reference_context"] = _sha256(receipt)
-            prepared_info = json.loads(receipt.read_text())
+            prepared_info = upgrade_receipt(json.loads(receipt.read_text()))
             if coordinates := prepared_info.get("validated_coordinates"):
                 if (
                     _sha256(args.prepared / coordinates["path"])

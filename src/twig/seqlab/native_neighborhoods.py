@@ -52,7 +52,7 @@ def _available(meta):
     """Do not interpret transcript-coordinate GFFs as genomic gene order."""
     return {
         sample
-        for sample, files in meta["samples"].items()
+        for sample, files in meta["assemblies"].items()
         if files.get("gff")
         and sample in meta["effective_parent_maps"]
         and meta.get("source_kind", {}).get(sample) != "transcriptome"
@@ -62,7 +62,7 @@ def _available(meta):
 
 def _links(out, meta):
     """Use locus ordinals so changing a representative cannot change the brackets."""
-    biological = _assembly_map(meta.get("assemblies", {}))
+    biological = _assembly_map(meta.get("assembly_identities", {}))
     families = defaultdict(list)
     with gzip.open(out / "loci.tsv.gz", "rt") as f:
         for row_id, row in enumerate(DictReader(f, delimiter="\t"), 1):
@@ -112,10 +112,13 @@ def _build_native(root, members, meta, out):
         root, members, set(), out, available=available, receipt=meta, report=progress
     )
     counts = _links(out, meta)
-    coverage = {r["sample"]: r for r in json.loads((out / "index.json").read_text())}
+    coverage = {
+        r.get("assembly", r.get("sample")): r
+        for r in json.loads((out / "index.json").read_text())
+    }
     with (out / "annotation-coverage.tsv").open("w") as f:
         print(
-            "sample",
+            "assembly",
             "status",
             "assigned",
             "linked",
@@ -124,7 +127,7 @@ def _build_native(root, members, meta, out):
             sep="\t",
             file=f,
         )
-        for sample in meta["samples"]:
+        for sample in meta["assemblies"]:
             c = coverage.get(sample, {})
             state = (
                 "unassessed"
@@ -147,7 +150,7 @@ def _build_native(root, members, meta, out):
     return dict(
         format="twig-neighborhoods-v1",
         window=10,
-        samples=sorted(available),
+        assemblies=sorted(available),
         **counts,
         hashes={path.name: digest_file(path) for path in sorted(out.iterdir())},
     )
@@ -159,7 +162,7 @@ def _prepare_native(root, members, meta):
     receipt = _build_native(root, members, meta, root / "neighborhoods")
     meta["neighborhoods"] = receipt
     logger.info(
-        f"Indexed {len(receipt['samples'])} genomes, {receipt['conserved']:,} conserved pairs and {receipt['crossed']:,} crossed pairs."
+        f"Indexed {len(receipt['assemblies'])} genomes, {receipt['conserved']:,} conserved pairs and {receipt['crossed']:,} crossed pairs."
     )
 
 
@@ -183,7 +186,7 @@ def _verified_native(root, members, meta, out):
     if (
         receipt.get("format") != "twig-neighborhoods-v1"
         or set(receipt.get("hashes", {})) != required
-        or receipt["samples"] != sorted(_available(meta))
+        or receipt["assemblies"] != sorted(_available(meta))
     ):
         raise TwigError("Invalid neighborhood index in prepare.json")
     for name, pin in receipt["hashes"].items():

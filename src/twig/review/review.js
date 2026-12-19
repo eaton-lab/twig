@@ -157,8 +157,8 @@ function renderReasons() {
     const title = pair.sample + " · " + pair.haplotypes.join(" / ");
     const score = v => v == null ? "unassessed" : (100 * v).toFixed(1) + "%";
     card.append(node("summary", title + " · " + readable(pair.status)));
-    pair.samples.forEach((sample, i) => card.append(node("p",
-      sample + " · " + pair.loci[i].join(" / ") + " · " + pair.copies[i].map(label).join(", "))));
+    (pair.assemblies || pair.samples).forEach((assembly, i) => card.append(node("p",
+      assembly + " · " + pair.loci[i].join(" / ") + " · " + pair.copies[i].map(label).join(", "))));
     card.append(node("p", pair.anchors.length + " reciprocal neighbor matches. Flank word similarity upstream " +
       score(pair.up) + ", downstream " + score(pair.down) + ". Both copies remain available. Shared neighborhoods alone cannot establish allelism."));
     familyFlags.append(card);

@@ -22,7 +22,7 @@ from twig.seqlab.family_workflow import _load_panel, _locked_path
 from twig.seqlab.protein_identity import _encode, _sample_rows
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
-from twig.utils.legacy import renamed
+from twig.utils.legacy import renamed, upgrade_receipt
 
 
 def _log(message):
@@ -279,7 +279,7 @@ def _trial_prepared(work, prepared, prep, group, records, parents, candidate, as
         for k in (
             "sample_manifest",
             "sample_manifest_sha256",
-            "samples",
+            "assemblies",
             "source_kind",
             "coverage_files",
             "external_reference",
@@ -362,7 +362,7 @@ def _case(
     queries = {p: s for p, s in queries.items() if len(s) >= 30 and "*" not in s}
     if (
         not queries
-        or "genome" not in prep["samples"][assembly]
+        or "genome" not in prep["assemblies"][assembly]
         or prep.get("source_kind", {}).get(assembly) == "transcriptome"
     ):
         return [
@@ -377,7 +377,7 @@ def _case(
         f"{group} / {assembly}: searching the target genome with {len(queries)} retained family proteins."
     )
     chains, candidates = _discover(
-        work, prep["samples"][assembly], executable, args, cache, queries
+        work, prep["assemblies"][assembly], executable, args, cache, queries
     )
     _atomic_json(work / "candidates.json", candidates)
     if not chains:
@@ -532,10 +532,10 @@ def _run(args):
     baseline = args.aligned.resolve()
     signature = json.loads((baseline / "run.json").read_text())["signature"]
     prepared = Path(signature["prepared"])
-    prep = json.loads((prepared / "prepare.json").read_text())
+    prep = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     if pin := signature["code_and_tools"].get("reference_context"):
         _locked_path(prepared / "prepare.json", pin)
-    pairs = _targets(args, signature["groups"], prep["samples"])
+    pairs = _targets(args, signature["groups"], prep["assemblies"])
     roster = _locked_path(Path(prep["sample_manifest"]), prep["sample_manifest_sha256"])
     if any((r.get("genetic_code") or "1") != "1" for r in _sample_rows(roster, set())):
         raise TwigError("Targeted rescue currently supports nuclear genetic code 1")
@@ -609,7 +609,7 @@ def _run(args):
                         candidates_sha256=digest_file(
                             chains_file.with_name("candidates.json")
                         ),
-                        genome_sha256=prep["samples"][assembly]["genome"]["sha256"],
+                        genome_sha256=prep["assemblies"][assembly]["genome"]["sha256"],
                         family_sha256=digest_file(
                             baseline / "twig-post" / group / "family.json"
                         ),

@@ -72,7 +72,7 @@ def _prepare(root):
 def test_multi_prepare(tmp_path):
     assert _prepare(tmp_path) == 0
     data = json.loads((tmp_path / "PREP/prepare.json").read_text())
-    assert set(data["samples"]) == set("ABCDE")
+    assert set(data["assemblies"]) == set("ABCDE")
     assert "external_reference" not in data
     assert set(data["reference_targets"]) == {"R", "S"}
     assert all(r["id_links"]["linked"] == 4 for r in data["reference_targets"].values())
@@ -223,7 +223,7 @@ def test_targets_and_invalid_manifests(tmp_path, monkeypatch):
     assert twig("prepare -i samples.tsv -e refs.tsv -o duplicate") == 1
     assert twig("prepare -i samples.tsv -o mixed") == 0
     meta = json.loads(Path("mixed/prepare.json").read_text())
-    assert meta["reference_targets"]["R"]["study"] and "R" in meta["samples"]
+    assert meta["reference_targets"]["R"]["study"] and "R" in meta["assemblies"]
     assert "external_reference" not in meta
 
 

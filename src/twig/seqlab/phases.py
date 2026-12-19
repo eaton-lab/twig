@@ -68,14 +68,14 @@ def _pool(source, ids, lengths):
     """Pool assembly hit blocks into samples before fitting RBH thresholds."""
     import numpy as np
 
-    identities = source.get("assemblies")
+    identities = source.get("assembly_identities")
     if not identities:
         return ids, lengths, source["hits"]
-    if set(identities) != {s["assembly"] for s in source["samples"]}:
-        raise TwigError("Assembly identities differ from the searched samples")
+    if set(identities) != {s["assembly"] for s in source["assemblies"]}:
+        raise TwigError("Assembly identities differ from the searched assemblies")
     samples = _assembly_map(identities)
     groups = defaultdict(list)
-    for i, sample in enumerate(source["samples"]):
+    for i, sample in enumerate(source["assemblies"]):
         groups[samples[sample["assembly"]]].append(i)
     if len(groups) < 2:
         raise TwigError("Families require at least two samples")

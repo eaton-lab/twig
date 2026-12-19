@@ -20,7 +20,7 @@ from twig.seqlab.orthogroup_cds import _sha256
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json
 from twig.utils.scratch import diamond_tmpdir
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _rows(path):
@@ -158,7 +158,7 @@ def _queries(prepared, prep, panel, records, work):
             queries[pid]["source_contig"] = ""
     pep, transcripts = {}, {}
     for assembly, ids in by_tax.items():
-        pins = prep["samples"][assembly]
+        pins = prep["assemblies"][assembly]
         # Scoped peptides and CDS must still agree with the pinned source peptides.
         if "pep" not in pins:
             raise TwigError(
@@ -477,11 +477,11 @@ def _review(args):
     baseline = args.reference_baseline.resolve(strict=True)
     signature = json.loads((baseline / "run.json").read_text())["signature"]
     prepared = Path(signature["prepared"])
-    prep = json.loads((prepared / "prepare.json").read_text())
+    prep = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     placement_only = getattr(args, "placements_only", False)
     reference_prep = getattr(args, "reference_prepared", None)
     ref = (
-        json.loads((reference_prep / "prepare.json").read_text())
+        upgrade_receipt(json.loads((reference_prep / "prepare.json").read_text()))
         if reference_prep
         else prep
     ).get("external_reference")

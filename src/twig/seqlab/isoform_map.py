@@ -449,7 +449,7 @@ def _build_maps(sources, path, output, crosswalk_reference=None, *, execute=map)
         receipt = {
             "crosswalk": str(crosswalk_reference or path),
             "crosswalk_sha256": crosswalk_pin,
-            "samples": summaries,
+            "assemblies": summaries,
         }
         (staging / "receipt.json").write_text(
             json.dumps(receipt, indent=2) + "\n", encoding="utf-8"

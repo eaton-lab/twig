@@ -56,7 +56,7 @@ def _hits(root):
     result = {}
     for hit in receipt["hits"]:
         names = tuple(
-            receipt["samples"][hit[k]]["assembly"] for k in ("query", "target")
+            receipt["assemblies"][hit[k]]["assembly"] for k in ("query", "target")
         )
         with gzip.open(root / hit["path"], "rb") as stream:
             result[names] = sorted(stream.read().splitlines())

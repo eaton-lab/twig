@@ -53,7 +53,7 @@ def test_transcriptome_handoff_non_scoped_and_qc(tmp_path):
         == 0
     )
     stats = json.loads((out / "prepare.json").read_text())
-    assert stats["translation_qc"]["by_sample"] == {
+    assert stats["translation_qc"]["by_assembly"] == {
         "A": {"consistent": 1, "mismatch": 1},
         "B": {"unassessed": 2},
     }

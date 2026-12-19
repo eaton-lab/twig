@@ -29,7 +29,7 @@ from twig.seqlab.protein_identity import (
 from twig.utils import TwigError, set_log_level
 from twig.utils.scratch import scratch_dir
 from twig.utils.provenance_schema import _now
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 _INVENTORY = (
     "assembly",
@@ -130,9 +130,12 @@ def _inventory(paths, dest=None, *, ordered=None, digest_stream=None):
 
 def _hit_index(source):
     """Validate directed pair completeness and keep hit paths inside the search."""
-    n = len(source["samples"])
+    n = len(source["assemblies"])
     expected = {
-        (i, j) for i in range(n) for j in range(n) if source["within_sample"] or i != j
+        (i, j)
+        for i in range(n)
+        for j in range(n)
+        if source["within_assembly"] or i != j
     }
     hits = {}
     for record in source["hits"]:
@@ -151,7 +154,7 @@ def _settings(config):
         "format",
         "diamond",
         "sensitivity",
-        "within_sample",
+        "within_assembly",
         "min_score",
         "max_targets",
     ]
@@ -161,8 +164,14 @@ def _settings(config):
 
 
 def _pair_key(query_order, target_order, settings):
-    # The order digests already include each sample-scoped ID and its protein SHA.
-    payload = json.dumps([query_order, target_order, settings], sort_keys=True)
+    # The order digests already include each assembly-scoped ID and its protein
+    # SHA. The hashed setting keeps its original name so pair results from
+    # searches written before the rename still match.
+    hashed = {
+        ("within_sample" if k == "within_assembly" else k): v
+        for k, v in settings.items()
+    }
+    payload = json.dumps([query_order, target_order, hashed], sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -171,18 +180,18 @@ def _extension(parent, config, ordered):
     receipt = parent / "search.json"
     if not receipt.is_file():
         raise TwigError(f"{parent}: missing completed search.json")
-    source = json.loads(receipt.read_text())
+    source = upgrade_receipt(json.loads(receipt.read_text()))
     for key, value in _settings(config).items():
         if source[key] != value:
             raise TwigError(f"Cannot extend: {key} differs from the parent search")
     inventory = parent / "inventory.tsv"
     if _sha256(inventory) != source["inventory_sha256"]:
         raise TwigError(f"{inventory}: parent inventory checksum mismatch")
-    old = [s["assembly"] for s in source["samples"]]
-    indices = {s["assembly"]: i for i, s in enumerate(config["samples"])}
+    old = [s["assembly"] for s in source["assemblies"]]
+    indices = {s["assembly"]: i for i, s in enumerate(config["assemblies"])}
     # A sequence digest cannot detect a reassigned phase or a different specimen.
-    for sample, identity in source.get("assemblies", {}).items():
-        if config.get("assemblies", {}).get(sample) != identity:
+    for sample, identity in source.get("assembly_identities", {}).items():
+        if config.get("assembly_identities", {}).get(sample) != identity:
             raise TwigError(f"Cannot extend: identity changed for assembly {sample}")
     missing = set(old) - indices.keys()
     if missing or len(set(old)) != len(old):
@@ -202,12 +211,12 @@ def _extension(parent, config, ordered):
                 f"{row['protein_id']}\t{row['sequence_sha256']}\n".encode()
             )
             counts[assembly] += 1
-    for s in source["samples"]:
+    for s in source["assemblies"]:
         assembly = s["assembly"]
         if (
             orders[assembly].hexdigest() != ordered[assembly]
             or counts[assembly] != s["count"]
-            or s["digest"] != config["samples"][indices[assembly]]["digest"]
+            or s["digest"] != config["assemblies"][indices[assembly]]["digest"]
         ):
             raise TwigError(
                 f"{assembly}: protein IDs, sequences or FASTA order changed; start a fresh search"
@@ -438,18 +447,18 @@ def _search_config(args, version, samples, inventory_hash):
     return dict(
         format="twig-search-v1",
         **(
-            {"assemblies": args._assemblies}
+            {"assembly_identities": args._assemblies}
             if getattr(args, "_assemblies", None)
             else {}
         ),
-        samples=samples,
+        assemblies=samples,
         inventory_sha256=inventory_hash,
         diamond=version,
         sensitivity="more-sensitive",
         evalue=args.evalue,
         min_score=args.min_bitscore,
         max_targets=args.max_target_seqs,
-        within_sample=not args.no_self,
+        within_assembly=not args.no_self,
     )
 
 
@@ -482,7 +491,7 @@ def _search(
             "sha256": _sha256(parent / "search.json"),
         }
     spec = root / "parameters.json"
-    if spec.exists() and json.loads(spec.read_text()) != config:
+    if spec.exists() and upgrade_receipt(json.loads(spec.read_text())) != config:
         raise TwigError(
             f"{root}: inputs or search settings changed; choose a new search directory"
         )
@@ -495,7 +504,7 @@ def _search(
     sealed = None
     receipt = root / "search.json"
     if receipt.exists():
-        previous = json.loads(receipt.read_text())
+        previous = upgrade_receipt(json.loads(receipt.read_text()))
         if all(previous.get(k) == v for k, v in config.items()):
             sealed = _hit_index(previous)
     settings = _settings(config)

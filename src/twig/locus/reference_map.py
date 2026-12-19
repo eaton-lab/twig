@@ -37,7 +37,7 @@ from twig.utils.slurm_plan import (
     _run_batch,
     _slurm_options,
 )
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 _COMMAND = "prepare"
 
@@ -127,8 +127,10 @@ def _map_target(work, index, ref, groups, args):
 
 def _batch(root, batch, plan, pin, args):
     prepared = Path(plan["prepared"])
-    prep = json.loads(
-        _locked_path(prepared / "prepare.json", plan["prepared_sha256"]).read_text()
+    prep = upgrade_receipt(
+        json.loads(
+            _locked_path(prepared / "prepare.json", plan["prepared_sha256"]).read_text()
+        )
     )
     targets = plan.get("targets") or _targets(prep)
     for ref in targets.values():
@@ -364,14 +366,14 @@ def _run(args):
             "Use -o DIR without --prepared for a Slurm worker or --finalize"
         )
     prepared = args.prepared.resolve()
-    prep = json.loads((prepared / "prepare.json").read_text())
+    prep = upgrade_receipt(json.loads((prepared / "prepare.json").read_text()))
     if prep.get("reference_targets") or prep.get("external_reference"):
         _check_prepared_phases(prepared, _targets(prep))
     elif not args.external_reference and not args.resume:
         raise TwigError("Declare a target with -e or reference_role")
     panel, *_ = _load_panel(_select_align_groups(args), all_eligible=True)
     # Refuse incomplete query inputs before building any large index.
-    missing = {t for t, sample in prep["samples"].items() if "pep" not in sample}
+    missing = {t for t, files in prep["assemblies"].items() if "pep" not in files}
     if missing:
         used = {
             h.split("__", 1)[0]

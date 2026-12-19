@@ -84,3 +84,62 @@ class DictReader(csv.DictReader):
     def fieldnames(self, value):
         self._fieldnames = value
         self._renamed = True
+
+
+def _identity_map(value) -> bool:
+    """True for an old ``assemblies`` map of assembly to sample and haplotype."""
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(
+            isinstance(v, dict) and "sample" in v and set(v) <= {"sample", "haplotype"}
+            for v in value.values()
+        )
+    )
+
+
+def upgrade_receipt(data: dict) -> dict:
+    """Give an older ingest, search, families or graft receipt the current keys.
+
+    Receipts written before samples and assemblies were named listed each
+    assembly under ``samples`` and kept each assembly's sample and haplotype
+    under ``assemblies``. They now use ``assemblies`` and
+    ``assembly_identities``; ``within_sample``, ``by_sample``,
+    ``samples_without_parent_maps``, ``locus_validation_samples`` and the
+    neighborhood index's ``samples`` became their ``assembly`` forms.
+
+    Parameters
+    ----------
+    data : dict
+        A parsed ``ingest.json``, ``search.json``, ``parameters.json``,
+        ``twig-families.json`` or ``prepare.json``. Changed in place.
+
+    Returns
+    -------
+    dict
+        The same object, with current keys.
+    """
+    if not isinstance(data, dict):
+        return data
+    if _identity_map(data.get("assemblies")):
+        data["assembly_identities"] = data.pop("assemblies")
+    if "samples" in data and "assemblies" not in data:
+        data["assemblies"] = data.pop("samples")
+    for old, new in (
+        ("within_sample", "within_assembly"),
+        ("samples_without_parent_maps", "assemblies_without_parent_maps"),
+        ("locus_validation_samples", "locus_validation_assemblies"),
+    ):
+        if old in data and new not in data:
+            data[new] = data.pop(old)
+    for key in ("translation_qc", "generated_identity_links"):
+        part = data.get(key)
+        if isinstance(part, dict) and "by_sample" in part:
+            part.setdefault("by_assembly", part.pop("by_sample"))
+    hood = data.get("neighborhoods")
+    if isinstance(hood, dict) and "samples" in hood and "assemblies" not in hood:
+        hood["assemblies"] = hood.pop("samples")
+    # A families receipt nests the search receipt it was built from.
+    if isinstance(data.get("search"), dict):
+        upgrade_receipt(data["search"])
+    return data

@@ -62,6 +62,8 @@ follow those words:
 | `taxa` and `min_taxa` columns | `samples` and `min_samples` |
 | Coverage map columns `group`, `min_taxa`, `taxa` | `group`, `min_samples`, `samples` |
 | Locus manifests: `taxa` list with `taxon_id` | `samples` list with `sample_id` |
+| `protein-to-cds.tsv` column `species`; `annotation-coverage.tsv` column `sample` | `assembly` |
+| Receipts (`ingest.json`, `search.json`, `twig-families.json`, `prepare.json`): per-assembly records under `samples`, each assembly's sample and haplotype under `assemblies` | `assemblies` and `assembly_identities`; also `within_assembly`, `by_assembly`, `assemblies_without_parent_maps`, `locus_validation_assemblies` |
 
 The old option names still work and print a notice. Tables and coverage maps
 with the old column names still load. Receipts and run folders written by

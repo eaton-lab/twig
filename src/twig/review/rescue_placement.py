@@ -8,6 +8,7 @@ from twig.seqlab.align_review import _rows
 from twig.seqlab.protein_identity import _encode, _source_id
 from twig.utils import TwigError
 from twig.utils.provenance_schema import digest_file
+from twig.utils.legacy import upgrade_receipt
 
 
 class _ConservedIntervals:
@@ -191,8 +192,10 @@ def _rescue_models(directory, report, roots, grouped, pins, trace):
             prepared = (
                 Path(_json(root / "run.json")["signature"]["prepared"]) / "prepare.json"
             )
-            prep = _json(_pin(prepared, pins, report["prepared_sha256"]))
-            genome = prep["samples"][t]["genome"]["sha256"]
+            prep = upgrade_receipt(
+                _json(_pin(prepared, pins, report["prepared_sha256"]))
+            )
+            genome = prep["assemblies"][t]["genome"]["sha256"]
         output = grouped.setdefault(
             g, dict(receipt=pins[str(frozen)], rows=[])
         ).setdefault("models", [])

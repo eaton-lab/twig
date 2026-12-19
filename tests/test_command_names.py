@@ -104,3 +104,32 @@ def test_old_table_columns_read_under_new_names():
     assert next(old) == {"orthogroup": "OG1", "assembly": "A", "min_samples": "2"}
     both = DictReader(io.StringIO("taxon\tassembly\nX\tY\n"), delimiter="\t")
     assert both.fieldnames == ["taxon", "assembly"]
+
+
+def test_old_receipt_keys_read_under_new_names():
+    from twig.utils.legacy import upgrade_receipt
+
+    search = {
+        "samples": [{"assembly": "A_h1"}],
+        "assemblies": {"A_h1": {"sample": "A", "haplotype": "h1"}},
+        "within_sample": True,
+    }
+    assert upgrade_receipt(search) == {
+        "assemblies": [{"assembly": "A_h1"}],
+        "assembly_identities": {"A_h1": {"sample": "A", "haplotype": "h1"}},
+        "within_assembly": True,
+    }
+    prepared = {
+        "samples": {"A": {"gff": {}}},
+        "translation_qc": {"by_sample": {"A": {}}},
+        "neighborhoods": {"samples": ["A"]},
+        "locus_validation_samples": 1,
+    }
+    upgrade_receipt(prepared)
+    assert prepared["assemblies"] == {"A": {"gff": {}}}
+    assert prepared["translation_qc"] == {"by_assembly": {"A": {}}}
+    assert prepared["neighborhoods"] == {"assemblies": ["A"]}
+    assert prepared["locus_validation_assemblies"] == 1
+    # A current receipt is left as it is.
+    current = {"assemblies": {"A": {"gff": {}}}}
+    assert upgrade_receipt(dict(current)) == current

@@ -12,8 +12,8 @@ def test_distinct_namespaces_and_pooled_order(tmp_path):
     ids = _assemblies(src)
     assert set(_assembly_map(ids).values()) == {"A", "B"}
     source = dict(
-        assemblies=ids,
-        samples=[dict(assembly=k) for k in ids],
+        assembly_identities=ids,
+        assemblies=[dict(assembly=k) for k in ids],
         hits=[dict(query=i, target=j) for i in range(3) for j in range(3)],
     )
     names, lens, blocks = _pool(source, list(ids), [[10], [20], [30]])
@@ -22,7 +22,7 @@ def test_distinct_namespaces_and_pooled_order(tmp_path):
     )
     row = dict(kind="gff", gene="g", contig="x")
     pairs = list(_phase_candidates(ids, {n + "__p": row for n in ids}))
-    assert len(pairs) == 1 and pairs[0]["samples"] == ["AH1", "AH2"]
+    assert len(pairs) == 1 and pairs[0]["assemblies"] == ["AH1", "AH2"]
     src.write_text(src.read_text().replace("\tH2", "\tH1"))
     with pytest.raises(TwigError, match="repeats without a distinct haplotype"):
         _assemblies(src)
@@ -75,7 +75,7 @@ def test_phased_cli_roundtrip(tmp_path, mode):
     hits, fam, prep = [tmp_path / name for name in ("hits", "families", "prep")]
     assert main(f"diamond-pw --samples {manifest} -o {hits} -j 1 -t 1") == 0
     search = json.loads((hits / "search.json").read_text())
-    assert len(search["hits"]) == 9 and search["assemblies"] == _assemblies(manifest)
+    assert len(search["hits"]) == 9 and search["assembly_identities"] == _assemblies(manifest)
     # Retain a deterministic handoff check on runners without MCL. With MCL
     # installed, both scoring modes also exercise the actual graph partition.
     if mode == "fixture":
@@ -114,8 +114,8 @@ def test_phased_cli_roundtrip(tmp_path, mode):
     roster, _, _ = _load_coverage(rule, manifest)
     assert _retained_samples(["AH1__id1", "AH2__id1"], roster) == {"A"}
     assert (
-        json.loads((prep / "prepare.json").read_text())["assemblies"]
-        == search["assemblies"]
+        json.loads((prep / "prepare.json").read_text())["assembly_identities"]
+        == search["assembly_identities"]
     )
     manifest.write_text(manifest.read_text().replace("\tH2\t", "\tH3\t"))
     assert main(f"{command} -o {prep}-invalid") == 1
@@ -136,7 +136,7 @@ def test_check_phased_evidence_before_review(monkeypatch):
     }
     partners = list(_phase_candidates(identities, parents))
     assert len(partners) == 2
-    bundle = {"samples": {"a": {}, "b": {}}}
+    bundle = {"assemblies": {"a": {}, "b": {}}}
     _phase_evidence(bundle, {"OG1": partners})
     assert all(p["status"] == "insufficient_evidence" for p in partners)
     monkeypatch.setattr(

@@ -92,7 +92,7 @@ def _phase_candidates(identities, parents):
             for x, y in product(samples[a], samples[b]):
                 yield dict(
                     sample=sample,
-                    samples=[a, b],
+                    assemblies=[a, b],
                     haplotypes=[identities[s]["haplotype"] for s in (a, b)],
                     loci=[x, y],
                     copies=[sorted(samples[a][x]), sorted(samples[b][y])],
@@ -104,18 +104,18 @@ def _phase_evidence(bundle, by_family):
     requests = defaultdict(set)
     for pairs in by_family.values():
         for pair in pairs:
-            for s, locus in zip(pair["samples"], pair["loci"]):
+            for s, locus in zip(pair["assemblies"], pair["loci"]):
                 requests[s].add(locus)
     windows = {}
     for s, loci in requests.items():
-        pins = bundle["samples"][s]
+        pins = bundle["assemblies"][s]
         if {"genome", "gff"} <= pins.keys():
             rows = [dict(contig_a=c, contig_b=c, gene_a=g, gene_b=g) for c, g in loci]
             windows[s] = _collect(pins, rows)
     for pairs in by_family.values():
         supported = defaultdict(list)
         for pair in pairs:
-            keys = list(zip(pair["samples"], pair["loci"]))
+            keys = list(zip(pair["assemblies"], pair["loci"]))
             pair.update(
                 _compare_phase(*(windows.get(s, {}).get(key) for s, key in keys))
             )

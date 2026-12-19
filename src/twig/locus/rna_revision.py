@@ -26,7 +26,7 @@ from twig.seqlab.family_workflow import _locked_path
 from twig.seqlab.orthogroup_cds import GROUP_LABEL
 from twig.utils import TwigError
 from twig.utils.provenance_schema import _atomic_json, digest_file
-from twig.utils.legacy import renamed
+from twig.utils.legacy import renamed, upgrade_receipt
 
 
 def _mask_enabled(args):
@@ -82,8 +82,12 @@ def _inputs(args):
         raise TwigError("RNA revision cannot replay per-family calibration overrides")
     prepared = (args.reference_prepared or Path(signature["prepared"])).resolve()
     signature["prepared"] = str(prepared)
-    meta = json.loads(
-        _locked_path(prepared / "prepare.json", evidence["prepared_sha256"]).read_text()
+    meta = upgrade_receipt(
+        json.loads(
+            _locked_path(
+                prepared / "prepare.json", evidence["prepared_sha256"]
+            ).read_text()
+        )
     )
     folder = base / "locus-inputs"
     audit = _locked_path(folder / "copy-switches.tsv", evidence["switches_sha256"])
@@ -99,7 +103,7 @@ def _inputs(args):
         g for g, r in groups.items() if g in requested or r["parent"] in requested
     }
     flags = [r for r in _rows(audit) if r["orthogroup"] in chosen]
-    libraries = _libraries(args.rna_libraries, meta["samples"])
+    libraries = _libraries(args.rna_libraries, meta["assemblies"])
     active = sorted({r["orthogroup"] for r in flags if r["assembly"] in libraries})
     if not active:
         return signature, flags, libraries, {}, {}, [], {}

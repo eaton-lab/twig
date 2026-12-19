@@ -248,7 +248,7 @@ def test_relocated_manifest(tmp_path):
     meta = dict(
         sample_manifest=str(tmp_path / "missing.tsv"),
         sample_manifest_sha256=digest_file(local),
-        samples={"A": {}},
+        assemblies={"A": {}},
     )
     assert _reference_context(meta, tmp_path)["A"]["genetic_code"] == "11"
     local.write_text("assembly\tgenetic_code\nA\t1\n")

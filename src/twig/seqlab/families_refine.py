@@ -20,7 +20,7 @@ from twig.seqlab.family_graph import _write_graph
 from twig.seqlab.phases import _pool, _assembly_map
 from twig.utils import TwigError, set_log_level
 from twig.utils.provenance_schema import _now, digest_file
-from twig.utils.legacy import DictReader
+from twig.utils.legacy import DictReader, upgrade_receipt
 
 
 def _baseline(path, ids):
@@ -206,11 +206,11 @@ def _refine(args, out, tmp):
     ):
         raise TwigError("Baseline inventory mismatch")
     base, groups = _baseline(members, ids)
-    mapping = _assembly_map(source.get("assemblies", {}))
+    mapping = _assembly_map(source.get("assembly_identities", {}))
     samples = [mapping.get(s, s) for s, _ in ids]
     if args.min_samples > len(set(samples)):
         raise TwigError("--min-samples exceeds the number of samples")
-    clades = _clades(args, set(samples), len(lengths) != len(source["samples"]))
+    clades = _clades(args, set(samples), len(lengths) != len(source["assemblies"]))
     cache = _cache(args.reuse, rec, n)
     fresh = [v for v in grid if v != original and v not in cache]
     if fresh:
@@ -326,7 +326,7 @@ def run_families_refine(args):
                 "Use -i prepared/ or -i search/ -f families/ [-p prepared/]"
             )
         args.prepared = args.search
-        meta = json.loads((args.prepared / "prepare.json").read_text())
+        meta = upgrade_receipt(json.loads((args.prepared / "prepare.json").read_text()))
         paths = meta.get("family_inputs", {})
         if not paths.get("search") or not paths.get("families"):
             raise TwigError(

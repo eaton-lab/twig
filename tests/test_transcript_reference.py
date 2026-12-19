@@ -42,7 +42,7 @@ def test_reference_registration_and_physical_strand(tmp_path):
         == 0
     )
     receipt = json.loads((output / "prepare.json").read_text())
-    assert set(receipt["samples"]) == {"Focal"}
+    assert set(receipt["assemblies"]) == {"Focal"}
     assert receipt["external_reference"]["files"]["pep"]["sha256"] == _sha256(
         files["pep"]
     )

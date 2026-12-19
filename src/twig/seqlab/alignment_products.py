@@ -8,6 +8,7 @@ from loguru import logger
 from twig.utils import TwigError
 from twig.utils.provenance import _ACTIVE, _STAGE_MANIFEST, record_event
 from twig.utils.provenance_schema import _atomic_json, digest_file
+from twig.utils.legacy import upgrade_receipt
 
 
 def _signature(args, stage):
@@ -47,7 +48,7 @@ def _signature(args, stage):
     prepared = getattr(args, "prepared", None)
     if prepared:
         files["context"] = prepared / "prepare.json"
-        context = json.loads(files["context"].read_text())
+        context = upgrade_receipt(json.loads(files["context"].read_text()))
         if not getattr(args, "locus_evidence", None) and (
             ref := context.get("external_reference")
         ):

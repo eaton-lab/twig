@@ -6,7 +6,7 @@ from argparse import Namespace
 
 from twig.seqlab.family_workflow import _locked_path
 from twig.utils import TwigError
-from twig.utils.legacy import renamed
+from twig.utils.legacy import renamed, upgrade_receipt
 from twig.utils.legacy import DictReader
 
 
@@ -29,7 +29,7 @@ def _select_align_groups(args):
         raise TwigError("--batch must be a nonnegative prepared batch ID")
 
     root = args.prepared.resolve()
-    receipt = json.loads((root / "prepare.json").read_text())
+    receipt = upgrade_receipt(json.loads((root / "prepare.json").read_text()))
     policy = renamed(receipt.get("orthogroups", {}).get("selection"))
     if not policy:
         raise TwigError("A prepared orthogroup work list is required")
